@@ -1,0 +1,945 @@
+{
+  "version": 1,
+  "missions": [
+    {
+      "id": "01",
+      "player": {
+        "main": [
+          {
+            "cardId": "DZ-BT05/010",
+            "count": 4
+          },
+          {
+            "cardId": "DZ-BT05/011",
+            "count": 2
+          },
+          {
+            "cardId": "DZ-BT01/010",
+            "count": 3
+          },
+          {
+            "cardId": "DZ-BT08/012",
+            "count": 4
+          },
+          {
+            "cardId": "DZ-BT02/011",
+            "count": 4
+          },
+          {
+            "cardId": "DZ-BT01/022",
+            "count": 1
+          },
+          {
+            "cardId": "DZ-SD04/014",
+            "count": 4
+          },
+          {
+            "cardId": "DZ-SD04/017",
+            "count": 4
+          },
+          {
+            "cardId": "D-BT03/047",
+            "count": 3
+          },
+          {
+            "cardId": "D-BT02/048",
+            "count": 2
+          },
+          {
+            "cardId": "D-BT04/054",
+            "count": 2
+          },
+          {
+            "cardId": "DZ-BT01/119",
+            "count": 1
+          },
+          {
+            "cardId": "DZ-BT14/014",
+            "count": 2
+          },
+          {
+            "cardId": "DZ-BT10/031",
+            "count": 2
+          },
+          {
+            "cardId": "DZ-BT01/012",
+            "count": 2
+          },
+          {
+            "cardId": "DZ-BT11/012",
+            "count": 4
+          },
+          {
+            "cardId": "D-BT06/050",
+            "count": 4
+          },
+          {
+            "cardId": "DZ-BT01/114",
+            "count": 2
+          }
+        ],
+        "ride": [
+          {
+            "cardId": "DZ-BT01/117",
+            "count": 1
+          },
+          {
+            "cardId": "DZ-BT01/116",
+            "count": 1
+          },
+          {
+            "cardId": "DZ-BT01/112",
+            "count": 1
+          },
+          {
+            "cardId": "DZ-BT01/010",
+            "count": 1
+          },
+          {
+            "cardId": "DZ-SD04/005",
+            "count": 1
+          }
+        ],
+        "g": [],
+        "field": {
+          "vanguard": "DZ-BT05/010"
+        },
+        "hand": [
+          {
+            "cardId": "D-BT03/047",
+            "count": 1
+          },
+          {
+            "cardId": "D-BT06/050",
+            "count": 1
+          },
+          {
+            "cardId": "DZ-BT01/114",
+            "count": 1
+          }
+        ],
+        "damage": [
+          {
+            "cardId": "DZ-SD04/014",
+            "count": 2,
+            "faceDown": true
+          },
+          {
+            "cardId": "D-BT02/048",
+            "count": 2,
+            "faceDown": true
+          },
+          {
+            "cardId": "DZ-BT01/119",
+            "count": 1,
+            "faceDown": true
+          }
+        ],
+        "soul": [],
+        "drop": [
+          {
+            "cardId": "DZ-BT08/012",
+            "count": 2
+          },
+          {
+            "cardId": "DZ-BT02/011",
+            "count": 3
+          },
+          {
+            "cardId": "DZ-SD04/014",
+            "count": 2
+          },
+          {
+            "cardId": "DZ-SD04/017",
+            "count": 4
+          },
+          {
+            "cardId": "D-BT03/047",
+            "count": 2
+          },
+          {
+            "cardId": "D-BT04/054",
+            "count": 2
+          },
+          {
+            "cardId": "DZ-BT14/014",
+            "count": 2
+          },
+          {
+            "cardId": "DZ-BT10/031",
+            "count": 2
+          },
+          {
+            "cardId": "DZ-BT11/012",
+            "count": 2
+          },
+          {
+            "cardId": "D-BT06/050",
+            "count": 3
+          },
+          {
+            "cardId": "DZ-BT01/117",
+            "count": 1
+          },
+          {
+            "cardId": "DZ-BT01/116",
+            "count": 1
+          },
+          {
+            "cardId": "DZ-BT01/112",
+            "count": 1
+          },
+          {
+            "cardId": "DZ-BT01/010",
+            "count": 1
+          }
+        ],
+        "order": [],
+        "editorDeck": {
+          "regulation": "Dスタンダード",
+          "clan": "",
+          "nation": "ケテルサンクチュアリ",
+          "name": "ケテルサンクチュアリ",
+          "ride": {
+            "0": "DZ-BT01/117",
+            "1": "DZ-BT01/116",
+            "2": "DZ-BT01/112",
+            "3": "DZ-BT01/010",
+            "crest": "DZ-SD04/005"
+          },
+          "main": {
+            "DZ-BT05/010": 4,
+            "DZ-BT05/011": 2,
+            "DZ-BT01/010": 3,
+            "DZ-BT08/012": 4,
+            "DZ-BT02/011": 4,
+            "DZ-BT01/022": 1,
+            "DZ-SD04/014": 4,
+            "DZ-SD04/017": 4,
+            "D-BT03/047": 3,
+            "D-BT02/048": 2,
+            "D-BT04/054": 2,
+            "DZ-BT01/119": 1,
+            "DZ-BT14/014": 2,
+            "DZ-BT10/031": 2,
+            "DZ-BT01/012": 2,
+            "DZ-BT11/012": 4,
+            "D-BT06/050": 4,
+            "DZ-BT01/114": 2
+          },
+          "g": {},
+          "id": "player"
+        },
+        "assignments": [
+          {
+            "cardId": "DZ-BT05/010",
+            "count": 1,
+            "source": "main",
+            "zone": "vanguard",
+            "condition": "stand"
+          },
+          {
+            "cardId": "DZ-BT05/010",
+            "count": 3,
+            "source": "main",
+            "zone": "deck"
+          },
+          {
+            "cardId": "DZ-BT05/011",
+            "count": 2,
+            "source": "main",
+            "zone": "deck"
+          },
+          {
+            "cardId": "DZ-BT01/010",
+            "count": 3,
+            "source": "main",
+            "zone": "deck"
+          },
+          {
+            "cardId": "DZ-BT08/012",
+            "count": 2,
+            "source": "main",
+            "zone": "deck"
+          },
+          {
+            "cardId": "DZ-BT08/012",
+            "count": 2,
+            "source": "main",
+            "zone": "drop"
+          },
+          {
+            "cardId": "DZ-BT02/011",
+            "count": 1,
+            "source": "main",
+            "zone": "deck"
+          },
+          {
+            "cardId": "DZ-BT02/011",
+            "count": 3,
+            "source": "main",
+            "zone": "drop"
+          },
+          {
+            "cardId": "DZ-BT01/022",
+            "count": 1,
+            "positions": [
+              1
+            ],
+            "source": "main",
+            "zone": "deck"
+          },
+          {
+            "cardId": "DZ-SD04/014",
+            "count": 2,
+            "source": "main",
+            "zone": "damage",
+            "condition": "down"
+          },
+          {
+            "cardId": "DZ-SD04/014",
+            "count": 2,
+            "source": "main",
+            "zone": "drop"
+          },
+          {
+            "cardId": "DZ-SD04/017",
+            "count": 4,
+            "source": "main",
+            "zone": "drop"
+          },
+          {
+            "cardId": "D-BT03/047",
+            "count": 2,
+            "source": "main",
+            "zone": "drop"
+          },
+          {
+            "cardId": "D-BT03/047",
+            "count": 1,
+            "source": "main",
+            "zone": "hand"
+          },
+          {
+            "cardId": "D-BT02/048",
+            "count": 2,
+            "source": "main",
+            "zone": "damage",
+            "condition": "down"
+          },
+          {
+            "cardId": "D-BT04/054",
+            "count": 2,
+            "source": "main",
+            "zone": "drop"
+          },
+          {
+            "cardId": "DZ-BT01/119",
+            "count": 1,
+            "source": "main",
+            "zone": "damage",
+            "condition": "down"
+          },
+          {
+            "cardId": "DZ-BT14/014",
+            "count": 2,
+            "source": "main",
+            "zone": "drop"
+          },
+          {
+            "cardId": "DZ-BT10/031",
+            "count": 2,
+            "source": "main",
+            "zone": "drop"
+          },
+          {
+            "cardId": "DZ-BT01/012",
+            "count": 2,
+            "source": "main",
+            "zone": "deck"
+          },
+          {
+            "cardId": "DZ-BT11/012",
+            "count": 2,
+            "source": "main",
+            "zone": "deck"
+          },
+          {
+            "cardId": "DZ-BT11/012",
+            "count": 2,
+            "source": "main",
+            "zone": "drop"
+          },
+          {
+            "cardId": "D-BT06/050",
+            "count": 1,
+            "source": "main",
+            "zone": "hand"
+          },
+          {
+            "cardId": "D-BT06/050",
+            "count": 3,
+            "source": "main",
+            "zone": "drop"
+          },
+          {
+            "cardId": "DZ-BT01/114",
+            "count": 1,
+            "source": "main",
+            "zone": "deck"
+          },
+          {
+            "cardId": "DZ-BT01/114",
+            "count": 1,
+            "source": "main",
+            "zone": "hand"
+          },
+          {
+            "cardId": "DZ-BT01/117",
+            "count": 1,
+            "source": "ride",
+            "zone": "drop"
+          },
+          {
+            "cardId": "DZ-BT01/116",
+            "count": 1,
+            "source": "ride",
+            "zone": "drop"
+          },
+          {
+            "cardId": "DZ-BT01/112",
+            "count": 1,
+            "source": "ride",
+            "zone": "drop"
+          },
+          {
+            "cardId": "DZ-BT01/010",
+            "count": 1,
+            "source": "ride",
+            "zone": "drop"
+          },
+          {
+            "cardId": "DZ-SD04/005",
+            "count": 1,
+            "source": "ride",
+            "zone": "generator"
+          }
+        ],
+        "remainingMain": [
+          {
+            "cardId": "DZ-BT05/010",
+            "count": 3
+          },
+          {
+            "cardId": "DZ-BT05/011",
+            "count": 2
+          },
+          {
+            "cardId": "DZ-BT01/010",
+            "count": 3
+          },
+          {
+            "cardId": "DZ-BT08/012",
+            "count": 2
+          },
+          {
+            "cardId": "DZ-BT02/011",
+            "count": 1
+          },
+          {
+            "cardId": "DZ-BT01/022",
+            "count": 1,
+            "positions": [
+              1
+            ]
+          },
+          {
+            "cardId": "DZ-BT01/012",
+            "count": 2
+          },
+          {
+            "cardId": "DZ-BT11/012",
+            "count": 2
+          },
+          {
+            "cardId": "DZ-BT01/114",
+            "count": 1
+          }
+        ],
+        "remainingRide": [],
+        "remainingG": [],
+        "remainingDeck": [
+          {
+            "cardId": "DZ-BT05/010",
+            "count": 3
+          },
+          {
+            "cardId": "DZ-BT05/011",
+            "count": 2
+          },
+          {
+            "cardId": "DZ-BT01/010",
+            "count": 3
+          },
+          {
+            "cardId": "DZ-BT08/012",
+            "count": 2
+          },
+          {
+            "cardId": "DZ-BT02/011",
+            "count": 1
+          },
+          {
+            "cardId": "DZ-BT01/022",
+            "count": 1,
+            "positions": [
+              1
+            ]
+          },
+          {
+            "cardId": "DZ-BT01/012",
+            "count": 2
+          },
+          {
+            "cardId": "DZ-BT11/012",
+            "count": 2
+          },
+          {
+            "cardId": "DZ-BT01/114",
+            "count": 1
+          }
+        ],
+        "fieldConditions": {
+          "vanguard": "stand"
+        },
+        "generator": [
+          {
+            "cardId": "DZ-SD04/005",
+            "count": 1
+          }
+        ]
+      },
+      "opponent": {
+        "main": [
+          {
+            "cardId": "DZ-BT14/003",
+            "count": 4
+          },
+          {
+            "cardId": "DZ-BT01/019",
+            "count": 1
+          },
+          {
+            "cardId": "DZ-SD01/014",
+            "count": 4
+          },
+          {
+            "cardId": "DZ-SD01/017",
+            "count": 4
+          },
+          {
+            "cardId": "D-BT04/034",
+            "count": 3
+          },
+          {
+            "cardId": "D-BT03/030",
+            "count": 4
+          },
+          {
+            "cardId": "DZ-BT05/001",
+            "count": 4
+          },
+          {
+            "cardId": "DZ-BT04/001",
+            "count": 3
+          },
+          {
+            "cardId": "DZ-BT01/001",
+            "count": 2
+          },
+          {
+            "cardId": "DZ-BT08/019",
+            "count": 3
+          },
+          {
+            "cardId": "D-BT06/038",
+            "count": 4
+          },
+          {
+            "cardId": "DZ-BT01/082",
+            "count": 3
+          },
+          {
+            "cardId": "DZ-BT02/003",
+            "count": 4
+          },
+          {
+            "cardId": "DZ-BT05/022",
+            "count": 3
+          },
+          {
+            "cardId": "DZ-BT01/002",
+            "count": 4
+          }
+        ],
+        "ride": [
+          {
+            "cardId": "DZ-BT01/083",
+            "count": 1
+          },
+          {
+            "cardId": "DZ-BT01/081",
+            "count": 1
+          },
+          {
+            "cardId": "DZ-BT01/079",
+            "count": 1
+          },
+          {
+            "cardId": "DZ-BT01/001",
+            "count": 1
+          },
+          {
+            "cardId": "DZ-SD01/005",
+            "count": 1
+          }
+        ],
+        "g": [],
+        "field": {
+          "frontRight": "DZ-BT14/003",
+          "vanguard": "DZ-BT05/001"
+        },
+        "hand": [],
+        "damage": [
+          {
+            "cardId": "DZ-SD01/017",
+            "count": 3,
+            "faceDown": true
+          }
+        ],
+        "soul": [
+          {
+            "cardId": "DZ-BT01/001",
+            "count": 1
+          }
+        ],
+        "drop": [
+          {
+            "cardId": "DZ-BT14/003",
+            "count": 1
+          },
+          {
+            "cardId": "DZ-BT01/019",
+            "count": 1
+          },
+          {
+            "cardId": "DZ-SD01/014",
+            "count": 4
+          },
+          {
+            "cardId": "DZ-SD01/017",
+            "count": 1
+          },
+          {
+            "cardId": "D-BT04/034",
+            "count": 3
+          },
+          {
+            "cardId": "D-BT03/030",
+            "count": 4
+          },
+          {
+            "cardId": "D-BT06/038",
+            "count": 4
+          },
+          {
+            "cardId": "DZ-BT01/083",
+            "count": 1
+          },
+          {
+            "cardId": "DZ-BT01/081",
+            "count": 1
+          },
+          {
+            "cardId": "DZ-BT01/079",
+            "count": 1
+          }
+        ],
+        "order": [],
+        "editorDeck": {
+          "regulation": "Dスタンダード",
+          "clan": "",
+          "nation": "ドラゴンエンパイア",
+          "name": "ドラゴンエンパイア",
+          "ride": {
+            "0": "DZ-BT01/083",
+            "1": "DZ-BT01/081",
+            "2": "DZ-BT01/079",
+            "3": "DZ-BT01/001",
+            "crest": "DZ-SD01/005"
+          },
+          "main": {
+            "DZ-BT14/003": 4,
+            "DZ-BT01/019": 1,
+            "DZ-SD01/014": 4,
+            "DZ-SD01/017": 4,
+            "D-BT04/034": 3,
+            "D-BT03/030": 4,
+            "DZ-BT05/001": 4,
+            "DZ-BT04/001": 3,
+            "DZ-BT01/001": 2,
+            "DZ-BT08/019": 3,
+            "D-BT06/038": 4,
+            "DZ-BT01/082": 3,
+            "DZ-BT02/003": 4,
+            "DZ-BT05/022": 3,
+            "DZ-BT01/002": 4
+          },
+          "g": {},
+          "id": "opponent"
+        },
+        "assignments": [
+          {
+            "cardId": "DZ-BT14/003",
+            "count": 1,
+            "source": "main",
+            "zone": "frontRight",
+            "condition": "stand"
+          },
+          {
+            "cardId": "DZ-BT14/003",
+            "count": 1,
+            "source": "main",
+            "zone": "drop"
+          },
+          {
+            "cardId": "DZ-BT14/003",
+            "count": 2,
+            "source": "main",
+            "zone": "deck"
+          },
+          {
+            "cardId": "DZ-BT01/019",
+            "count": 1,
+            "source": "main",
+            "zone": "drop"
+          },
+          {
+            "cardId": "DZ-SD01/014",
+            "count": 4,
+            "source": "main",
+            "zone": "drop"
+          },
+          {
+            "cardId": "DZ-SD01/017",
+            "count": 3,
+            "source": "main",
+            "zone": "damage",
+            "condition": "down"
+          },
+          {
+            "cardId": "DZ-SD01/017",
+            "count": 1,
+            "source": "main",
+            "zone": "drop"
+          },
+          {
+            "cardId": "D-BT04/034",
+            "count": 3,
+            "source": "main",
+            "zone": "drop"
+          },
+          {
+            "cardId": "D-BT03/030",
+            "count": 4,
+            "source": "main",
+            "zone": "drop"
+          },
+          {
+            "cardId": "DZ-BT05/001",
+            "count": 3,
+            "source": "main",
+            "zone": "deck"
+          },
+          {
+            "cardId": "DZ-BT05/001",
+            "count": 1,
+            "source": "main",
+            "zone": "vanguard",
+            "condition": "stand"
+          },
+          {
+            "cardId": "DZ-BT04/001",
+            "count": 3,
+            "source": "main",
+            "zone": "deck"
+          },
+          {
+            "cardId": "DZ-BT01/001",
+            "count": 2,
+            "source": "main",
+            "zone": "deck"
+          },
+          {
+            "cardId": "DZ-BT08/019",
+            "count": 3,
+            "source": "main",
+            "zone": "deck"
+          },
+          {
+            "cardId": "D-BT06/038",
+            "count": 4,
+            "source": "main",
+            "zone": "drop"
+          },
+          {
+            "cardId": "DZ-BT01/082",
+            "count": 3,
+            "source": "main",
+            "zone": "deck"
+          },
+          {
+            "cardId": "DZ-BT02/003",
+            "count": 4,
+            "source": "main",
+            "zone": "deck"
+          },
+          {
+            "cardId": "DZ-BT05/022",
+            "count": 3,
+            "source": "main",
+            "zone": "deck"
+          },
+          {
+            "cardId": "DZ-BT01/002",
+            "count": 4,
+            "source": "main",
+            "zone": "deck"
+          },
+          {
+            "cardId": "DZ-BT01/083",
+            "count": 1,
+            "source": "ride",
+            "zone": "drop"
+          },
+          {
+            "cardId": "DZ-BT01/081",
+            "count": 1,
+            "source": "ride",
+            "zone": "drop"
+          },
+          {
+            "cardId": "DZ-BT01/079",
+            "count": 1,
+            "source": "ride",
+            "zone": "drop"
+          },
+          {
+            "cardId": "DZ-BT01/001",
+            "count": 1,
+            "source": "ride",
+            "zone": "soul"
+          },
+          {
+            "cardId": "DZ-SD01/005",
+            "count": 1,
+            "source": "ride",
+            "zone": "generator"
+          }
+        ],
+        "remainingMain": [
+          {
+            "cardId": "DZ-BT14/003",
+            "count": 2
+          },
+          {
+            "cardId": "DZ-BT05/001",
+            "count": 3
+          },
+          {
+            "cardId": "DZ-BT04/001",
+            "count": 3
+          },
+          {
+            "cardId": "DZ-BT01/001",
+            "count": 2
+          },
+          {
+            "cardId": "DZ-BT08/019",
+            "count": 3
+          },
+          {
+            "cardId": "DZ-BT01/082",
+            "count": 3
+          },
+          {
+            "cardId": "DZ-BT02/003",
+            "count": 4
+          },
+          {
+            "cardId": "DZ-BT05/022",
+            "count": 3
+          },
+          {
+            "cardId": "DZ-BT01/002",
+            "count": 4
+          }
+        ],
+        "remainingRide": [],
+        "remainingG": [],
+        "remainingDeck": [
+          {
+            "cardId": "DZ-BT14/003",
+            "count": 2
+          },
+          {
+            "cardId": "DZ-BT05/001",
+            "count": 3
+          },
+          {
+            "cardId": "DZ-BT04/001",
+            "count": 3
+          },
+          {
+            "cardId": "DZ-BT01/001",
+            "count": 2
+          },
+          {
+            "cardId": "DZ-BT08/019",
+            "count": 3
+          },
+          {
+            "cardId": "DZ-BT01/082",
+            "count": 3
+          },
+          {
+            "cardId": "DZ-BT02/003",
+            "count": 4
+          },
+          {
+            "cardId": "DZ-BT05/022",
+            "count": 3
+          },
+          {
+            "cardId": "DZ-BT01/002",
+            "count": 4
+          }
+        ],
+        "fieldConditions": {
+          "frontRight": "stand",
+          "vanguard": "stand"
+        },
+        "generator": [
+          {
+            "cardId": "DZ-SD01/005",
+            "count": 1
+          }
+        ]
+      },
+      "title": "勝利しろ",
+      "objective": "相手をこのターンで6ダメージにしろ\n自分も相手もトリガーは出ない",
+      "updatedAt": "2026-11-11T02:24:14.810Z",
+      "placementNeedsReview": false
+    }
+  ]
+}

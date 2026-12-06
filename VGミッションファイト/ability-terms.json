@@ -1,0 +1,62 @@
+[
+  {
+    "name": "カウンターブラスト",
+    "aliases": [],
+    "number": "suffix",
+    "amount": 1,
+    "steps": [
+      {
+        "op": "flip",
+        "source": "damage",
+        "destination": "damage",
+        "face": "up",
+        "selection": "choose"
+      }
+    ]
+  },
+  {
+    "name": "カウンターチャージ",
+    "aliases": [],
+    "number": "suffix",
+    "amount": 1,
+    "steps": [
+      {
+        "op": "flip",
+        "source": "damage",
+        "destination": "damage",
+        "face": "down",
+        "selection": "choose"
+      }
+    ]
+  },
+  {
+    "name": "ソウルブラスト",
+    "aliases": [],
+    "number": "suffix",
+    "amount": 1,
+    "steps": [
+      {
+        "op": "move",
+        "source": "soul",
+        "destination": "drop",
+        "face": "any",
+        "selection": "choose"
+      }
+    ]
+  },
+  {
+    "name": "ソウルチャージ",
+    "aliases": [],
+    "number": "suffix",
+    "amount": 1,
+    "steps": [
+      {
+        "op": "move",
+        "source": "deck",
+        "destination": "soul",
+        "face": "any",
+        "selection": "top"
+      }
+    ]
+  }
+]

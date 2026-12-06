@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ja">
+
+<head>
+  <meta charset="utf-8">
+  <base href="../VGミッションファイト/">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>能力用語登録</title>
+  <link rel="stylesheet" href="VG-Term-register.css">
+<meta name="robots" content="noindex,nofollow"><script src="../../card-catalog.js"></script></head>
+
+<body><nav aria-label="管理用ナビゲーション" style="padding:12px 20px"><a href="../登録・開発/index.html">登録・開発トップへ</a></nav>
+  <main>
+    <h1>カード別・能力処理設定</h1>
+    <section class="quick" id="card-workbench">
+      <h2>① カードを選ぶ</h2>
+      <div class="registration-help"><strong>登録の流れ</strong><ol>
+        <li>カード名・番号で検索し、カードを押します。</li>
+        <li>能力文の下に出る未登録の専門用語を確認します。登録済み用語・基本動作・日本語の条件表現は候補に出しません。</li>
+        <li>意味を確認し、「用語を共通登録」を押します。未登録なら意味と、対応する既存の処理表現を入力します。</li>
+        <li>能力全体が解釈できたら「このカードの処理を確認・登録」を押します。</li>
+      </ol><p>例：未登録の「追放」をバインドと同じ動作として扱う場合、意味「バインドゾーンに置く」／処理表現「バインド」を指定します。既存用語を修正する場合は、下の用語欄に入力して選べます。</p></div>
+      <p class="status-help"><strong>表示の意味</strong><br>登録済み＝用語辞書に意味がある／未登録候補＝意味の登録候補。<br>処理済み＝カード全体の解釈を確認・登録した／未処理＝未確認、または未対応の文章が残っている。<br>灰色で押せない登録ボタン＝カード未選択、または能力全体に未対応部分があります。白い文字に状態を示す意味はありません。</p>
+      <label>カード名・番号で検索<input id="ability-card-search" type="search"></label>
+      <label>表示対象<select id="ability-filter"><option value="all">すべて</option><option value="pending">未処理</option><option value="done">処理済み</option></select></label>
+      <p id="ability-load-status" role="status"></p>
+      <label>別のカードJSONを読み込む<input id="ability-card-file" type="file" accept=".json"></label>
+      <div id="ability-card-results"></div>
+      <div id="ability-selected"></div>
+      <div id="ability-parts"></div>
+      <h3>② 用語の意味を確認して保存</h3>
+      <p>未登録の専門用語候補を押すか、既存用語を編集する場合は下に入力してください。同じ用語の意味は自動入力されます。数字・対象・「なら」などの条件は能力文に残して判定します。</p>
+      <label>用語<input id="vocab-term" list="vocab-options"></label><datalist id="vocab-options"></datalist>
+      <label>意味<input id="vocab-meaning" placeholder="例：バインドゾーンに置く"></label>
+      <label>対応する既存の処理表現（通常は用語と同じ）<input id="vocab-canonical" list="vocab-options" placeholder="例：バインド"></label>
+      <p class="vocab-help">同じ動作の別名を追加する場合は、ここに既存の用語を指定します。例：「追放」を「バインド」と同じ処理にするなら「バインド」。<br><strong>意味の文章を入力するだけで、未実装の動作が作られるわけではありません。</strong>未対応の条件・動作が残るとカード全体の登録ボタンは押せません。上の「未処理」に出た文章を確認してください。</p>
+      <button type="button" id="vocab-save">用語を共通登録</button>
+      <h3>③ カード全体の処理を確認</h3><div id="ability-blockers" class="ability-blockers" aria-live="polite"><strong>登録できない理由：カードが選択されていません。</strong><p>①でカード名・番号を検索し、カードを押してください。</p></div><button type="button" id="ability-review" aria-describedby="ability-blockers ability-review-status" disabled>このカードの処理を確認・登録</button>
+      <p id="ability-review-status" role="status">まず①でカードを選択してください。</p><h3>④ バックアップ（必要なとき）</h3><p>保存先はこのブラウザです。別の環境へ移す場合はJSONを書き出して読み込んでください。</p>
+      <button type="button" id="vocab-export">用語・カード別登録をJSON出力</button>
+      <label>用語・カード別登録を読み込む<input id="vocab-import" type="file" accept=".json"></label>
+    </section>
+    <details id="legacy-term-editor"><summary>従来の詳細フォーム：カード移動・表裏の処理を設定する</summary><p>上のカード別登録とは別の用語処理設定です。従来の設定を編集する場合に開いてください。</p>
+    <p>用語の意味と処理を共通登録します。保存後、次に開くファイトに反映されます。</p>
+    <p>枚数は「①」「１」「(2)」「【3】」にも対応。発動条件や能力全体の文章解釈は別途必要です。</p>
+    <label>登録済み用語<select id="saved">
+        <option value="">新規登録</option>
+      </select></label>
+    <section class="quick">
+      <h2>① よく使う処理から選ぶ</h2>
+      <p>ボタンを押すと設定が入ります。新しい用語は、近い処理を選んで名前を変更できます。登録済みの同名用語は現在の設定を開きます。</p>
+      <div id="presets"></div>
+    </section>
+    <form id="editor"><label>用語名<input id="name" required></label>
+      <details>
+        <summary>別の呼び方も登録する（任意）</summary><label>別表記（1行ずつ）<textarea id="aliases"></textarea></label>
+      </details>
+      <label>枚数の指定<select id="number">
+          <option value="suffix">用語の後ろの数字を参照する</option>
+          <option value="fixed">固定枚数</option>
+        </select></label><label>固定枚数<input id="amount" type="number" min="1" max="100" value="1" required></label>
+      <h2>② 内容を確認して保存</h2>
+      <p id="summary" class="summary" aria-live="polite"></p>
+      <details id="advanced">
+        <summary>詳細設定・独自の処理を作る</summary>
+        <p>処理の順番や移動先を変更できます。</p>
+        <div id="steps"></div><button type="button" id="add">＋ 処理を追加</button>
+      </details><button>保存する</button><button type="button" id="new">新規用語</button><button type="button"
+        id="delete">この用語を削除</button>
+    </form>
+    <h2>読み取りテスト</h2><textarea id="sample" placeholder="例：カウンターブラスト①、ソウルブラスト(2)"></textarea><button
+      id="test">保存前の設定で試す</button>
+    <pre id="result"></pre>
+    <h2>JSON</h2><button id="export">全用語をJSONに書き出す</button><label>JSONから一覧を置き換える<input id="import" type="file"
+        accept=".json"></label>
+    <p>書き出した ability-terms.json を「VGミッションファイト」フォルダに配置すると、別のブラウザにも配布できます。</p>
+    <p id="status" role="status"></p></details><a href="../VG-rule.html">ルール紹介に戻る</a>
+  </main>
+  <script src="ability-vocabulary-data.js"></script>
+  <script src="ability-vocabulary.js"></script>
+  <script src="ability-terms.js"></script>
+  <script src="mission-text-compiler.js"></script>
+  <script src="VG-Term-register.js"></script>
+  <script src="ability-card-register.js"></script>
+</body>
+
+</html>

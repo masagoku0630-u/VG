@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ミッションファイト | ヴァンガード</title>
+  <link rel="stylesheet" href="VG-mission.css">
+  <link rel="stylesheet" href="../../fight-landscape.css">
+<script src="../../card-catalog.js"></script></head>
+
+<body>
+  <main hidden class="arena" aria-label="ミッションファイトの盤面プレビュー">
+    <svg class="circuits" viewBox="0 0 1200 700" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <pattern id="hex" width="90" height="78" patternUnits="userSpaceOnUse">
+          <path d="M23 2H67L88 39 67 76H23L2 39Z" fill="#072916" stroke="#010b07" stroke-width="7" />
+        </pattern>
+      </defs>
+      <rect width="1200" height="700" fill="url(#hex)" />
+    </svg>
+    <div class="fight-status">
+      <header class="phase"><small>MISSION FIGHT</small>
+        <h1>MAIN</h1><span>盤面プレビュー</span>
+      </header>
+      <aside hidden class="fight-power" aria-label="パワー比較" aria-live="polite">
+        <div id="power-opponent">相手のパワー<b>—</b><small></small></div>
+        <div id="power-player">自分のパワー<b>—</b><small></small></div>
+      </aside>
+    </div>
+    <div class="opponent hud"><b>OPPONENT</b><span>DAMAGE <strong>0 / 6</strong>　手札 0</span></div>
+    <div class="fight-sidebar">
+      <nav class="controls" aria-label="盤面操作"><button id="mission-retry" type="button" hidden>もう一度</button><button
+          id="ride-action" hidden>ライドする</button><button id="term-action" hidden>用語の処理を実行</button><button
+          id="custom-ability" hidden>登録能力を使う</button><button id="phase-next" hidden></button><button id="inspect-mode"
+          disabled>能力を見る（E）</button><button id="learning-data">NPCの学習データ</button><button
+          id="help">ミッションについて</button><button id="fullscreen">全画面にする</button><a id="return"
+          href="../VG-rule.html">ルール紹介に戻る</a></nav>
+    </div>
+    <div id="phase-banner" hidden role="status"><small></small><strong></strong></div>
+    <div id="enemy-hand" role="img" aria-label="相手の手札"></div>
+    <div id="field"></div>
+    <section class="hand" aria-label="自分の手札" id="hand"></section>
+    <div class="player hud"><b>YOU</b><span>DAMAGE <strong>0 / 6</strong>　手札 0</span></div>
+
+    <p class="notice"><strong id="battleStatus" role="status">盤面を選択</strong>　<span>ポートフォリオのみで使用</span></p>
+  </main>
+  <dialog id="story" aria-label="ミッションストーリー">
+    <div class="story-cast"></div>
+    <section class="story-panel">
+      <header><strong class="story-speaker"></strong><button type="button" class="story-skip">スキップ</button></header>
+      <div class="story-box">
+        <p aria-live="polite"></p><button type="button" class="story-next">次へ ▸</button>
+      </div>
+    </section>
+  </dialog>
+  <dialog id="ending-choice" aria-label="ファイト後の選択">
+    <form method="dialog">
+      <button value="retry" autofocus>もう一度挑戦する</button>
+      <button value="return">ルール紹介に戻る</button>
+    </form>
+  </dialog>
+  <dialog id="learn-setup">
+    <h1>ゲームで覚える</h1>
+    <form method="dialog">
+      <label><span id="learn-player-label">自分の再現デッキ</span><select id="learn-player" required></select></label>
+      <label id="learn-character-field">対戦相手<select id="learn-character" required></select></label>
+      <label><span id="learn-enemy-label">相手の再現デッキ</span><select id="learn-enemy" required></select></label>
+      <label>カード固有の能力<select id="learn-mode">
+          <option value="on">能力あり</option>
+          <option value="off">能力なし</option>
+        </select></label>
+      <p id="learn-status" role="status">デッキを読み込み中…</p>
+      <button id="learn-start" disabled>ファイトを始める</button>
+      <a id="learn-return" href="../VG-rule.html#game-title">ルール紹介に戻る</a>
+    </form>
+  </dialog>
+  <dialog id="learn-coach">
+    <div><strong></strong>
+      <p></p><button>次へ ▸</button>
+    </div><img alt="">
+  </dialog>
+  <script src="../VGデッキ作成/VG-Recipe-store.js"></script>
+  <script src="learn-dialogue.js"></script>
+  <script src="learn-formats.js"></script>
+  <script src="learn-deck-store.js"></script>
+  <script src="learn-fight.js"></script>
+  <script src="mission-story.js"></script>
+  <dialog id="detail"><button id="close" aria-label="閉じる">×</button>
+    <h2 id="detail-title"></h2><img id="detail-image" alt="" hidden>
+    <p id="detail-text"></p>
+  </dialog>
+  <script src="mission-data.js"></script>
+  <script src="mission-learning.js"></script>
+  <script src="ability-vocabulary-data.js"></script>
+  <script src="ability-vocabulary.js"></script>
+  <script src="ability-terms.js"></script>
+  <script src="mission-abilities.js"></script>
+  <script src="mission-text-compiler.js"></script>
+  <script src="mission-text-runtime.js"></script>
+  <script src="../VGカードリスト/card-metadata.js"></script>
+  <script src="mission-skill-engine.js"></script>
+  <script src="mission-battle.js"></script>
+  <script src="../../fight-landscape.js"></script>
+  <script src="VG-mission.js"></script>
+</body>
+
+</html>

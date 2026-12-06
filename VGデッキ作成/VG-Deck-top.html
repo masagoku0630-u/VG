@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ヴァンガード デッキ作成</title>
+  <link rel="stylesheet" href="../../reset.css">
+  <link rel="stylesheet" href="../header.css">
+  <link rel="stylesheet" href="VG-Deck-top.css?v=20261016-gift1">
+  <link rel="stylesheet" href="VG-Deck-menu.css?v=20261016-gift1">
+<script src="../../card-catalog.js"></script></head>
+
+
+<body class="deck-top">
+  <!-- ========================================
+      ヘッダー
+    ======================================== -->
+
+  <header class="site-header">
+
+    <div class="header-inner">
+
+
+      <!-- ロゴ -->
+
+      <a href="#" class="site-logo">
+
+        <div class="logo-mark">
+          V
+        </div>
+
+        <div class="logo-text">
+
+          <span>
+            VANGUARD
+          </span>
+
+          <small>
+            CARD DATABASE
+          </small>
+
+        </div>
+
+      </a>
+
+
+
+      <!-- ナビゲーション -->
+
+      <span class="portfolio-notice">ポートフォリオのみで使用</span>
+      <nav class="global-nav">
+
+        <a href="../VG-top.html" target="_blank" rel="noopener noreferrer">
+          ホーム
+        </a>
+
+        <a href="../VG商品別フォルダ/VG-goods-top.html" target="_blank" rel="noopener noreferrer">
+          商品情報
+        </a>
+
+        <a href="../VGカードリスト/VG-list.html" target="_blank" rel="noopener noreferrer">
+          カードリスト
+        </a>
+
+        <a href="../VG-rule.html" target="_blank" rel="noopener noreferrer">
+          ルール紹介
+        </a>
+
+        <a href="../VGデッキ作成/VG-Deck-top.html" class="active" target="_blank" rel="noopener noreferrer">
+          デッキ作成
+        </a>
+
+      </nav>
+
+      <!-- スマホ用メニュー -->
+
+      <button class="menu-button" type="button" aria-label="メニュー">
+        ☰
+      </button>
+
+    </div>
+
+  </header>
+
+
+
+  <!-- ========================================
+      メイン
+  ======================================== -->
+
+  <main class="deck-top-main">
+    <section class="saved-decks"><h2>トライアルデッキから作成</h2><p>登録されたトライアルデッキを読み込んで編集できます。</p><div id="trialDeckList"></div><p id="trialDeckStatus" role="status"></p></section>
+
+    <section class="saved-decks" aria-labelledby="savedDeckTitle">
+      <h2 id="savedDeckTitle">保存したデッキ</h2>
+      <p>保存したデッキを自動で読み込みます。ボタンを選択すると内容の確認・再編集ができます。</p>
+      <details><summary>別のJSONからデッキを取り込む</summary><div class="deck-toolbar"><label>デッキJSON <input id="importDeckJson" type="file" accept=".json,application/json"></label></div></details>
+      <p id="deckJsonStatus" role="status"></p>
+      <div class="saved-deck-filters">
+        <label>レギュレーション <select id="savedRegulationFilter"><option value="">すべて</option><option>Dスタンダード</option><option>Vスタンダード</option><option>Pスタンダード</option></select></label>
+        <label id="savedAffiliationLabel" hidden><span id="savedAffiliationTitle">国家</span> <select id="savedAffiliationFilter"><option value="">すべて</option></select></label>
+      </div>
+      <div id="savedDeckList"></div>
+    </section>
+
+
+    <!-- ========================================
+      ページタイトル
+    ======================================== -->
+
+    <section class="page-title-section">
+
+      <h1 class="page-title">
+        ヴァンガード デッキ作成
+      </h1>
+
+      <p class="page-description">
+        デッキの作成方法を選択してください。
+      </p>
+
+    </section>
+
+    <!-- ========================================
+      国家選択
+    ======================================== -->
+
+    <section id="regulation-selection" class="selection-section" aria-labelledby="regulation-title">
+      <div class="selection-header"><h2 class="selection-title" id="regulation-title">レギュレーションを選択</h2><p class="selection-description">選択した形式に合わせて、国家・クランを選べます。</p></div>
+      <div class="regulation-buttons" role="group" aria-label="レギュレーション">
+        <button type="button" data-regulation="Dスタンダード" aria-pressed="true">Dスタンダード</button>
+        <button type="button" data-regulation="Vスタンダード" aria-pressed="false">Vスタンダード</button>
+        <button type="button" data-regulation="Pスタンダード" aria-pressed="false">Pスタンダード</button>
+      </div>
+      <p id="selected-regulation" class="regulation-summary" aria-live="polite">Dスタンダード：国家を選択してください。</p>
+    </section>
+    <section id="nation-selection" class="selection-section">
+
+
+      <div class="selection-header">
+
+        <h2 class="selection-title">
+          国家を選択
+        </h2>
+
+        <p class="selection-description">
+          デッキを作成する国家を選択してください。
+        </p>
+
+      </div>
+
+
+
+      <!-- ========================================
+        国家一覧
+      ======================================== -->
+
+      <div class="nation-grid">
+
+
+        <!-- ドラゴンエンパイア -->
+        <button type="button" class="nation-card" data-nation="ドラゴンエンパイア">
+
+          <span class="nation-name">
+            ドラゴンエンパイア
+          </span>
+
+        </button>
+
+
+        <!-- ダークステイツ -->
+        <button type="button" class="nation-card" data-nation="ダークステイツ">
+
+          <span class="nation-name">
+            ダークステイツ
+          </span>
+
+        </button>
+
+
+        <!-- ブラントゲート -->
+        <button type="button" class="nation-card" data-nation="ブラントゲート">
+
+          <span class="nation-name">
+            ブラントゲート
+          </span>
+
+        </button>
+
+
+        <!-- ケテルサンクチュアリ -->
+        <button type="button" class="nation-card" data-nation="ケテルサンクチュアリ">
+
+          <span class="nation-name">
+            ケテルサンクチュアリ
+          </span>
+
+        </button>
+
+
+        <!-- ストイケイア -->
+        <button type="button" class="nation-card" data-nation="ストイケイア">
+
+          <span class="nation-name">
+            ストイケイア
+          </span>
+
+        </button>
+
+
+        <!-- リリカルモナステリオ -->
+        <button type="button" class="nation-card" data-nation="リリカルモナステリオ">
+
+          <span class="nation-name">
+            リリカルモナステリオ
+          </span>
+
+        </button>
+
+      </div>
+
+
+    </section>
+
+
+
+    <!-- ========================================
+      再現レシピ キャラクター選択
+    ======================================== -->
+
+    <section id="character-selection" class="selection-section">
+
+
+      <div class="selection-header">
+
+        <h2 class="selection-title">
+          キャラクターを選択
+        </h2>
+
+        <p class="selection-description">
+          再現したいデッキを使用したキャラクターを選択してください。
+        </p>
+
+      </div>
+
+
+      <!-- ========================================
+        シリーズ選択
+      ======================================== -->
+
+      <div class="series-selection">
+
+        <div class="series-button-container">
+
+        </div>
+
+      </div>
+
+
+
+      <!-- ========================================
+        キャラクター一覧
+      ======================================== -->
+
+      <div class="character-grid">
+
+      </div>
+
+      <!-- ========================================
+        キャラクター一覧
+      ======================================== -->
+
+      <div class="character-grid">
+
+      </div>
+
+
+    </section>
+
+
+
+    <!-- ========================================
+      フッター
+    ======================================== -->
+
+    <footer class="site-footer">
+
+      <p>
+        © CARDFIGHT!! VANGUARD
+      </p>
+
+    </footer>
+
+
+  </main>
+
+  <script src="../VGカードリスト/card-sort.js"></script><script src="../VGカードリスト/card-metadata.js"></script><script src="../VGカードリスト/search.js"></script>
+  <script src="VG-Recipe-store.js"></script><script src="VG-Deck-recipes.js"></script><script src="VG-recipe-title.js"></script>
+<script src="VG-Deck-top.js?v=20261016-gift1"></script>
+  <script src="VG-Deck-store.js"></script>
+  <script src="VG-Deck-rules.js?v=20261016-gift1"></script>
+  <script src="VG-Deck-saved.js?v=20261016-gift1"></script>
+<script src="../header.js"></script>
+<script src="VG-template-store.js"></script><script src="VG-trial-list.js"></script></body>
+
+</html>

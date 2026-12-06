@@ -1,0 +1,14 @@
+@import url("../DZ-BT17 運命星戦/DZ-BT17.css");
+@import url("../lyrical-pack.css");
+
+/* 表紙に合わせた配色と背景。 */
+:root {
+  --lyrical-accent: #825022;
+  --lyrical-border: #ead4ab;
+  --lyrical-tint: #fff7e4;
+  --lyrical-shadow: #a6742824;
+  --lyrical-banner-text: #59391e;
+  --lyrical-motif: #ab69114d;
+  --lyrical-banner: linear-gradient(115deg, #ffda85, #fff1bf 64%, #dcf1d8);
+  --lyrical-pattern: repeating-linear-gradient(0deg, #88652b18 0 1px, transparent 1px 16px) top right / 49% 100% no-repeat;
+}

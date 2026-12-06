@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head><meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ヴァンガード デッキ編集</title>
+    <link rel="stylesheet" href="../../reset.css">
+    <link rel="stylesheet" href="../header.css">
+    <link rel="stylesheet" href="../VGカードリスト/search.css">
+    <link rel="stylesheet" href="VG-Deck-menu.css?v=20261016-gift1">
+  <script src="../../card-catalog.js"></script></head>
+<body data-deck-builder><header class="site-header editor-header">
+    <div class="header-inner"><a href="#" class="site-logo">
+
+        <div class="logo-mark">
+          V
+        </div>
+
+        <div class="logo-text">
+
+          <span>
+            VANGUARD
+          </span>
+
+          <small>
+            CARD DATABASE
+          </small>
+
+        </div>
+
+      </a>
+      <span class="portfolio-notice">ポートフォリオのみ使用</span>
+      <output id="headerDeckCount" aria-live="polite">現在 0枚</output>
+      <button type="button" id="openDeckReview" aria-haspopup="dialog" disabled>デッキ内容・枚数を確認</button>
+      <a class="editor-home" href="VG-Deck-top.html">デッキ作成トップへ戻る</a>
+    </div>
+  </header><main class="deck-editor">
+<h1>ヴァンガード デッキ編集</h1><p id="deckNation"></p>
+<div class="deck-toolbar"><label>デッキ名（必須） <input id="deckName" required maxlength="80" placeholder="デッキ名を入力"></label><button id="saveDeck" disabled>登録する</button><a href="VG-Deck-top.html">保存済みデッキを見る</a></div>
+<p>登録時にすべてのデッキをまとめてVG-decks_data.jsonへ保存・更新します。このページと同じフォルダのファイルを選択してください。Gゾーンは0〜16枚です。</p>
+<p id="deckStatus" role="status" aria-live="polite">カードを読み込んでいます…</p><ul id="deckErrors" aria-live="polite"></ul>
+
+<nav id="zoneButtons" class="deck-tabs" aria-label="デッキの項目"><button data-zone="ride">ライドライン</button><button data-zone="main">メインデッキ</button><button data-zone="g">Gデッキ</button></nav>
+<div id="rideButtons" class="deck-tabs" aria-label="ライドラインの種類"></div>
+<div id="mainDeckFilters" hidden>
+<div class="deck-toolbar"><label>トリガーセット <select id="triggerSetSelect" aria-describedby="triggerSetHelp"></select></label><button id="loadTriggerSet" type="button" disabled>セットを読み込む</button></div>
+<p id="triggerSetHelp">メインデッキのトリガーだけを選んだセットに入れ替えます。他のカードは残ります。</p>
+  <fieldset><legend>グレード</legend><div id="deckGradeFilters" class="deck-tabs"></div></fieldset>
+  <fieldset><legend>カードの種類</legend><div id="deckTypeFilters" class="deck-tabs"></div></fieldset>
+  <fieldset><legend>トリガーの種類</legend><div id="deckTriggerFilters" class="deck-tabs"></div></fieldset>
+  <button id="resetMainFilters" type="button">絞り込みをリセット</button>
+</div>
+<div class="deck-toolbar"><label>カード検索 <input id="deckSearch" type="search" placeholder="カード名・フリガナ・番号・効果"></label><button type="button" id="resetDeckKeyword">キーワードをリセット</button><label><input id="includedOnly" type="checkbox">採用カードのみ</label></div>
+<div id="affiliationFilters" class="deck-toolbar" role="group" aria-label="クラン・国家で絞り込み" hidden></div>
+<p id="resultCount"></p><div id="cardList"></div>
+</main>
+<div id="deckLimitNotice" class="deck-limit-notice" popover="manual" role="status" aria-live="polite"></div>
+<dialog id="deckReview" class="deck-editor deck-review" aria-labelledby="deckReviewTitle">
+  <div class="deck-review-header"><h2 id="deckReviewTitle">デッキ内容・枚数の確認</h2><button id="closeDeckReview" type="button">閉じる</button></div>
+  <div class="deck-toolbar"><label>デッキ名（必須） <input id="reviewDeckName" required maxlength="80"></label><button id="reviewSaveDeck" type="button">登録する</button></div>
+  <p id="reviewStatus" role="status" aria-live="polite"></p><ul id="reviewErrors" aria-live="polite"></ul>
+  <div id="deckSummary" class="deck-summary"></div>
+</dialog>
+<div id="cardModal" class="card-modal" aria-hidden="true">
+
+    <div class="card-modal-overlay"></div>
+
+
+    <div class="card-modal-content" role="dialog" aria-modal="true" aria-labelledby="modalCardName">
+
+
+      <!-- ========================================
+        閉じるボタン
+      ======================================== -->
+
+      <button type="button" id="closeModalButton" class="close-modal-button">
+        ×
+      </button>
+
+
+      <!-- ========================================
+        カード詳細
+      ======================================== -->
+
+      <div class="modal-card-main">
+
+
+        <!-- カード画像 -->
+
+        <div class="modal-card-image-area">
+
+          <img id="modalCardImage" src="" alt="">
+
+        </div>
+
+
+        <!-- カード情報 -->
+
+
+        <div class="modal-card-info">
+
+          <!-- ========================================
+            収録パック
+          ======================================== -->
+
+          <div class="modal-section" id="modalPackSection">
+
+            <h3 class="pack-name">
+              収録パック
+            </h3>
+
+            <p id="modalPack"></p>
+
+          </div>
+
+
+          <h2 id="modalCardName">
+          </h2>
+
+
+          <p>
+            <strong>カード番号：</strong>
+            <span id="modalCardId"></span>
+          </p>
+
+
+          <p>
+            <strong>グレード：</strong>
+            <span id="modalGrade"></span>
+          </p>
+
+
+          <p>
+            <strong>カードの種類：</strong>
+            <span id="modalCardType"></span>
+          </p>
+
+
+          <p>
+            <strong>トリガー：</strong>
+            <span id="modalTriggerType"></span>
+          </p>
+
+
+          <p>
+            <strong>パワー：</strong>
+            <span id="modalPower"></span>
+          </p>
+
+
+          <p>
+            <strong>ガード値：</strong>
+            <span id="modalShield"></span>
+          </p>
+
+
+          <p>
+            <strong>国家：</strong>
+            <span id="modalNation"></span>
+          </p>
+
+
+          <p>
+            <strong>クラン：</strong>
+            <span id="modalClan"></span>
+          </p>
+
+
+          <p>
+            <strong>種族・種類：</strong>
+            <span id="modalRace"></span>
+          </p>
+
+
+          <p>
+            <strong>レアリティ：</strong>
+            <span id="modalRarity"></span>
+          </p>
+
+        </div>
+
+      </div>
+
+
+      <!-- ========================================
+        効果テキスト
+      ======================================== -->
+
+      <div class="modal-section">
+
+        <h3>
+          効果テキスト
+        </h3>
+
+        <p id="modalEffect"></p>
+
+      </div>
+
+
+
+      <!-- ========================================
+        相性のいいカード
+      ======================================== -->
+
+      <div class="modal-section" id="compatibleCardsSection">
+
+        <h3>
+          相性のいいカード
+        </h3>
+
+
+        <div id="compatibleCardsList">
+        </div>
+
+      </div>
+
+    </div>
+
+  </div>
+
+  <button id="backToTopButton" type="button">↑</button>
+<script src="../VGカードリスト/card-sort.js"></script><script src="../VGカードリスト/card-metadata.js"></script><script src="../VGカードリスト/search.js"></script><script src="VG-Deck-rules.js?v=20261016-gift1"></script><script src="VG-Deck-store.js"></script><script src="VG-Recipe-store.js"></script><script src="VG-Deck-recipes.js"></script><script src="VG-template-store.js"></script><script src="VG-Deck-trigger-sets.js"></script><script src="../VGミッションファイト/learn-deck-store.js"></script><script src="../VGミッションファイト/learn-deck-editor.js"></script><script src="VG-Deck-menu.js?v=20261016-gift1"></script></body></html>

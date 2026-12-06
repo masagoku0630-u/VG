@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+  <meta charset="UTF-8">
+  <base href="../VGカードリスト/">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ヴァンガード カード登録</title>
+  <link rel="stylesheet" href="../../reset.css">
+  <link rel="stylesheet" href="register.css?v=persona-toggle">
+<meta name="robots" content="noindex,nofollow"><script src="../../card-catalog.js"></script></head>
+
+<body><nav aria-label="管理用ナビゲーション" style="padding:12px 20px"><a href="../登録・開発/index.html">登録・開発トップへ</a></nav>
+
+  <!-- ========================================
+    ページタイトル
+  ======================================== -->
+
+  <h1>
+    ヴァンガード カード登録
+  </h1>
+
+  <!-- ========================================
+    登録フォーム
+  ======================================== -->
+
+  <div class="register-form">
+
+    <!-- ========================================
+      カード画像
+    ======================================== -->
+
+    <label for="image">
+      カード画像
+    </label>
+
+    <input type="file" id="image" accept="image/*">
+
+    <!-- ========================================
+      選択したカード画像のプレビュー
+    ======================================== -->
+
+    <div id="imagePreviewContainer">
+
+      <p>
+        選択中の画像
+      </p>
+
+      <img id="imagePreview" src="" alt="選択したカード画像">
+
+    </div>
+
+
+    <!-- ========================================
+      カード番号
+    ======================================== -->
+
+    <label for="cardId">
+      カード番号
+    </label>
+
+    <input type="text" id="cardId" placeholder="例：D-BT05/005">
+
+
+    <!-- ========================================
+      カード名
+    ======================================== -->
+
+    <label for="name">
+      カード名
+    </label>
+
+    <input type="text" id="name" placeholder="例：ブラスター・ブレード">
+
+    <!-- ========================================
+  　フリガナ
+　　======================================== -->
+
+    <label for="furigana">
+      フリガナ
+    </label>
+
+    <input type="text" id="furigana" placeholder="例：ブラスター・ブレード">
+
+    <!-- ========================================
+      グレード
+    ======================================== -->
+
+    <label for="grade">
+      グレード
+    </label>
+
+    <select id="grade">
+
+      <option value="">
+        選択してください
+      </option>
+
+      <option value="なし">なし</option>
+      <option value="0">0</option>
+      <option value="1">1</option>
+      <option value="2">2</option>
+      <option value="3">3</option>
+      <option value="4">4</option>
+      <option value="5">5</option>
+      <option value="10">10</option>
+      <option value="11">11</option>
+
+    </select>
+
+
+    <!-- ========================================
+      カードの種類
+    ======================================== -->
+
+    <label for="cardType">
+      カードの種類
+    </label>
+
+    <select id="cardType">
+
+      <option value="">
+        選択してください
+      </option>
+
+      <option value="ノーマルユニット">
+        ノーマルユニット
+      </option>
+
+      <option value="トリガーユニット">
+        トリガーユニット
+      </option>
+
+      <option value="Gユニット">
+        Gユニット
+      </option>
+
+      <option value="ノーマルオーダー">
+        ノーマルオーダー
+      </option>
+
+      <option value="ブリッツオーダー">
+        ブリッツオーダー
+      </option>
+
+      <option value="セットオーダー">
+        セットオーダー
+      </option>
+
+      <option value="ライドデッキクレスト">
+        ライドデッキクレスト
+      </option>
+
+      <option value="マーカー">
+        マーカー
+      </option>
+
+      <option value="トークン">
+        トークン
+      </option>
+
+      <option value="トークンセットオーダー">
+        トークンセットオーダー
+      </option>
+
+      <option value="エネルギー">
+        エネルギー
+      </option>
+
+      <option value="イマジナリーギフト">
+        イマジナリーギフト
+      </option>
+
+      <option value="その他">
+        その他
+      </option>
+
+    </select>
+
+
+    <!-- ========================================
+      トリガーの種類
+    ======================================== -->
+
+    <div class="optional-field" id="triggerTypeField">
+
+      <label for="triggerType">
+        トリガーの種類
+      </label>
+
+      <select id="triggerType">
+
+        <option value="">
+          選択してください
+        </option>
+
+        <option value="なし">
+          なし
+        </option>
+
+        <option value="クリティカル">
+          クリティカル
+        </option>
+
+        <option value="ドロー">
+          ドロー
+        </option>
+
+        <option value="フロント">
+          フロント
+        </option>
+
+        <option value="ヒール">
+          ヒール
+        </option>
+
+        <option value="オーバー">
+          オーバー
+        </option>
+
+      </select>
+
+      <p class="disabled-message">
+        クリックすると有効になります
+      </p>
+
+    </div>
+
+
+    <!-- ========================================
+      パワー
+    ======================================== -->
+
+    <div class="optional-field" id="powerField">
+
+      <label for="power">
+        パワー
+      </label>
+
+      <select id="power">
+
+        <option value="">
+          選択してください
+        </option>
+
+        <option value="0">0</option>
+        <option value="3000">3000</option>
+        <option value="4000">4000</option>
+        <option value="5000">5000</option>
+        <option value="6000">6000</option>
+        <option value="8000">8000</option>
+        <option value="9000">9000</option>
+        <option value="10000">10000</option>
+        <option value="11000">11000</option>
+        <option value="13000">13000</option>
+        <option value="14000">14000</option>
+        <option value="15000">15000</option>
+        <option value="15000+">15000+</option>
+        <option value="18000">18000</option>
+        <option value="25000+">25000+</option>
+        <option value="28000">28000</option>
+        <option value="70000">70000</option>
+
+      </select>
+
+      <p class="disabled-message">
+        クリックすると有効になります
+      </p>
+
+    </div>
+
+
+    <!-- ========================================
+      ガード値
+    ======================================== -->
+
+    <div class="optional-field" id="shieldField">
+
+      <label for="shield">
+        ガード値
+      </label>
+
+      <select id="shield">
+
+        <option value="">
+          選択してください
+        </option>
+
+        <option value="0">0</option>
+        <option value="5000">5000</option>
+        <option value="10000">10000</option>
+        <option value="15000">15000</option>
+        <option value="50000">50000</option>
+
+      </select>
+
+      <p class="disabled-message">
+        クリックすると有効になります
+      </p>
+
+    </div>
+
+
+    <!-- ========================================
+      国家
+    ======================================== -->
+
+    <label>
+      国家
+    </label>
+
+    <div class="nation-buttons" id="nationButtons">
+
+      <button type="button" class="nation-button" data-value="なし">
+        なし
+      </button>
+
+      <div class="nation-group-title">Dスタンダードの国家</div>
+
+      <button type="button" class="nation-button" data-value="ケテルサンクチュアリ">
+        ケテルサンクチュアリ
+      </button>
+
+      <button type="button" class="nation-button" data-value="ドラゴンエンパイア">
+        ドラゴンエンパイア（D）
+      </button>
+
+      <button type="button" class="nation-button" data-value="ダークステイツ">
+        ダークステイツ
+      </button>
+
+      <button type="button" class="nation-button" data-value="ブラントゲート">
+        ブラントゲート
+      </button>
+
+      <button type="button" class="nation-button" data-value="ストイケイア">
+        ストイケイア
+      </button>
+
+      <button type="button" class="nation-button" data-value="リリカルモナステリオ">
+        リリカルモナステリオ
+      </button>
+
+      <button type="button" class="nation-button" data-value="無国家">
+        無国家
+      </button>
+
+      <div class="nation-group-title nation-group-divider">Pスタンダードの国家（旧国家）</div>
+      <button type="button" class="nation-button" data-value="ユナイテッドサンクチュアリ">
+        ユナイテッドサンクチュアリ
+      </button>
+      <!-- D用とは別の値で保存。既存のドラゴンエンパイアはD用として扱う。 -->
+      <button type="button" class="nation-button" data-value="ドラゴンエンパイア（Pスタンダード）">
+        ドラゴンエンパイア（P）
+      </button>
+      <button type="button" class="nation-button" data-value="ダークゾーン">
+        ダークゾーン
+      </button>
+      <button type="button" class="nation-button" data-value="ズー">
+        ズー
+      </button>
+      <button type="button" class="nation-button" data-value="メガラニカ">
+        メガラニカ
+      </button>
+      <button type="button" class="nation-button" data-value="スターゲート">
+        スターゲート
+      </button>
+
+    </div>
+
+    <label>
+      クラン
+    </label>
+
+    <div class="optional-field" id="clanField">
+
+      <div class="clan-buttons" id="clanButtons">
+
+        <button type="button" class="clan-button" data-value="なし">
+          なし
+        </button>
+
+        <button type="button" class="clan-button" data-value="ロイヤルパラディン">
+          ロイヤルパラディン
+        </button>
+
+        <button type="button" class="clan-button" data-value="オラクルシンクタンク">
+          オラクルシンクタンク
+        </button>
+
+        <button type="button" class="clan-button" data-value="エンジェルフェザー">
+          エンジェルフェザー
+        </button>
+
+        <button type="button" class="clan-button" data-value="シャドウパラディン">
+          シャドウパラディン
+        </button>
+
+        <button type="button" class="clan-button" data-value="ゴールドパラディン">
+          ゴールドパラディン
+        </button>
+
+        <button type="button" class="clan-button" data-value="ジェネシス">
+          ジェネシス
+        </button>
+
+        <button type="button" class="clan-button" data-value="かげろう">
+          かげろう
+        </button>
+
+        <button type="button" class="clan-button" data-value="ぬばたま">
+          ぬばたま
+        </button>
+
+        <button type="button" class="clan-button" data-value="たちかぜ">
+          たちかぜ
+        </button>
+
+        <button type="button" class="clan-button" data-value="むらくも">
+          むらくも
+        </button>
+
+        <button type="button" class="clan-button" data-value="なるかみ">
+          なるかみ
+        </button>
+
+        <button type="button" class="clan-button" data-value="ノヴァグラップラー">
+          ノヴァグラップラー
+        </button>
+
+        <button type="button" class="clan-button" data-value="ディメンジョンポリス">
+          ディメンジョンポリス
+        </button>
+
+        <button type="button" class="clan-button" data-value="リンクジョーカー">
+          リンクジョーカー
+        </button>
+
+        <button type="button" class="clan-button" data-value="スパイクブラザーズ">
+          スパイクブラザーズ
+        </button>
+
+        <button type="button" class="clan-button" data-value="ダークイレギュラーズ">
+          ダークイレギュラーズ
+        </button>
+
+        <button type="button" class="clan-button" data-value="ペイルムーン">
+          ペイルムーン
+        </button>
+
+        <button type="button" class="clan-button" data-value="ギアクロニクル">
+          ギアクロニクル
+        </button>
+
+        <button type="button" class="clan-button" data-value="グランブルー">
+          グランブルー
+        </button>
+
+        <button type="button" class="clan-button" data-value="バミューダ△">
+          バミューダ△
+        </button>
+
+        <button type="button" class="clan-button" data-value="アクアフォース">
+          アクアフォース
+        </button>
+
+        <button type="button" class="clan-button" data-value="メガコロニー">
+          メガコロニー
+        </button>
+
+        <button type="button" class="clan-button" data-value="グレートネイチャー">
+          グレートネイチャー
+        </button>
+
+        <button type="button" class="clan-button" data-value="ネオネクタール">
+          ネオネクタール
+        </button>
+
+        <button type="button" class="clan-button" data-value="クレイエレメンタル">
+          クレイエレメンタル
+        </button>
+
+      </div>
+
+      <p class="disabled-message">
+        クリックすると有効になります
+      </p>
+
+    </div>
+
+    <div class="v-standard-field">
+      <button type="button" id="personaRideIcon" class="registration-toggle" aria-pressed="false">ペルソナライドアイコンあり</button>
+      <fieldset>
+        <legend>使用できるレギュレーション</legend>
+        <label><input type="checkbox" id="dStandard"> Dスタンダード</label>
+        <button type="button" id="vStandardButton" class="registration-toggle" aria-pressed="false">Vスタンダード</button>
+        <label><input type="checkbox" checked disabled> Pスタンダード</label>
+      </fieldset>
+      <label id="imaginaryGiftField" hidden>イマジナリーギフト
+        <select id="imaginaryGift">
+          <option value="">なし</option>
+          <option>フォース</option><option>アクセル</option><option>プロテクト</option>
+        </select>
+      </label>
+    </div>
+
+    <!-- ========================================
+    クラン対応国家の検索用付与
+　　======================================== -->
+
+    <div id="searchNationOption" class="search-nation-option">
+
+      <label>
+        <input type="checkbox" id="addSearchNation">
+
+        クランに対応する国家を検索用として付与する
+      </label>
+
+    </div>
+
+    <!-- ========================================
+      種族
+    ======================================== -->
+
+    <div class="optional-field" id="raceField">
+
+      <label for="race">
+        種族/種類
+      </label>
+
+      <input type="text" id="race" placeholder="例：ヒューマン">
+
+      <p class="disabled-message">
+        クリックすると有効になります
+      </p>
+
+    </div>
+
+
+    <!-- ========================================
+      レアリティ
+    ======================================== -->
+
+    <label for="rarity">
+      レアリティ
+    </label>
+
+    <select id="rarity">
+
+      <option value="">
+        選択してください
+      </option>
+
+      <option value="RRR">RRR</option>
+      <option value="RR">RR</option>
+      <option value="R">R</option>
+      <option value="ORR">ORR</option>
+      <option value="C">C</option>
+      <option value="SD">SD</option>
+      <option value="TD">TD</option>
+      <option value="DSR">DSR</option>
+      <option value="SP">SP</option>
+      <option value="H">H</option>
+      <option value="SSR">SSR</option>
+      <option value="10thRRR">10thRRR</option>
+      <option value="10thSEC">10thSEC</option>
+      <option value="10thSP">10thSP</option>
+      <option value="15thSP">15thSP</option>
+      <option value="BR">BR</option>
+      <option value="BSR">BSR</option>
+      <option value="CR">CR</option>
+      <option value="EX">EX</option>
+      <option value="EXC">EXC</option>
+      <option value="EXP">EXP</option>
+      <option value="EXRRR">EXRRR</option>
+      <option value="EXS">EXS</option>
+      <option value="FFR">FFR</option>
+      <option value="FR">FR</option>
+      <option value="GCR">GCR</option>
+      <option value="GPR">GPR</option>
+      <option value="GPR+">GPR+</option>
+      <option value="IZR">IZR</option>
+      <option value="KR">KR</option>
+      <option value="LGR">LGR</option>
+      <option value="LGRR">LGRR</option>
+      <option value="LGRRR">LGRRR</option>
+      <option value="LGTR">LGTR</option>
+      <option value="LSP">LSP</option>
+      <option value="LSR">LSR</option>
+      <option value="MSP">MSP</option>
+      <option value="MSR">MSR</option>
+      <option value="MSR極">MSR極</option>
+      <option value="ORRR">ORRR</option>
+      <option value="PGR">PGR</option>
+      <option value="R+">R+</option>
+      <option value="RGGR">RGGR</option>
+      <option value="RGR">RGR</option>
+      <option value="Re">Re</option>
+      <option value="Re+">Re+</option>
+      <option value="SEC">SEC</option>
+      <option value="SECP">SECP</option>
+      <option value="SECV">SECV</option>
+      <option value="SER">SER</option>
+      <option value="SER+">SER+</option>
+      <option value="SFR">SFR</option>
+      <option value="SIR">SIR</option>
+      <option value="SKR">SKR</option>
+      <option value="SNR">SNR</option>
+      <option value="SR">SR</option>
+      <option value="SSP">SSP</option>
+      <option value="T">T</option>
+      <option value="TDR">TDR</option>
+      <option value="TGR">TGR</option>
+      <option value="TGR+">TGR+</option>
+      <option value="TRR">TRR</option>
+      <option value="WO">WO</option>
+      <option value="PR">PR</option>
+
+      <option value="LR">LR</option>
+      <option value="GR">GR</option>
+      <option value="VR">VR</option>
+
+      <option value="ASR">ASR</option>
+      <option value="DG">DG</option>
+      <option value="DR">DR</option>
+      <option value="FTD">FTD</option>
+      <option value="IGR">IGR</option>
+      <option value="IMR">IMR</option>
+      <option value="LD">LD</option>
+      <option value="LIR">LIR</option>
+      <option value="OCR">OCR</option>
+      <option value="OR">OR</option>
+      <option value="PGS">PGS</option>
+      <option value="RLR">RLR</option>
+      <option value="SCR">SCR</option>
+      <option value="SDR">SDR</option>
+      <option value="SDS">SDS</option>
+      <option value="SES">SES</option>
+      <option value="SGR">SGR</option>
+      <option value="SVR">SVR</option>
+      <option value="URR">URR</option>
+      <option value="VSR">VSR</option>
+      <option value="WSP">WSP</option>
+      <option value="XVR">XVR</option>
+      <option value="ZR">ZR</option>
+      <option value="ЯЯЯ">ЯЯЯ</option>
+
+    </select>
+
+
+    <!-- ========================================
+      効果テキスト
+    ======================================== -->
+
+    <label for="effect">
+      効果テキスト
+    </label>
+
+    <textarea id="effect" placeholder="カードの効果を入力してください"></textarea>
+    
+
+
+    <!-- ========================================
+      登録ボタン
+    ======================================== -->
+
+    <details id="relation-editor">
+      <summary>ライドライン・おすすめカード・能力で使用する外部カード</summary>
+      <div id="relation-groups"></div>
+    </details>
+    <dialog id="relation-picker" aria-labelledby="relation-title">
+      <h2 id="relation-title"></h2>
+      <input type="search" aria-label="カード名・番号で検索" placeholder="カード名・番号で検索">
+      <label>グレード <select id="relation-grade"><option value="">すべて</option></select></label>
+      <button type="button" id="relation-close">選択を終える</button>
+      <p role="status"></p><div class="relation-grid"></div>
+    </dialog>
+    <button id="registerButton">
+      カードを登録
+    </button>
+
+    <!-- ========================================
+    カード上書きフォーム
+  ======================================== -->
+
+    <div class="overwrite-form">
+
+      <!-- ========================================
+      上書きするカード番号
+    ======================================== -->
+
+      <label for="overwriteCardId">
+        上書きするカード番号
+      </label>
+
+      <input type="text" id="overwriteCardId" placeholder="例：D-BT05/005">
+
+      <!-- ========================================
+      カード情報読み込みボタン
+    ======================================== -->
+
+      <button id="loadOverwriteButton">
+        カード情報を読み込む
+      </button>
+
+      <!-- ========================================
+      カード上書きボタン
+    ======================================== -->
+
+      <button id="overwriteButton">
+        カードを上書き
+      </button>
+
+    </div>
+
+    <!-- JSONエクスポートボタン -->
+    <button id="exportJsonButton">JSONバックアップをダウンロード</button>
+    <p>ダウンロードしたJSONで、元の編集用フォルダの同名ファイルを置き換えてください。置き換え後は表示ページを再読み込みしてください。</p>
+
+    <!-- JSONインポート用ファイル選択 -->
+    <input type="file" id="importJsonInput" accept=".json">
+
+  </div>
+
+
+  <!-- ========================================
+    JavaScript
+  ======================================== -->
+
+  <script src="card-metadata.js?v=persona-toggle"></script>
+  <script src="register.js?v=shared-card-catalog"></script>
+
+
+  <script src="../../registration-inputs.js"></script>
+  <script src="card-sort.js"></script><script src="register-relations.js?v=shared-card-catalog"></script><script src="register-copy.js?v=shared-card-catalog"></script>
+  
+</body>
+
+</html>

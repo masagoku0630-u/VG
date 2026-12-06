@@ -1,0 +1,259 @@
+*{box-sizing:border-box}body{margin:0;background:#020705;color:#fff;font-family:"Yu Gothic",Meiryo,sans-serif}button,a{-webkit-tap-highlight-color:transparent}button{font:inherit;cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:3px}.arena{position:relative;width:100%;height:100dvh;min-height:620px;overflow:hidden;background:#031009}.circuits{position:absolute;width:100%;height:100%;inset:0}.phase{position:absolute;left:2%;top:2%;z-index:2;transform:skew(-8deg);text-shadow:0 2px 3px #000;border-bottom:3px solid #f36;filter:drop-shadow(0 0 6px #f36)}.phase small{font-size:11px}.phase h1{font-size:clamp(28px,4vw,56px);font-style:italic;margin:0}.phase span{font-size:12px}.hud{position:absolute;display:grid;gap:6px;min-width:200px;padding:12px 24px;background:linear-gradient(100deg,#0a1118,#42131f);border-block:2px solid #f7758e;z-index:3}.hud b{letter-spacing:3px}.hud strong{color:#fff5a0}.opponent{right:2%;top:2%}.player{left:2%;bottom:7%;border-color:#f4d65b;background:linear-gradient(100deg,#332c08,#08170f)}.unit{position:absolute;width:12%;height:18%;display:grid;place-items:center;border:0;background:none;color:white;padding:0}.ring{position:absolute;width:85%;aspect-ratio:1;border:5px double #f6dd6c;border-radius:50%;box-shadow:0 0 14px #d9a52a,inset 0 0 18px #ffdc55;background:repeating-conic-gradient(#c2a44680 0deg 3deg,transparent 3deg 20deg)}.enemy .ring{border-color:#ff8a8a;box-shadow:0 0 15px #ff4565,inset 0 0 16px #ff4565}.unit img{position:relative;height:88%;max-width:70%;object-fit:contain;filter:drop-shadow(0 3px 4px #000);transition:transform .15s}.enemy img{transform:rotate(180deg)}.unit:hover img{scale:1.07}.unit .power{position:absolute;bottom:-12%;font-size:clamp(14px,2vw,28px);font-weight:900;color:#ffe67e;text-shadow:2px 2px #000,-1px -1px #000}.guardian{position:absolute;left:46%;top:41%;width:8%;aspect-ratio:1;border:6px double #a39bff;border-radius:50%;display:grid;place-items:center;color:#ffe78b;font:bold 42px Georgia;background:#302777;box-shadow:0 0 24px #685cff}.zone{position:absolute;width:11%;height:17%;border:4px double #9eaaa5;border-radius:10px;background:linear-gradient(145deg,#1e3430bb,#010504);color:#e4ebe6;display:grid;place-content:center;text-align:center;font:bold clamp(10px,1.1vw,16px) sans-serif;box-shadow:0 0 6px #adbbab66;transform:skew(-7deg)}.zone small{font-size:10px;margin-top:6px;color:#afc5ba}.hand{position:absolute;left:40%;bottom:10%;width:43%;height:24%;display:flex;justify-content:center;align-items:flex-end;z-index:4;pointer-events:none}.hand button{height:100%;width:26%;margin-left:-6%;padding:0;border:0;background:none;transform:rotate(var(--tilt));transform-origin:bottom;transition:transform .15s;pointer-events:auto}.hand img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 3px 5px #000)}.hand button:hover,.hand button:focus-visible{transform:translateY(-22px);z-index:5}.controls{position:absolute;right:2%;bottom:3%;display:flex;gap:8px;z-index:6}.controls button,.controls a{background:#101c19;color:#fff;border:1px solid #8c9e94;padding:10px 14px;text-decoration:none;font-size:12px;border-radius:4px}.notice{position:absolute;left:2%;bottom:0;font-size:10px;color:#c0d0c8}.notice span{margin-left:16px;color:#ffadad}dialog{color:#e8f4ef;background:#10231c;border:1px solid #d9c677;border-radius:12px;max-width: min(520px,92vw);max-height:90dvh;padding:28px}dialog::backdrop{background:#000b}dialog img{display:block;max-height:60vh;max-width:100%;margin:auto}dialog img[hidden]{display:none}#close{position:absolute;right:8px;top:6px;background:none;border:0;color:white;font-size:28px}dialog h2{padding-right:20px;font-size:20px}@media(max-width:700px) and (orientation:portrait){.arena{height:100dvh;min-height:700px}.unit{width:19%;height:13%}.ring{width:90%}.unit .power{font-size:16px}.phase{top:2%;left:3%}.phase small{font-size:8px}.hud{min-width:0;padding:8px;font-size:10px}.opponent{right:2%;top:3%}.player{bottom:13%;left:2%}.zone{width:11%;height:11%;font-size:9px;border-width:2px}.zone small{font-size:8px}.guardian{left:44%;width:12%;font-size:26px;border-width:3px}.hand{left:29%;width:66%;height:19%;bottom:19%}.controls{left:3%;right:3%;bottom:6%;justify-content:center;flex-wrap:wrap}.controls button,.controls a{font-size:10px;padding:9px}.notice{bottom:1%;font-size:8px}.notice span{display:block;margin:4px 0}.enemy img{max-width:80%}}
+
+/* 盤面は縦横比を保ち、両プレイヤーで同じマットを使用する。 */
+.arena{min-height:0;height:100dvh;display:flex;align-items:center;flex-direction:column}
+#field{position:absolute;top:56px;height:calc(100dvh - 190px);aspect-ratio:1160 / 1052;max-width:98vw;max-height:calc(98vw * 1052 / 1160);width:auto}
+.fight-mat{position:relative;width:100%;height:50%;overflow:hidden}
+.enemy-mat{transform:rotate(180deg)}
+.mat-background{position:absolute;inset:0;width:100%;height:100%}
+.unit{position:absolute;width:9%;height:29%;transform:translate(-50%,-50%);display:flex;justify-content:center;align-items:center}
+.unit img{height:100%;max-width:100%;object-fit:contain;transform:none}
+.unit .power{font-size:clamp(8px,1.3vh,16px);bottom:-10%;line-height:1;background:#061009c9;padding:1px 4px;border-radius:3px}
+.phase{top:8px;left:16px;transform:none;filter:none;border:0}.phase h1{font-size:24px;display:inline-block;margin-right:12px}.phase small{display:block;font-size:9px}.phase span{font-size:10px}
+.hud{padding:6px 12px;min-width:0;gap:2px;font-size:11px}.opponent{right:12px;top:8px}.player{left:12px;bottom:55px}
+.hand{height:90px;bottom:45px;width:300px;left:50%;transform:translateX(-50%)}
+.controls{bottom:7px;right:12px;left:auto;gap:6px}.controls button,.controls a{font-size:11px;padding:7px 10px}
+.notice{left:12px;bottom:8px;font-size:8px;max-width:40%}.notice span{display:block;margin:0}
+@media(max-width:600px){#field{top:75px}.phase{left:8px}.phase h1{font-size:19px}.opponent{font-size:9px}.player{bottom:155px;font-size:9px}.hand{bottom:80px;height:80px;width:250px}.controls{bottom:35px;left:4px;right:4px;justify-content:center}.controls button,.controls a{font-size:10px}.notice{bottom:2px;max-width:100%}.unit{width:9%;height:29%}.unit .power{font-size:8px}}
+@media(max-height:500px) and (orientation:landscape){#field{top:8px;height:calc(100dvh - 80px)}.hand{left:auto;right:10px;transform:none;width:200px;bottom:70px;height:100px}.phase{max-width:22%}.hud{font-size:9px}.notice{max-width:25%}}
+
+/* Gの中心を画面中心へ。盤面の上下・左右はこの一点から点対称。 */
+#field{top:50%;left:50%;transform:translate(-50%,-50%);width:var(--battle-field-width);height:auto;aspect-ratio:1360 / 962;max-width:none;max-height:none}
+.battle-background{display:block;width:100%;height:100%;pointer-events:none}
+#field .unit{width:7.68%;height:15.85%}
+#field .opponent-unit{transform:translate(-50%,-50%) rotate(180deg)}
+@media(max-height:500px) and (orientation:landscape){#field{width:var(--battle-field-width)}}
+
+@media(min-width:601px) and (min-height:501px){.hand{height:65px;bottom:10px;width:260px}}
+#detail-text{white-space:pre-line} #detail div button{margin:.35rem;padding:.6rem 1rem;cursor:pointer} #detail{max-height:90dvh;overflow:auto}
+#field .unit.rested :is(.unit-face,.soul-under){transform:rotate(90deg)}
+.board-pile{position:absolute;transform:translate(-50%,-50%) rotate(var(--facing));background:none;border:0;padding:0;cursor:pointer;color:white}
+.board-pile.damage{width:11%;height:25%}
+.board-pile.drop{width:9%;height:16%}
+.board-pile img{position:absolute;left:50%;object-fit:contain;transform:translate(-50%,-50%);width:90%;height:96%}
+.board-pile.damage img{width:67%;height:auto;transform:translate(-50%,-50%) rotate(-90deg)}
+.board-pile span{position:absolute;bottom:0;right:0;background:#111e;border-radius:.25em;padding:0 .3em;font-size:clamp(9px,1.4vh,16px);transform:rotate(var(--facing))}
+.pile-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(65px,1fr));gap:6px;width:min(360px,70vw)}
+#detail .pile-list button{margin:0;padding:0;background:none;border:0}
+.pile-list img{width:100%}
+.check-flight{position:absolute;width:7%;height:14%;z-index:8;pointer-events:none;transform-style:preserve-3d;visibility:hidden}
+.check-flight img{width:100%;height:100%;position:absolute;inset:0;object-fit:contain;backface-visibility:hidden;border-radius:4%}
+.check-flight .check-face{transform:rotateY(180deg)}
+.board-pile.hidden-pile{width:9%;height:16%;cursor:default}.hidden-pile img{top:50%}
+.guardian-play{position:absolute;left:50%;top:50%;width:12%;height:14%;transform:translate(-50%,-50%);z-index:7;pointer-events:none}
+.guardian-play img{position:absolute;top:50%;height:100%;max-width:100%;object-fit:contain;transform:translate(-50%,-50%) rotate(calc(var(--facing) + 90deg));animation:guard-call .32s ease-out}
+.guard-shield{position:absolute;inset:5% 15%;filter:drop-shadow(0 0 5px #9cffff)}
+.guard-shield i{position:absolute;inset:0;background:linear-gradient(125deg,#dfffffef,#28a3ccc9 48%,#ecffffe8 49%,#287cbaa8 55%);clip-path:polygon(50% 0,50% 100%,18% 78%,3% 48%,3% 12%)}
+.guard-shield i+i{clip-path:polygon(50% 0,97% 12%,97% 48%,82% 78%,50% 100%)}
+.guardian-play strong{position:absolute;top:95%;left:50%;transform:translateX(-50%);white-space:nowrap;background:#092739;color:white;border-radius:.3em;padding:.2em .6em}
+.guardian-play[data-result=blocked] .guard-shield{animation:guard-flash .65s ease-out}
+.guardian-play[data-result=pierced] i{animation:guard-break .65s ease-in forwards;--break:-42%}
+.guardian-play[data-result=pierced] i+i{--break:42%}
+@keyframes guard-call{from{opacity:0;translate:0 -55%}}
+@keyframes guard-flash{40%{filter:drop-shadow(0 0 15px white) brightness(1.8);scale:1.12}}
+@keyframes guard-break{to{translate:var(--break) 20%;opacity:0}}
+@media(prefers-reduced-motion:reduce){.guardian-play *{animation-duration:.01ms!important}}
+
+/* ジェネレーターの中心位置。画面左上が0%。xを増やすと右、yを増やすと下へ。 */
+.arena {
+  --battle-field-width:min(98vw,calc((100dvh - 150px) * 1360 / 962));
+  --player-generator-x: 10%;
+  --player-generator-y: 59%;
+  --opponent-generator-x: 90%;
+  --opponent-generator-y: 41%;
+}
+.energy-generator {
+  position:absolute; width:calc(var(--battle-field-width) * 962 / 1360 * 0.1585); height:calc(var(--battle-field-width) * 0.0768);
+  padding:0; border:0; background:transparent; cursor:pointer;
+  transform:translate(-50%,-50%);
+}
+.generator-player {left:var(--player-generator-x);top:var(--player-generator-y)}
+.generator-opponent {left:var(--opponent-generator-x);top:var(--opponent-generator-y)}
+.energy-generator img {display:block;width:100%;height:100%;object-fit:contain}
+.generator-opponent img {transform:rotate(180deg)}
+@media (orientation:portrait) {
+  .generator-player {top:calc(50% + min(49vw * 962 / 1360, (100dvh - 150px) / 2) + 5vw + var(--player-generator-y) - 59%)}
+  .generator-opponent {top:calc(50% - min(49vw * 962 / 1360, (100dvh - 150px) / 2) - 5vw + var(--opponent-generator-y) - 41%)}
+}
+
+@media(max-height:500px) and (orientation:landscape){.arena{--battle-field-width:min(70vw,calc((100dvh - 50px) * 1360 / 962))}}
+
+.fight-power{position:absolute;z-index:2;right:1%;top:54%;width:min(15vw,200px);background:#101a24ed;color:white;padding:.5em;border-radius:6px;font-size:clamp(10px,1.3vw,15px);pointer-events:none}
+.fight-power div+div{border-top:1px solid #82909c;margin-top:.35em;padding-top:.35em}
+.fight-power b,.fight-power small{display:block}.fight-power b{color:#ffe177;font-size:1.5em;font-variant-numeric:tabular-nums}
+@media(orientation:portrait){.fight-power{top:10%;width:auto;max-width:60vw;display:flex;gap:1em}.fight-power div+div{border:0;margin:0;padding:0}.fight-power small{max-width:20vw}}
+
+.fight-power[hidden],.fight-power [hidden]{display:none}
+.unit.chosen img{outline:3px solid gold}.unit.can-target img{outline:2px dashed coral}
+#inspect-mode[aria-pressed=true]{outline:3px solid gold}
+
+.unit.can-boost img{outline:2px dashed gold}
+
+.board-pile.order-pile{width:11%;height:15%}.order-pile img{top:50%;width:65%;height:95%}
+
+#phase-banner{position:absolute;z-index:12;inset:39% 0 auto;text-align:center;pointer-events:none;padding:1em;background:linear-gradient(90deg,transparent,#fff2ddec 30% 70%,transparent);border-block:3px solid #fd5185;color:#161420;animation:phase-in .3s ease-out}
+#phase-banner small,#phase-banner strong{display:block;font-weight:900;font-style:italic}#phase-banner small{color:#ab174c}#phase-banner strong{font-size:clamp(24px,5vw,72px)}
+@keyframes phase-in{from{opacity:0;translate:-5% 0}}
+.call-slot.ride-target{color:#ff627f}.call-slot:hover,.call-slot:focus-visible{background:#ffffff24}.call-slot{position:absolute;z-index:6;transform:translate(-50%,-50%);width:11.6%;aspect-ratio:1;border:3px solid currentColor;border-radius:50%;background:transparent;color:#ffda60;box-shadow:0 0 12px currentColor,inset 0 0 12px currentColor;cursor:pointer;padding:0}
+.controls{flex-wrap:wrap}#phase-banner[hidden],.controls button[hidden]{display:none}
+@media(prefers-reduced-motion:reduce){#phase-banner{animation:none}}
+
+#phase-banner[data-outcome="win"]{--result-edge:#ff5d70;--result-band:#801432}
+#phase-banner[data-outcome="lose"]{--result-edge:#58baff;--result-band:#123f86}
+#phase-banner:is([data-outcome="win"],[data-outcome="lose"]){color:white;border-color:var(--result-edge);background:linear-gradient(90deg,transparent,var(--result-band) 25% 75%,transparent);text-shadow:0 2px 5px #101020}
+#phase-banner[data-outcome]:not([data-outcome=""]) small{color:white;letter-spacing:.18em}
+#hand button[aria-pressed="true"]{outline:3px solid #ffd84a;outline-offset:2px}
+.summon-ring{position:absolute;width:145%;aspect-ratio:1;border-radius:50%;color:#ffe477;border:4px double currentColor;box-shadow:0 0 12px currentColor,inset 0 0 9px currentColor;pointer-events:none}
+.summon-ring::before{content:"";position:absolute;inset:-9%;border:3px dashed currentColor;border-radius:50%}
+.unit[data-unit-slot="vanguard"]{--circle-light:#ff5278}.opponent-unit[data-unit-slot="vanguard"]{--circle-light:#52bdff}
+.summon-ring.ride-ring{color:var(--circle-light)}
+.summon-ring::after{content:"";position:absolute;inset:-20%;border:2px solid currentColor;border-radius:50%;box-shadow:0 0 8px currentColor;background:repeating-conic-gradient(transparent 0deg 28deg,currentColor 29deg 30deg);mask-image:radial-gradient(circle,transparent 48%,black 56%);animation:summon-wave .42s ease-out both}
+.summon-ring .summon-spark{position:absolute;left:50%;top:50%;width:3%;height:13%;border-radius:50%;background:linear-gradient(white,currentColor,transparent);box-shadow:0 0 5px currentColor;animation:summon-spark .42s ease-out both}
+.ride-ring .summon-spark{animation-duration:.58s}
+@keyframes summon-spark{from{transform:translate(-50%,-50%) rotate(var(--angle)) translateY(-230%) scale(.5);opacity:0}18%{opacity:1}to{transform:translate(-50%,-50%) rotate(var(--angle)) translateY(-510%) scale(.65,1.35);opacity:0}}
+@keyframes summon-wave{from{scale:.65;opacity:1}to{scale:1.25;opacity:0}}
+.summon-ring::before{background:repeating-conic-gradient(currentColor 0deg 2deg,transparent 2deg 15deg);mask-image:radial-gradient(circle,transparent 52%,black 54%,black 68%,transparent 70%)}
+.unit:has(.summon-ring)::after{content:"";position:absolute;inset:-55% -8% 0;pointer-events:none;background:linear-gradient(0deg,var(--circle-light,#ffe477),transparent 85%),repeating-linear-gradient(90deg,transparent 0 15%,var(--circle-light,#fff2ac) 17%,transparent 20%);clip-path:polygon(8% 0,90% 0,79% 98%,23% 98%);animation:summon-light .44s ease-out both}
+.unit:has(.ride-ring)::after{animation-duration:.62s}
+@keyframes summon-light{0%{opacity:0;scale:.4 .1;transform-origin:bottom}35%{opacity:.85}100%{opacity:0;scale:1 1}}
+.guardian-play::before{content:"";position:absolute;inset:0;border:4px double #87ffad;border-radius:50%;box-shadow:0 0 18px #40e782,inset 0 0 14px #40e782;opacity:0;animation:guardian-arrival .48s ease-out .23s}
+@keyframes guardian-arrival{0%{opacity:0;scale:.65}35%{opacity:1}100%{opacity:0;scale:1.35}}
+@media(prefers-reduced-motion:reduce){.guardian-play::before{animation:none}}
+#field .unit :is(.unit-face,.soul-under,.marker-under){position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:center;scale:1}
+#field .unit :is(.soul-under,.marker-under){z-index:-1;visibility:visible;pointer-events:none}
+#field .unit .marker-under{transform:none}
+.hud .soul-button{justify-self:start;background:#10231c;color:white;border:1px solid #b8c7be;border-radius:4px;font:inherit;padding:3px 8px}
+#story{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;overflow:hidden;background:linear-gradient(168deg,#5599c6,#bbe2ed 60%,#738a97 60.4%,#405264 100%) center/cover;color:white}
+.story-cast{position:absolute;inset:0;overflow:hidden}
+#story .story-cast img{position:absolute;transform:translateX(-50%);width:auto;max-width:none;max-height:none;margin:0;transition:filter .22s}
+.story-cast .listening{filter:brightness(.55)}
+.story-panel{position:absolute;bottom:max(3%,env(safe-area-inset-bottom));left:5%;width:90%;filter:drop-shadow(0 4px 4px #0009)}
+.story-panel header{display:flex;align-items:end;justify-content:space-between}
+.story-speaker,.story-panel button{background:#141920;color:white;padding:.45em 1.2em;font-weight:700}
+.story-speaker{border-left:4px solid #92e5ff;font-size:clamp(1rem,2.2vw,2rem)}
+.story-box{background:linear-gradient(110deg,#151821f5,#303740f2);border:2px solid #757c89;border-bottom:4px solid #08090c;padding:clamp(.8rem,2vw,2rem) 4%;text-align:right}
+.story-box p{margin:0 0 .5em;white-space:pre-wrap;text-align:left;line-height:1.65;font-size:clamp(1rem,2.2vw,1.8rem);max-height:35dvh;overflow:auto}
+#story button{border:1px solid #81909a;border-radius:3px;margin:0}
+
+.arena[hidden]{display:none}
+
+#field .inspect-selected,#hand .inspect-selected{outline:2px solid #ffe079;outline-offset:2px}
+#enemy-hand{position:absolute;top:3px;left:50%;transform:translateX(-50%);width:min(40vw,360px);height:clamp(22px,6.5dvh,68px);display:flex;justify-content:center;pointer-events:none;z-index:2}
+#enemy-hand img{height:100%;width:auto;min-width:0;object-fit:contain;transform:rotate(180deg)}
+#detail .guard-choice img{height:52px;width:auto}
+.guard-choice[aria-pressed="true"]{outline:3px solid #ffd84a;background:#204634;color:white}
+#field .opponent-unit .power{top:-10%;bottom:auto;transform:rotate(180deg)}
+
+#ending-choice{margin:auto;width:min(32rem,90vw);padding:clamp(1rem,4vw,2rem)}
+#ending-choice form{display:flex;flex-wrap:wrap;gap:.8rem}
+#ending-choice button{flex:1 1 11rem;padding:.9rem;border:1px solid #a4bdb0;border-radius:5px;background:#192d26;color:white;font-weight:700}
+#ending-choice button:first-child{background:#f4d65b;border-color:#f4d65b;color:#1c241f}
+#ending-choice::backdrop{background:transparent}
+#story button[hidden]{display:none}
+
+dialog.ability-target-picker[open] {position:fixed;inset:0;margin:0;padding:0;width:100%;height:100%;max-width:none;max-height:none;border:0;background:transparent;color:white;box-sizing:border-box;}
+dialog.ability-target-picker::backdrop {background:rgba(0,0,0,.24);}
+.ability-target-picker > div {position:absolute;z-index:1;bottom:1%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:.5em;background:#142119;padding:.5em;border-radius:.4em;}
+.ability-target-picker .ability-target-hit {position:fixed;margin:0;padding:0;background:transparent;border:3px solid #ffe366;border-radius:.35em;box-shadow:0 0 12px #ffc545;cursor:pointer;}
+.ability-target-picker .ability-target-hit:focus-visible,.ability-target-picker .ability-target-hit:hover {outline:3px solid white;}
+
+#learn-setup {width:min(90vw,38rem);max-height:90dvh;overflow:auto;padding:1.5rem;}
+#learn-setup label {display:grid;gap:.35rem;margin:1rem 0;}
+#learn-setup label[hidden] {display:none;}
+#learn-setup select {width:100%;padding:.6rem;font:inherit;}
+#learn-setup form>a {margin-left:.8rem;}
+#learn-coach {position:fixed;inset:5% 2% auto;margin:auto;width:96vw;max-width:96vw;max-height:85dvh;overflow-y:auto;border:3px solid #658095;background:#f7fafc;color:#172335;padding:.8rem;box-sizing:border-box;}
+#learn-coach[open] {display:block;}
+/* 顔画像は文量によらず右上の同じ位置。本文には画像分の余白を確保する。 */
+#learn-coach {--portrait-size:clamp(64px,14vw,130px);padding-right:calc(var(--portrait-size) + 1.8rem);min-height:calc(var(--portrait-size) + 1.6rem + 6px);}
+#learn-coach>img {position:absolute;right:.8rem;top:.8rem;width:var(--portrait-size);height:var(--portrait-size);margin:0;object-fit:cover;object-position:center 20%;}
+.opponent.hud.learn-hud {padding-right:clamp(62px,8vw,110px);background:linear-gradient(105deg,#12213c,#193953);border-color:#58c5ec;}
+.learn-hud>img {position:absolute;right:0;top:0;height:100%;width:clamp(58px,7vw,100px);object-fit:cover;object-position:center 20%;}
+
+.hand-decision {position:absolute;z-index:12;bottom:max(10%,110px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:.75rem;background:#142739;padding:.55rem .8rem;border:1px solid #80b9df;border-radius:.5rem;max-width:94vw;width:max-content;}
+.hand button[aria-pressed="true"] {outline:3px solid gold;transform:translateY(-12%);z-index:1;}
+
+@media (max-height:500px) and (orientation:landscape) {
+  /* 右側の手札を押せるように、選択・確定の操作はその左に収める。 */
+  .hand-decision {
+    inset: auto 218px 8px 8px;
+    transform: none;
+    margin-inline: auto;
+    max-width: calc(100% - 226px);
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
+
+.heal-preview{position:absolute;left:1vw;top:50%;transform:translateY(-50%);width:min(21vw,31vh);max-height:72vh;object-fit:contain;pointer-events:none;filter:drop-shadow(0 2px 8px #000)}
+
+.arena .controls{left:auto;right:1%;bottom:2%;flex-flow:column nowrap;align-items:stretch;max-height:48dvh;overflow-y:auto}
+.phase h1{font-size:clamp(14px,1.65vw,28px)}
+.phase small{font-size:clamp(10px,1vw,15px)}
+.ride-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(85px,1fr));gap:.4rem}
+#detail .ride-gallery button{margin:0;padding:.35rem;font-size:.8rem}
+.ride-gallery img{height:clamp(80px,16vh,145px);object-fit:contain}
+@media(max-width:600px){.arena .controls{max-width:25vw}.arena .controls :is(button,a){padding:4px;font-size:10px}.hand-decision{flex-wrap:wrap;justify-content:center}}
+
+.check-zoom :is(#hand,#enemy-hand){visibility:hidden}
+.attack-arrow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5;fill:#ff4855;stroke:white;stroke-width:2;filter:drop-shadow(0 2px 3px #000)}
+.fight-sidebar{position:absolute;z-index:6;right:1%;bottom:1%;width:clamp(95px,13vw,200px);max-height:53%;display:flex;flex-direction:column;gap:6px;overflow:auto}
+.arena .fight-sidebar .controls{position:static;width:100%;max-width:none;max-height:none;flex-wrap:nowrap;overflow:visible}
+.fight-sidebar .controls{align-items:stretch}
+@media (orientation:landscape){
+  .arena{--battle-field-width:min(68vw,calc((100dvh - 110px)*1360 / 962))}
+}
+@media (orientation:portrait){
+  .arena{display:grid;grid-template-columns:minmax(0,1fr) minmax(92px,30%);grid-template-rows:auto auto auto auto auto auto auto;align-content:start;gap:5px;padding:5px;min-height:100dvh;height:auto;overflow:visible;--battle-field-width:calc(100vw - 10px)}
+  .arena[hidden]{display:none}
+  .arena > :is(.fight-status,.opponent.hud,.player.hud,#enemy-hand,#field,#hand,.fight-sidebar,.notice,.hand-decision,.energy-generator){position:relative;inset:auto;transform:none;margin:0;align-self:center;min-width:0}
+  .arena .fight-status{grid-area:1/1;width:100%}.arena .opponent.hud{grid-area:1/2;max-width:100%;overflow-wrap:anywhere}
+  .arena #enemy-hand{grid-area:2/1/3/3;justify-self:center}.arena #field{grid-area:3/1/4/3;width:100%}
+  .arena .generator-opponent{grid-area:2/1;justify-self:start}.arena .generator-player{grid-area:4/1;justify-self:start}
+  .arena .player.hud{grid-area:4/1;justify-self:end;max-width:72%}
+  .arena #hand{grid-area:5/1;width:100%;height:70px;justify-self:center}
+  .arena .fight-sidebar{grid-area:4/2/8/3;width:100%;max-height:none}
+  .arena .fight-power{display:block}.arena .fight-power[hidden]{display:none}
+  .arena .hand-decision{grid-area:6/1;width:100%;max-width:none}
+  .arena .notice{grid-area:7/1;max-width:100%}
+}
+
+.fight-status{position:absolute;top:2%;left:1%;width:min(14vw,210px);z-index:3;display:grid;gap:5px;pointer-events:none;overflow-wrap:anywhere}
+.fight-status .phase,.fight-status .fight-power{position:static;width:100%;max-width:none;margin:0}
+@media (orientation:portrait){
+  .fight-status .fight-power{display:flex;gap:.6em}
+  .fight-status .fight-power div{flex:1;min-width:0}
+  .fight-status .fight-power[hidden]{display:none}
+}
+.unit[aria-pressed="true"]{outline:3px solid #6fffb0;filter:drop-shadow(0 0 10px #3fff8e)}
+
+#learn-coach>div{flex:1;min-width:0}#learn-coach p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}#learn-coach img{flex-shrink:0}
+
+/* 左上：ターン／フェイズ／対戦相手を、それぞれ独立した行にする。 */
+.fight-status .phase{display:flex;flex-direction:column;align-items:flex-start;gap:6px;transform:none;filter:none;border:0;text-shadow:0 2px 3px #000}
+.fight-status .phase>small,.fight-status .phase>h1,.fight-status .phase>span{display:block;width:100%;margin:0}
+.fight-status .phase>small{font-weight:700;line-height:1.5}
+.fight-status .phase[data-turn="opponent"]>small{color:#ff7285}
+.fight-status .phase[data-turn="player"]>small{color:#6cbeff}
+.fight-status .phase>h1{line-height:1.4}
+.fight-status .phase>span{line-height:1.6;overflow-wrap:anywhere}
+
+/* バインドはライドデッキの下、除外は右隣。空のときは表示しない。 */
+.board-pile.removed,.board-pile.bind{width:9%;height:16%}
+
+/* 盤面の左右に、除外カード1枚分の表示余地を確保する。 */
+@media (orientation:portrait){.arena #field{width:88%;justify-self:center}}
+
+/* ジェネレーターの上に現在のエネルギーを重ねる。操作はカードの詳細表示へ通す。 */
+.energy-orbs{position:absolute;inset:8% 8% 22%;display:grid;grid-template-columns:repeat(5,1fr);align-content:center;justify-items:center;gap:4px;pointer-events:none}
+.energy-orb{display:block;width:clamp(7px,1vw,18px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0 12%,#d4ffff 25%,#4feaff 55%,#167be8 85%);box-shadow:0 0 5px #fff,0 0 10px #24dfff,0 0 18px #0784ff;border:1px solid #dcffff}
+.energy-count{position:absolute;left:50%;bottom:-20px;transform:translateX(-50%);white-space:nowrap;border:1px solid #70e7ff;border-radius:4px;background:#071f30ed;color:#d9fbff;padding:2px 6px;font-size:clamp(10px,.85vw,15px);pointer-events:none}
+
+/* エネルギーはカードの上。相手側も表示順を反転しない。 */
+.energy-generator{--energy-light:#d4ffff;--energy-main:#4feaff;--energy-dark:#167be8;--energy-glow:#24dfff}
+.energy-generator.generator-opponent{--energy-light:#ffe0dd;--energy-main:#ff5b65;--energy-dark:#c51235;--energy-glow:#ff354c}
+.energy-orbs{inset:auto 8% calc(100% + 38px);gap:5px}
+.energy-orb{background:radial-gradient(circle at 35% 30%,#fff 0 12%,var(--energy-light) 25%,var(--energy-main) 55%,var(--energy-dark) 85%);box-shadow:0 0 5px #fff,0 0 10px var(--energy-glow);border-color:var(--energy-light)}
+.energy-count{bottom:calc(100% + 2px);font-size:clamp(10px,.85vw,15px);border-color:var(--energy-main);color:var(--energy-light)}
+.energy-spark{position:fixed;z-index:10000;width:6px;height:6px;border-radius:50%;background:#bfffff;box-shadow:0 0 8px #20dfff;pointer-events:none}
+.energy-spark.opponent{background:#ffd1d6;box-shadow:0 0 8px #ff2845}

@@ -1,0 +1,609 @@
+@charset "UTF-8";
+
+/* ========================================
+   全体設定・リセット
+   ======================================== */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background-color: #f4f6f9;
+  color: #333333;
+  line-height: 1.6;
+  padding: 2rem 1rem;
+}
+
+/* ========================================
+   ページタイトル
+   ======================================== */
+h1 {
+  text-align: center;
+  font-size: 1.75rem;
+  color: #1a202c;
+  margin-bottom: 1.5rem;
+  letter-spacing: 0.05em;
+}
+
+/* ========================================
+   登録フォーム全体コンテナ
+   ======================================== */
+.register-form {
+  max-width: 600px;
+  margin: 0 auto;
+  background: #ffffff;
+  padding: 2rem;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+/* ========================================
+   ラベル
+   ======================================== */
+label {
+  display: block;
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: #4a5568;
+  margin-bottom: 0.5rem;
+  margin-top: 1.25rem;
+}
+
+label:first-of-type {
+  margin-top: 0;
+}
+
+/* ========================================
+   入力フィールド・セレクト・テキストエリア
+   ======================================== */
+input[type="text"],
+select,
+textarea {
+  width: 100%;
+  padding: 0.75rem;
+  font-size: 1rem;
+  border: 1px solid #cbd5e0;
+  border-radius: 6px;
+  background-color: #ffffff;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+input[type="text"]:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: #3182ce;
+  box-shadow: 0 0 0 3px rgba(49, 130, 206, 0.15);
+}
+
+/* ファイル選択のカスタマイズ風調整 */
+input[type="file"] {
+  width: 100%;
+  padding: 0.5rem;
+  font-size: 0.9rem;
+  border: 1px dashed #cbd5e0;
+  border-radius: 6px;
+  background-color: #fafbfc;
+  cursor: pointer;
+}
+
+input[type="file"]::file-selector-button {
+  padding: 0.5rem 1rem;
+  margin-right: 1rem;
+  background-color: #edf2f7;
+  border: 1px solid #cbd5e0;
+  border-radius: 4px;
+  color: #4a5568;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+input[type="file"]::file-selector-button:hover {
+  background-color: #e2e8f0;
+}
+
+/* テキストエリアの高さ */
+textarea {
+  resize: vertical;
+  min-height: 120px;
+}
+
+/* ========================================
+   登録ボタン
+   ======================================== */
+button#registerButton {
+  display: block;
+  width: 100%;
+  margin-top: 2rem;
+  padding: 0.875rem;
+  font-size: 1rem;
+  font-weight: bold;
+  color: #ffffff;
+  background-color: #3182ce;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.1s ease;
+  box-shadow: 0 2px 4px rgba(49, 130, 206, 0.2);
+}
+
+button#registerButton:hover {
+  background-color: #2b6cb0;
+}
+
+button#registerButton:active {
+  transform: translateY(1px);
+}
+
+/* ========================================
+   国家ボタン
+   ======================================== */
+
+.nation-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+.nation-group-title {
+  grid-column: 1 / -1;
+  margin-top: .5rem;
+  font-weight: 700;
+  color: #243b59;
+}
+.nation-group-divider {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 3px double #a0aec0;
+}
+
+
+/* ========================================
+   国家ボタン本体
+   ======================================== */
+
+.nation-button {
+  padding: 0.75rem 0.5rem;
+
+  font-size: 0.95rem;
+  font-weight: 600;
+
+  color: #4a5568;
+  background-color: #ffffff;
+
+  border: 1px solid #cbd5e0;
+  border-radius: 6px;
+
+  cursor: pointer;
+
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.1s ease;
+}
+
+/* ========================================
+  国家ボタン
+  「なし」選択時の無効状態
+   ======================================== */
+
+.nation-button.disabled-by-none {
+  opacity: 0.4;
+  cursor: not-allowed;
+  filter: grayscale(100%);
+}
+
+/* マウスを乗せても通常のホバー効果を出さない */
+.nation-button.disabled-by-none:hover {
+  opacity: 0.4;
+  cursor: not-allowed;
+  filter: grayscale(100%);
+}
+
+
+/* ========================================
+   マウスを乗せたとき
+   ======================================== */
+
+.nation-button:hover {
+  background-color: #edf2f7;
+  border-color: #a0aec0;
+}
+
+
+/* ========================================
+   選択中の国家
+   ======================================== */
+
+.nation-button.selected {
+  color: #ffffff;
+  background-color: #3182ce;
+  border-color: #3182ce;
+}
+
+
+/* ========================================
+   選択中の国家にマウスを乗せたとき
+   ======================================== */
+
+.nation-button.selected:hover {
+  background-color: #2b6cb0;
+  border-color: #2b6cb0;
+}
+
+
+/* ========================================
+   ボタンを押した瞬間
+   ======================================== */
+
+.nation-button:active {
+  transform: translateY(1px);
+}
+
+/* ========================================
+   カード画像プレビュー
+======================================== */
+
+#imagePreview {
+  width: 240px;
+  max-width: 100%;
+  height: auto;
+  margin: 1rem auto 0;
+  border-radius: 8px;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+  object-fit: contain;
+}
+
+/* ========================================
+   個別項目の無効化
+   ======================================== */
+
+.optional-field {
+  position: relative;
+}
+
+
+/* ========================================
+   無効化された項目
+   ======================================== */
+
+.optional-field.disabled {
+  opacity: 0.5;
+  cursor: pointer;
+}
+
+
+/* ========================================
+   無効化された項目の入力部分
+   ======================================== */
+
+.optional-field.disabled select,
+.optional-field.disabled input {
+  cursor: pointer;
+}
+
+
+/* ========================================
+   無効化メッセージ
+   ======================================== */
+
+.disabled-message {
+  display: none;
+
+  margin-top: 0.4rem;
+
+  font-size: 0.8rem;
+  color: #718096;
+
+  text-align: right;
+}
+
+
+/* ========================================
+   無効化中だけメッセージ表示
+   ======================================== */
+
+.optional-field.disabled .disabled-message {
+  display: block;
+}
+
+/* ========================================
+   クランボタン
+======================================== */
+
+.clan-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+
+
+/* ========================================
+   クランボタン本体
+======================================== */
+
+.clan-button {
+  padding: 0.75rem 0.5rem;
+
+  font-size: 0.95rem;
+  font-weight: 600;
+
+  color: #4a5568;
+  background-color: #ffffff;
+
+  border: 1px solid #cbd5e0;
+  border-radius: 6px;
+
+  cursor: pointer;
+
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.1s ease;
+}
+
+
+/* ========================================
+   マウスを乗せたとき
+======================================== */
+
+.clan-button:hover {
+  background-color: #edf2f7;
+  border-color: #a0aec0;
+}
+
+
+/* ========================================
+   選択中のクラン
+======================================== */
+
+.clan-button.selected {
+  color: #ffffff;
+  background-color: #3182ce;
+  border-color: #3182ce;
+}
+
+
+/* ========================================
+   選択中のクランにマウスを乗せたとき
+======================================== */
+
+.clan-button.selected:hover {
+  background-color: #2b6cb0;
+  border-color: #2b6cb0;
+}
+
+
+/* ========================================
+   ボタンを押した瞬間
+======================================== */
+
+.clan-button:active {
+  transform: translateY(1px);
+}
+
+.clan-button:disabled,
+.clan-button.disabled-by-none {
+  opacity: 0.4;
+  cursor: not-allowed;
+  background-color: #cccccc;
+  /* 必要に応じて調整してください */
+}
+
+/* ========================================
+  カード上書きフォーム
+======================================== */
+
+.overwrite-form {
+  margin-top: 30px;
+  padding: 20px;
+  border: 2px solid #555;
+  border-radius: 10px;
+  background-color: #f5f5f5;
+}
+
+
+/* ========================================
+  上書きフォームのラベル
+======================================== */
+
+.overwrite-form label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: bold;
+}
+
+
+/* ========================================
+  上書きするカード番号入力欄
+======================================== */
+
+#overwriteCardId {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px;
+  margin-bottom: 15px;
+  border: 1px solid #aaa;
+  border-radius: 5px;
+  font-size: 16px;
+}
+
+
+/* ========================================
+  カード情報を読み込むボタン
+======================================== */
+
+#loadOverwriteButton {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  margin-bottom: 15px;
+  border: none;
+  border-radius: 5px;
+  background-color: #555;
+  color: white;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+
+/* ========================================
+  カード情報を読み込むボタン
+  マウスを乗せたとき
+======================================== */
+
+#loadOverwriteButton:hover {
+  background-color: #333;
+}
+
+
+/* ========================================
+  カードを上書きボタン
+======================================== */
+
+#overwriteButton {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  border: none;
+  border-radius: 5px;
+  background-color: #d9534f;
+  color: white;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+
+/* ========================================
+  カードを上書きボタン
+  マウスを乗せたとき
+======================================== */
+
+#overwriteButton:hover {
+  background-color: #c9302c;
+}
+
+
+/* ========================================
+  カードを上書きボタン
+  押しているとき
+======================================== */
+
+#overwriteButton:active {
+  background-color: #ac2925;
+}
+
+
+/* ========================================
+  ボタンが無効な場合
+======================================== */
+
+#overwriteButton:disabled,
+#loadOverwriteButton:disabled {
+  background-color: #aaa;
+  cursor: not-allowed;
+}
+
+/* ========================================
+  JSONバックアップボタン
+======================================== */
+
+#exportJsonButton {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  margin-top: 20px;
+  border: none;
+  border-radius: 5px;
+  background-color: #337ab7;
+  color: white;
+  font-size: 16px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+
+/* ========================================
+  JSONバックアップボタン
+  マウスを乗せたとき
+======================================== */
+
+#exportJsonButton:hover {
+  background-color: #286090;
+}
+
+
+/* ========================================
+  JSONバックアップボタン
+  押しているとき
+======================================== */
+
+#exportJsonButton:active {
+  background-color: #204d74;
+}
+
+
+/* ========================================
+  JSONインポート
+======================================== */
+
+#importJsonInput {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid #aaa;
+  border-radius: 5px;
+  background-color: white;
+  font-size: 16px;
+}
+
+/* ========================================
+   スマートフォン対応
+   ======================================== */
+
+@media (max-width: 480px) {
+
+  .nation-buttons {
+    grid-template-columns: 1fr;
+  }
+
+  .clan-buttons {
+    grid-template-columns: 1fr;
+  }
+
+}.v-standard-field { margin: 18px 0 24px; }
+.registration-toggle { padding: 12px 24px; border: 2px solid #8f9db2; border-radius: 7px; background: white; color: #263b5c; font: inherit; font-weight: 700; cursor: pointer; }
+.registration-toggle[aria-pressed="true"] { background: #263b5c; border-color: #263b5c; color: white; box-shadow: 0 0 0 3px #d9ac40; }
+.v-standard-field p { margin: 8px 0 0; font-size: 13px; color: #666; }
+#imaginaryGiftField[hidden] { display: none; }
+.card-number-warning { color: #a51c30; }
+.card-number-review { width: min(88vw, 680px); max-height: 80vh; overflow: auto; padding: 20px; }
+.card-number-matches { display: flex; gap: 12px; flex-wrap: wrap; }
+.card-number-matches > * { margin: 0 0 12px; width: 135px; overflow-wrap: anywhere; }
+.card-number-matches img { display: block; width: 100%; height: 130px; object-fit: contain; }
+.registration-toggle:focus-visible { outline: 3px solid #d9ac40; outline-offset: 3px; }
+
+.registration-manual-input { width:100%; box-sizing:border-box; padding:10px; margin:0 0 8px; border:1px solid #aaa; border-radius:5px; font:inherit; }
+.rarity-initials { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
+.rarity-initials button { width:auto; margin:0; padding:6px 12px; border:1px solid #aaa; border-radius:5px; background:#fff; color:#222; cursor:pointer; }
+.rarity-initials button[aria-pressed="true"] { background:#193b68; color:#fff; }
+
+#relation-editor{margin:1rem 0}#relation-editor summary{cursor:pointer;font-weight:bold}
+#relation-picker{box-sizing:border-box;width:min(900px,94vw);max-height:85dvh;border:0;border-radius:12px;padding:1rem}
+#relation-picker::backdrop{background:#0009}
+.relation-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(112px,40%),1fr));gap:8px}
+.relation-grid button{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;min-width:0;background:white;color:#162541;border:2px solid transparent;padding:4px;font-size:.8rem;overflow-wrap:anywhere}
+.relation-grid button[aria-pressed=true]{border-color:#205da3;background:#deedff}
+.relation-grid img{flex:none;width:100%;aspect-ratio:2/3;object-fit:contain;display:block}

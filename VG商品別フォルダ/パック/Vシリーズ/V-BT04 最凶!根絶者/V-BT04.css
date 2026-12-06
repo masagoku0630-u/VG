@@ -1,0 +1,6 @@
+/* 運命星戦と同じ商品詳細ページの共通スタイル。商品別の調整はこの下に記述。 */
+@import url("../../Dシリーズ/DZ-BT17 運命星戦/DZ-BT17.css");
+
+.main-container [hidden] {
+  display: none;
+}

@@ -1,0 +1,111 @@
+* {
+  box-sizing: border-box
+}
+
+body {
+  margin: 0;
+  background: #f4f6fa;
+  color: #192b49;
+  font: 16px sans-serif
+}
+
+main {
+  max-width: 1100px;
+  margin: auto;
+  padding: 24px
+}
+
+label {
+  display: block;
+  margin: 12px 0;
+  font-weight: bold
+}
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
+  padding: 10px;
+  border: 1px solid #bbc5d1;
+  border-radius: 5px
+}
+
+input,
+select,
+textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px
+}
+
+textarea {
+  min-height: 100px
+}
+
+button {
+  background: #192b49;
+  color: white;
+  cursor: pointer
+}
+
+.toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap
+}
+
+.toolbar label {
+  flex: 1;
+  min-width: 180px
+}
+
+#sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px
+}
+
+fieldset {
+  min-width: 0;
+  border: 1px solid #bbc5d1;
+  background: white;
+  border-radius: 10px;
+  padding: 20px
+}
+
+legend {
+  font-size: 22px;
+  font-weight: bold
+}
+
+.slots {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px
+}
+
+.slots label {
+  font-size: 12px
+}
+
+.slots input {
+  min-width: 0;
+  width: 100%
+}
+
+#status {
+  white-space: pre-wrap;
+  color: #9f302b
+}
+
+@media(max-width:700px) {
+  #sides {
+    grid-template-columns: 1fr
+  }
+
+  main {
+    padding: 16px
+  }
+}

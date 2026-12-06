@@ -1,0 +1,1113 @@
+/* ========================================
+   スマホメニューボタン
+======================================== */
+
+.menu-button {
+  display: none;
+
+  width: 48px;
+  height: 48px;
+
+  border: 0;
+
+  background: transparent;
+
+  color: #fff;
+
+  font-size: 28px;
+
+  cursor: pointer;
+}
+
+
+
+/* ========================================
+   メイン
+======================================== */
+
+.main-content {
+  width: min(1400px, 94%);
+
+  margin: 0 auto;
+
+  padding-bottom: 80px;
+}
+
+/* ========================================
+   ページタイトル
+======================================== */
+
+.page-title {
+  padding: 30px 0 45px;
+
+  text-align: center;
+}
+
+
+.title-en {
+  display: block;
+
+  color: #888;
+
+  font-size: 13px;
+
+  font-weight: 700;
+
+  letter-spacing: 3px;
+}
+
+
+.page-title h1 {
+  margin-top: 5px;
+
+  font-size: 38px;
+
+  font-weight: 900;
+}
+
+
+.page-title p {
+  margin-top: 10px;
+
+  color: #666;
+
+  font-size: 14px;
+}
+
+
+
+/* ========================================
+   カテゴリータブ
+======================================== */
+
+.category-tabs {
+  display: grid;
+
+  grid-template-columns:
+    repeat(3, 1fr);
+
+  border-top: 1px solid #222;
+
+  border-left: 1px solid #222;
+}
+
+
+.category-tab {
+  min-height: 62px;
+
+  border: 0;
+
+  border-right: 1px solid #222;
+
+  border-bottom: 1px solid #222;
+
+  background: #fff;
+
+  color: #333;
+
+  font-size: 15px;
+
+  font-weight: 700;
+
+  cursor: pointer;
+
+  transition: 0.2s;
+}
+
+
+.category-tab:hover {
+  background: #f2f2f2;
+}
+
+
+.category-tab.active {
+  background: #111;
+
+  color: #fff;
+}
+
+
+
+/* ========================================
+   商品一覧
+======================================== */
+
+.product-section {
+  margin-top: 55px;
+}
+
+
+
+/* ========================================
+   商品一覧ヘッダー
+======================================== */
+
+.section-heading {
+  margin-bottom: 25px;
+
+  display: flex;
+
+  align-items: center;
+
+  justify-content: space-between;
+}
+
+
+.section-title {
+  display: flex;
+
+  align-items: baseline;
+
+  gap: 15px;
+}
+
+
+.section-title h2 {
+  font-size: 25px;
+
+  font-weight: 900;
+}
+
+
+.section-title span {
+  color: #777;
+
+  font-size: 13px;
+}
+
+
+
+/* ========================================
+   並び替え
+======================================== */
+
+.sort-area {
+  display: flex;
+
+  align-items: center;
+
+  gap: 10px;
+}
+
+
+.sort-area label {
+  color: #666;
+
+  font-size: 13px;
+}
+
+
+.sort-area select {
+  height: 40px;
+
+  padding: 0 12px;
+
+  border: 1px solid #ccc;
+
+  background: #fff;
+
+  color: #333;
+
+  font-size: 13px;
+
+  cursor: pointer;
+}
+
+
+
+/* ========================================
+   商品グリッド
+======================================== */
+
+.product-grid {
+  --columns: 4;
+  --column-gap: 24px;
+  --card-width: calc((100cqi - (var(--columns) - 1) * var(--column-gap)) / var(--columns));
+  display: grid;
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  column-gap: var(--column-gap);
+  container-type: inline-size;
+}
+
+
+
+/* ========================================
+   商品カード
+======================================== */
+
+.product-card {
+  /* 同じ行で画像・帯・題名・発売日・収録情報の開始位置を揃える。 */
+  display: grid;
+  grid-row: span 5;
+  grid-template-rows: subgrid;
+  margin-bottom: 24px;
+  min-width: 0;
+  border: 1px solid #ddd;
+  background: #fff;
+  box-shadow: 0 3px 6px #1920300d, 0 10px 22px #19203014;
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
+  text-align: center;
+}
+
+
+.product-card:hover {
+  transform: translateY(-4px);
+
+  box-shadow:
+    0 5px 10px #19203012, 0 16px 30px #19203024;
+}
+
+.product-card:focus-within {
+  box-shadow: 0 5px 10px #19203012, 0 16px 30px #19203024;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .product-card { transition: none; }
+}
+
+
+.product-link {
+  display: grid;
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
+  min-width: 0;
+}
+
+/* ========================================
+   商品画像
+======================================== */
+
+.product-image {
+  grid-row: 1;
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  background: #fff;
+  margin: 0;
+  padding: 0;
+  line-height: 0;
+  overflow: hidden;
+}
+
+
+.product-image img {
+  width: 100%;
+  height: auto;
+  display: block;
+  margin: 0;
+  padding: 0;
+}
+
+/* 縦長のパック4種は、指定の16:9枠内に収める。 */
+.product-card:is([data-product-code="VG-BT01"], [data-product-code="VG-BT02"], [data-product-code="VG-BT03"], [data-product-code="VG-BT04"]) .product-image {
+  --portrait-frame-height: calc((var(--card-width) - 2px) * 9 / 16);
+  position: relative;
+  min-height: var(--portrait-frame-height);
+}
+
+.product-card:is([data-product-code="VG-BT01"], [data-product-code="VG-BT02"], [data-product-code="VG-BT03"], [data-product-code="VG-BT04"]) .product-image img {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: var(--portrait-frame-height);
+  object-fit: contain;
+}
+
+/* ========================================
+   商品タイプ
+======================================== */
+
+.product-type {
+  grid-row: 2;
+  min-height: 35px;
+
+  padding: 5px 12px;
+
+  display: flex;
+
+  align-items: center;
+
+  color: #fff;
+
+  font-size: 13px;
+
+  font-weight: 800;
+}
+
+
+.product-type.booster {
+  background: #e60024;
+}
+
+
+.product-type.deck {
+  background: #2768b5;
+}
+
+
+
+/* ========================================
+   商品情報
+======================================== */
+
+.product-info {
+  --info-padding-inline: 17px;
+  --product-title-size: 17px;
+  display: grid;
+  grid-row: 3 / -1;
+  grid-template-rows: subgrid;
+  padding: 18px var(--info-padding-inline) 22px;
+  overflow-wrap: anywhere;
+}
+
+
+.product-info h3 {
+  grid-row: 1;
+  align-self: end;
+  font-size: var(--product-title-size);
+  line-height: calc(var(--product-title-size) * 1.55);
+
+  font-weight: 800;
+}
+
+.product-title-line {
+  display: block;
+  font-size: clamp(12px, calc((var(--card-width) - var(--info-padding-inline) * 2 - 4px) / var(--title-length)), 1em);
+}
+
+.product-title-line[hidden] {
+  display: none;
+}
+
+
+.release-date {
+  grid-row: 2;
+  align-self: start;
+  width: fit-content;
+
+  margin: 14px auto 0;
+
+  padding: 4px 10px;
+
+  border: 1px solid #333;
+
+  font-size: 12px;
+
+  font-weight: 700;
+}
+
+.product-details {
+  grid-row: 3;
+  padding-top: 12px;
+}
+
+.product-info .price {
+  color: #555;
+
+  font-size: 13px;
+}
+
+
+.product-info .price strong {
+  color: #222;
+
+  font-size: 14px;
+}
+
+
+
+/* ========================================
+   ページネーション
+======================================== */
+
+.pagination {
+  margin-top: 55px;
+
+  display: flex;
+
+  justify-content: center;
+
+  align-items: center;
+
+  gap: 8px;
+}
+
+
+.page-button {
+  width: 42px;
+  height: 42px;
+
+  border: 1px solid #ccc;
+
+  background: #fff;
+
+  cursor: pointer;
+
+  font-size: 14px;
+}
+
+
+.page-button:hover {
+  background: #eee;
+}
+
+
+.page-button.active {
+  background: #111;
+
+  color: #fff;
+
+  border-color: #111;
+}
+
+
+.page-button.next {
+  font-size: 18px;
+}
+
+
+.dots {
+  padding: 0 5px;
+}
+
+
+
+/* ========================================
+   フッター
+======================================== */
+
+.site-footer {
+  padding-top: 50px;
+
+  background: #f1f1f1;
+
+  border-top: 1px solid #ddd;
+}
+
+
+.footer-inner {
+  width: min(1400px, 94%);
+
+  margin: 0 auto;
+
+  display: grid;
+
+  grid-template-columns:
+    1fr 1.5fr 1fr auto;
+
+  gap: 50px;
+}
+
+
+.footer-column h3 {
+  margin-bottom: 15px;
+
+  font-size: 15px;
+
+  font-weight: 900;
+}
+
+
+.footer-column a {
+  display: block;
+
+  margin-bottom: 8px;
+
+  color: #555;
+
+  font-size: 13px;
+}
+
+
+.footer-column a:hover {
+  color: #000;
+
+  text-decoration: underline;
+}
+
+
+
+/* ========================================
+   SNS
+======================================== */
+
+.footer-social {
+  display: flex;
+
+  gap: 10px;
+}
+
+
+.footer-social a {
+  width: 42px;
+  height: 42px;
+
+  display: flex;
+
+  align-items: center;
+  justify-content: center;
+
+  background: #111;
+
+  color: #fff;
+
+  font-weight: 900;
+}
+
+
+
+/* ========================================
+   コピーライト
+======================================== */
+
+.copyright {
+  margin-top: 50px;
+
+  padding: 20px;
+
+  border-top: 1px solid #ddd;
+
+  text-align: center;
+
+  color: #777;
+
+  font-size: 12px;
+}
+
+.product-number-hidden {
+  display: none;
+}
+
+/* ========================================
+  発売年度
+======================================== */
+
+/* 発売年度ボタン全体 */
+.release-year-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 20px 0 30px;
+}
+
+
+/* 発売年度ボタン */
+.release-year-tab {
+  padding: 10px 22px;
+
+  border: 1px solid #d0d0d0;
+  border-radius: 6px;
+
+  background-color: #ffffff;
+  color: #333333;
+
+  font-size: 15px;
+  font-weight: 500;
+
+  cursor: pointer;
+
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.1s ease;
+}
+
+
+/* マウスを乗せたとき */
+.release-year-tab:hover {
+  background-color: #f5f5f5;
+  border-color: #999999;
+}
+
+
+/* 押した瞬間 */
+.release-year-tab:active {
+  transform: scale(0.97);
+}
+
+
+/* 選択中 */
+.release-year-tab.active {
+  background-color: #333333;
+  border-color: #333333;
+  color: #ffffff;
+}
+
+
+/* 選択中のボタンにマウスを乗せたとき */
+.release-year-tab.active:hover {
+  background-color: #222222;
+  border-color: #222222;
+}
+
+/* ========================================
+    レギュレーション
+======================================== */
+
+/* レギュレーションボタン全体 */
+.regulation-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 20px 0 30px;
+}
+
+/* レギュレーションボタン */
+.regulation-tab {
+  padding: 10px 22px;
+  border: 1px solid #d0d0d0;
+  border-radius: 6px;
+  background-color: #ffffff;
+  color: #333333;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.1s ease;
+}
+
+/* マウスを乗せたとき */
+.regulation-tab:hover {
+  background-color: #f5f5f5;
+  border-color: #999999;
+}
+
+/* 押した瞬間 */
+.regulation-tab:active {
+  transform: scale(0.97);
+}
+
+/* 選択中 */
+.regulation-tab.active {
+  background-color: #333333;
+  border-color: #333333;
+  color: #ffffff;
+}
+
+/* 選択中のボタンにマウスを乗せたとき */
+.regulation-tab.active:hover {
+  background-color: #222222;
+  border-color: #222222;
+}
+
+/* ========================================
+  リンク先がない商品
+  画像にNOT AVAILABLEスタンプを表示
+======================================== */
+/* href="" の商品カードはクリック不可 */
+.product-link[href=""] {
+  pointer-events: none;
+  cursor: default;
+}
+
+/* 商品画像をスタンプの基準位置にする */
+.product-card:has(.product-link[href=""]) .product-image {
+  position: relative;
+}
+
+/* NOT AVAILABLE スタンプ */
+/* ========================================
+  リンク先がない商品
+  NOT AVAILABLE スタンプ
+======================================== */
+
+/* href="" の商品カードはクリック不可 */
+.product-link[href=""] {
+  pointer-events: none;
+  cursor: default;
+}
+
+/* 商品画像をスタンプの基準位置にする */
+.product-card:has(.product-link[href=""]) .product-image {
+  position: relative;
+  overflow: hidden;
+}
+
+/* ========================================
+  リンク先がない商品
+  NOT AVAILABLE スタンプ
+======================================== */
+/* href="" の商品カードはクリック不可 */
+.product-link[href=""] {
+  pointer-events: none;
+  cursor: default;
+}
+
+/* ========================================
+  商品カード全体を少し暗くする
+======================================== */
+.product-card:has(.product-link[href=""]) {
+  opacity: 0.7;
+}
+
+/* ========================================
+  商品画像をスタンプの基準位置にする
+======================================== */
+.product-card:has(.product-link[href=""]) .product-image {
+  position: relative;
+  overflow: hidden;
+}
+
+/* ========================================
+   リンク先がない商品
+======================================== */
+
+/* href="" の商品カードはクリック不可 */
+.product-link[href=""] {
+  pointer-events: none;
+  cursor: default;
+}
+
+
+/* ========================================
+   商品カード全体を少し暗くする
+======================================== */
+
+.product-card:has(.product-link[href=""]) {
+  opacity: 0.7;
+}
+
+
+/* ========================================
+   商品画像をスタンプの基準位置にする
+======================================== */
+
+.product-card:has(.product-link[href=""]) .product-image {
+  position: relative;
+  overflow: hidden;
+}
+
+
+/* ========================================
+   リンク先がない商品
+   COMING SOON 表示
+======================================== */
+
+/* ========================================
+   href="" の商品カードはクリック不可
+======================================== */
+
+.product-link[href=""] {
+  pointer-events: none;
+  cursor: default;
+}
+
+
+/* ========================================
+   商品カード
+======================================== */
+
+.product-card:has(.product-link[href=""]) {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+}
+
+
+/* ========================================
+   商品カード全体を暗くする
+======================================== */
+
+.product-card:has(.product-link[href=""])::before {
+  content: "";
+
+  position: absolute;
+
+  top: 0;
+  left: 0;
+
+  width: 100%;
+  height: 100%;
+
+  background: rgba(0, 0, 0, 0.20);
+
+  pointer-events: none;
+
+  z-index: 5;
+}
+
+
+/* ========================================
+  COMING SOON スタンプ
+  商品カード全体の中央に表示
+======================================== */
+.product-card:has(.product-link[href=""])::after {
+  content: "COMING SOON";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(86%, 300px);
+  padding: clamp(4px, calc(var(--card-width) * .05), 22px) 5px;
+  box-sizing: border-box;
+  border: clamp(2px, calc(var(--card-width) * .02), 8px) solid #ff4646;
+  color: #ff4646;
+  background: transparent;
+  font-size: clamp(10px, calc(var(--card-width) * .09), 30px);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 1px;
+  text-align: center;
+  white-space: normal;
+  transform:
+    translate(-50%, -50%)
+    rotate(-15deg);
+  pointer-events: none;
+  z-index: 10;
+}
+
+/* ========================================
+  スタンプだけ明るく戻す
+======================================== */
+
+.product-card:has(.product-link[href=""]) .product-image::after {
+  opacity: 1;
+}
+
+/* ========================================
+  スマートフォン
+======================================== */
+
+@media (max-width: 768px) {
+
+  /* ヘッダー */
+
+  .header-inner {
+    height: 65px;
+  }
+
+
+  .site-logo {
+    min-width: auto;
+  }
+
+
+  .logo-mark {
+    width: 40px;
+    height: 40px;
+
+    font-size: 23px;
+  }
+
+
+  .logo-text span {
+    font-size: 16px;
+  }
+
+
+  .logo-text small {
+    font-size: 8px;
+  }
+
+
+  .global-nav {
+    display: none;
+  }
+
+
+  .header-search {
+    margin-left: auto;
+  }
+
+
+  .menu-button {
+    display: block;
+  }
+
+
+
+  /* メイン */
+
+  .main-content {
+    width: 92%;
+  }
+
+
+
+  /* タイトル */
+
+  .page-title {
+    padding: 25px 0 30px;
+  }
+
+
+  .page-title h1 {
+    font-size: 28px;
+  }
+
+
+
+  /* カテゴリー */
+
+  .category-tabs {
+    grid-template-columns:
+      1fr;
+  }
+
+
+  .category-tab {
+    min-height: 50px;
+
+    font-size: 13px;
+  }
+
+
+
+  /* 商品一覧ヘッダー */
+
+  .section-heading {
+    align-items: flex-start;
+
+    flex-direction: column;
+
+    gap: 15px;
+  }
+
+
+  .sort-area {
+    width: 100%;
+
+    justify-content: space-between;
+  }
+
+
+  .sort-area select {
+    flex: 1;
+  }
+
+
+
+  /* 商品一覧 */
+
+  .product-grid {
+    --columns: 2;
+    --column-gap: 12px;
+  }
+
+
+  .product-card {
+    margin-bottom: 12px;
+  }
+
+
+  .product-info {
+    --info-padding-inline: 12px;
+    --product-title-size: 14px;
+    padding: 12px var(--info-padding-inline);
+  }
+
+
+  .product-info .price {
+    font-size: 11px;
+  }
+
+
+  .product-info .price strong {
+    font-size: 12px;
+  }
+
+
+  .product-type {
+    font-size: 10px;
+  }
+
+
+
+  /* フッター */
+
+  .footer-inner {
+    grid-template-columns:
+      1fr;
+
+    gap: 30px;
+  }
+
+}
+
+  /* ========================================
+   タブレット
+======================================== */
+
+  @media (min-width: 769px) and (max-width: 1100px) {
+
+    .site-logo {
+      min-width: 220px;
+    }
+
+
+    .global-nav a {
+      padding: 0 13px;
+
+      font-size: 13px;
+    }
+
+
+    .product-grid {
+      --columns: 3;
+    }
+
+
+    .footer-inner {
+      grid-template-columns:
+        repeat(2, 1fr);
+    }
+
+  }
+
+.release-year-tab[hidden] { display: none; }
+
+.product-affiliation-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 16px 0 24px;
+}
+.product-affiliation-filter select {
+  max-width: 100%;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid #ccc;
+  background: #fff;
+  color: #222;
+  font: inherit;
+}
+
+/* 商品の収録国家・収録クラン。長い名称もスマホ幅で折り返す。 */
+.product-affiliations { display:flex; flex-direction:column; align-items:center; gap:5px; margin:0 0 12px; text-align:center; font-size:13px; line-height:1.6; }
+.product-affiliation-label { font-weight:700; color:#333; }
+.product-affiliation-name {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #28394e;
+  overflow-wrap: anywhere;
+}
+.product-clans .product-affiliation-name {
+  white-space: nowrap;
+  font-size: min(13px, calc((var(--card-width) - 36px) / var(--clan-length, 1)));
+}
+
+/* パック・ボックスの <br> は保ち、各価格の途中では折り返さない。 */
+.product-card .price strong {
+  font-size: clamp(8px, calc((var(--card-width) - 36px) / 19.5), 14px);
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+@media (max-width: 768px) {
+  .product-info .price,
+  .product-info .product-clans { margin-inline: -9px; }
+  .product-clans .product-affiliation-name {
+    font-size: min(13px, calc((var(--card-width) - 8px) / var(--clan-length, 1)));
+  }
+  .product-card .price strong {
+    font-size: min(12px, calc((var(--card-width) - 8px) / 19.5));
+  }
+}

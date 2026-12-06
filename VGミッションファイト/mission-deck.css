@@ -1,0 +1,33 @@
+/* 通常のデッキ編集を使い、ミッション情報部分だけ整える。 */
+body[data-deck-builder]>main.deck-editor {
+  width: calc(100% - 32px);
+  box-sizing: border-box
+}
+
+#recipeRegistration {
+  padding: 18px 22px;
+  margin: 16px 0 20px;
+  max-width: none
+}
+
+#recipeRegistration h2 {
+  font-size: 20px;
+  margin: 0 0 12px
+}
+
+#recipeRegistration a {
+  display: inline-block;
+  line-height: 1.6
+}
+
+@media(max-width:600px) {
+  body[data-deck-builder]>main.deck-editor {
+    width: calc(100% - 24px)
+  }
+
+  main.deck-editor h1 {
+    font-size: 22px;
+    line-height: 1.5;
+    overflow-wrap: anywhere
+  }
+}

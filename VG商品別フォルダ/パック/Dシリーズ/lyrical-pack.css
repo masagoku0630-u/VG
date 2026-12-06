@@ -1,0 +1,50 @@
+/* リリカルブースターの装飾はページ背景と「商品のポイント」以降に適用する。 */
+body {
+  background: linear-gradient(180deg, var(--lyrical-tint), #fff 560px);
+}
+
+.main-container [hidden] {
+  display: none;
+}
+
+.lyrical-price {
+  white-space: nowrap;
+}
+
+.product-points-section,
+.product-points-section[aria-label="別仕様のカード"] {
+  --point-accent: var(--lyrical-accent);
+  --point-border: var(--lyrical-border);
+  --point-tint: var(--lyrical-tint);
+}
+
+.product-points-section .section-heading {
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 70px;
+  padding: 12px clamp(12px, 3vw, 24px);
+  border: 1px solid var(--lyrical-border);
+  border-radius: 16px;
+  background: var(--lyrical-pattern), var(--lyrical-banner);
+  color: var(--lyrical-banner-text);
+  box-shadow: 0 8px 22px var(--lyrical-shadow);
+}
+
+.product-points-section .section-heading::after {
+  display: none;
+}
+
+.lyrical-motif {
+  color: var(--lyrical-motif);
+  font: 900 clamp(18px, 5vw, 44px) / 1 "Segoe UI Symbol", sans-serif;
+  letter-spacing: .08em;
+  white-space: nowrap;
+}
+
+.point-row {
+  border-radius: clamp(12px, 2.8vw, 22px);
+}
+
+.point-title {
+  color: var(--lyrical-accent);
+}

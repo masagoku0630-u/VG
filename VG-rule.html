@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ルール紹介</title>
+  <link rel="stylesheet" href="../reset.css">
+  <link rel="stylesheet" href="header.css">
+  <link rel="stylesheet" href="VG-rule.css?v=overlay-format-stamp">
+<script src="../card-catalog.js"></script></head>
+
+<body>
+  <!-- ========================================
+    ヘッダー
+    ======================================== -->
+
+  <header class="site-header">
+
+    <div class="header-inner">
+
+
+      <!-- ロゴ -->
+
+      <a href="#" class="site-logo">
+
+        <div class="logo-mark">
+          V
+        </div>
+
+        <div class="logo-text">
+
+          <span>
+            VANGUARD
+          </span>
+
+          <small>
+            CARD DATABASE
+          </small>
+
+        </div>
+
+      </a>
+
+
+
+      <!-- ナビゲーション -->
+
+      <span class="portfolio-notice">ポートフォリオのみで使用</span>
+      <nav class="global-nav">
+
+        <a href="./VG-top.html" target="_blank" rel="noopener noreferrer">
+          ホーム
+        </a>
+
+        <a href="./VG商品別フォルダ/VG-goods-top.html" target="_blank" rel="noopener noreferrer">
+          商品情報
+        </a>
+
+        <a href="./VGカードリスト/VG-list.html" target="_blank" rel="noopener noreferrer">
+          カードリスト
+        </a>
+
+        <a href="./VG-rule.html" class="active" target="_blank" rel="noopener noreferrer">
+          ルール紹介
+        </a>
+
+        <a href="./VGデッキ作成/VG-Deck-top.html" target="_blank" rel="noopener noreferrer">
+          デッキ作成
+        </a>
+
+      </nav>
+
+      <!-- スマホ用メニュー -->
+
+      <button class="menu-button" type="button" aria-label="メニュー">
+        ☰
+      </button>
+
+    </div>
+
+  </header>
+
+  <main class="rules-page">
+    <header class="rules-heading"><span>HOW TO PLAY</span>
+      <h1>ルール紹介</h1>
+      <p>遊ぶ準備から、ファイトの基本まで。</p>
+    </header>
+    <section class="learn-game" aria-labelledby="game-title">
+      <span class="rules-label">PLAY & LEARN</span>
+      <h2 id="game-title">ゲームで覚える</h2>
+      <p>実際に操作しながら、ヴァンガードの遊び方を覚えよう。</p>
+      <div class="game-formats">
+        <a class="game-start" href="VGミッションファイト/VG-mission.html?learn=D">Dスタンダード</a>
+        <button class="game-start" type="button" disabled>Vスタンダード <span>COMING SOON</span></button>
+        <button class="game-start" type="button" disabled>Pスタンダード <span>COMING SOON</span></button>
+      </div>
+    </section>
+    <section class="prepare-section" aria-label="遊ぶ前の準備">
+      <button class="rules-button prepare-button" type="button" data-rule="prepare"
+        aria-haspopup="dialog">ゲームをするために必要なもの <span aria-hidden="true">＋</span></button>
+    </section>
+    <section class="visual-guides" aria-label="プレイマットとカードの見方">
+      <div class="terms-grid">
+        <button class="rules-button" type="button" data-rule="playmat" aria-haspopup="dialog"><strong>プレイマットの見方</strong></button>
+        <button class="rules-button" type="button" data-rule="card-guide" aria-haspopup="dialog"><strong>カードの見方</strong></button>
+      </div>
+    </section>
+    <section class="terms-section" aria-labelledby="terms-title">
+      <span class="rules-label">KEYWORDS</span>
+      <h2 id="terms-title">用語解説</h2>
+      <p>気になる用語を押して、基本を確認しよう。</p>
+      <div id="rule-term-groups"></div>
+    </section>
+    <section class="term-group" aria-labelledby="mission-title">
+      <h3 id="mission-title">ミッションファイト</h3>
+      <p>挑戦したいミッションを選んでください。</p>
+      <div class="terms-grid" id="mission-buttons"></div>
+      
+    </section>
+    <p class="rules-source"><a href="https://cf-vanguard.com/howto/first_guide/" target="_blank"
+        rel="noopener noreferrer">公式サイトの遊び方を見る ↗</a></p>
+  </main>
+  <dialog class="rules-dialog" aria-labelledby="rule-dialog-title">
+    <button class="dialog-close" type="button" aria-label="閉じる">×</button>
+    <h2 id="rule-dialog-title"></h2>
+    <div id="rule-dialog-body"></div>
+  </dialog>
+  <template id="rule-prepare">
+    <p>まずは、遊ぶ形式に合ったデッキと対戦相手を用意しよう。</p>
+    <ul>
+      <li><strong>自分のデッキ</strong>：初めてなら、構築済みデッキから始めると遊びやすい。</li>
+      <li><strong>対戦相手のデッキ</strong>：お互いに同じ形式で遊べるデッキを用意しよう。</li>
+      <li><strong>カードを並べる場所</strong>：お互いのカードを置ける広さを確保しよう。</li>
+    </ul>
+    <h3>あると便利なもの</h3>
+    <p>プレイマット、カードを保護するスリーブ、パワーなどを示すカウンター。使うデッキに必要な補助カードも確認しておこう。</p>
+  </template>
+  <template id="rule-ride">
+    <p>ヴァンガードの上に新しいユニットを重ねて、ヴァンガードを交代させること。</p>
+    <p>グレードを上げることで、より強力なユニットで戦えるようになるよ。</p>
+    <h3>イメージ</h3>
+    <p class="rule-example">グレード0 → グレード1 → グレード2 → グレード3</p>
+    <p>ライドの方法や条件は、遊ぶ形式やカードの能力に合わせて確認しよう。</p>
+  </template>
+  <template id="rule-call">
+    <p>ユニットをサークルに登場させること。メインフェイズには、手札からリアガードサークルに仲間を呼び出せるよ。</p>
+    <p>通常、手札から呼び出せるのは、自分のヴァンガードと同じか、それ以下のグレードのユニット。</p>
+    <h3>イメージ</h3>
+    <p class="rule-example">手札 → リアガードサークル</p>
+    <p>カードの能力でコールする場合は、その能力の指示に従おう。</p>
+  </template>
+  <template id="rule-playmat">
+    <p>説明を見たいサークル・ゾーンを押してください。</p>
+    <div class="playmat-board" role="group" aria-label="各サークルとゾーンを選べるプレイマット">
+      <img src="playmat-player.svg" alt="ミッションファイトの自分側の盤面。上中央にガーディアンサークル" draggable="false">
+    </div>
+    <p class="playmat-hint">小さい画面では、下の名前からも説明を開けます。</p>
+    <div class="playmat-zone-list" aria-label="ゾーンの説明一覧"></div>
+    <p class="rules-source"><a href="https://cf-vanguard.com/howto/first_guide/menu02/" target="_blank" rel="noopener noreferrer">公式のプレイマット解説 ↗</a></p>
+  </template>
+  <dialog class="rules-dialog playmat-zone-dialog" aria-labelledby="playmat-zone-title">
+    <button class="dialog-close" type="button" aria-label="ゾーンの説明を閉じる">×</button>
+    <h2 id="playmat-zone-title"></h2>
+    <p id="playmat-zone-text"></p>
+    <button class="rules-button playmat-return" type="button">プレイマットに戻る</button>
+  </dialog>
+  <script src="VG-playmat.js"></script>
+  <script src="VGミッションファイト/mission-data.js"></script>
+  <script src="../fight-landscape.js"></script>
+  <script src="VG-rule.js"></script>
+  <script src="header.js"></script>
+</body>
+
+</html>

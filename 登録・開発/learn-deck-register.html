@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <base href="../VGミッションファイト/">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>ゲームで覚える用デッキ登録 | ヴァンガード</title>
+  <link rel="stylesheet" href="../admin.css">
+  <style>
+    #learn-character-editor label { display: block; margin-block: .75rem; }
+    #learn-character-editor textarea { display: block; width: min(100%, 42rem); box-sizing: border-box; font: inherit; }
+    .learn-character-preview { display: block; max-width: 12rem; max-height: 14rem; object-fit: contain; }
+    .learn-character-preview[hidden] { display: none; }
+    .learn-character-profile { margin-block: 1rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <a href="../登録・開発/index.html">登録・開発トップへ戻る</a>
+    <h1>ゲームで覚える用デッキ登録</h1>
+    <form id="learn-deck-new">
+      <p><label>レギュレーション
+        <select id="regulation" name="regulation">
+          <option>Vスタンダード</option>
+          <option>Pスタンダード</option>
+        </select>
+      </label></p>
+      <p><label>クラン <select id="clan" name="clan" required></select></label></p>
+      <button type="submit">デッキを作る</button>
+    </form>
+    <p>対戦で使うには、メインデッキにグレード0のノーマルユニットを含めてください。</p>
+    <section aria-labelledby="saved-title">
+      <h2 id="saved-title">登録済みデッキ</h2>
+      <p id="learn-deck-status" role="status"></p>
+      <div class="tools" id="learn-deck-list"></div>
+      <p><button id="learn-deck-export" type="button" disabled>全デッキとキャラをJSONに書き出す</button></p>
+      <p>ほかのブラウザでも使う場合は、出力した learn-decks.json を「VGミッションファイト」フォルダに置いてください。</p>
+    </section>
+    <section aria-labelledby="character-title">
+      <h2 id="character-title">対戦相手のキャラ登録</h2>
+      <p>キャラ名は共通です。画像とセリフは、V・Pそれぞれの欄で設定します。</p>
+      <form id="learn-character-editor">
+        <fieldset id="learn-character-fields" disabled>
+          <legend>キャラ設定</legend>
+          <label>編集するキャラ <select id="learn-character-edit"></select></label>
+          <label>キャラ名 <input id="learn-character-name" required maxlength="80"></label>
+          <p>セリフは1行につき1画面です。空欄の場面では既定のセリフが流れます。</p>
+          <div id="learn-character-profiles"></div>
+          <button type="submit">キャラを保存</button>
+        </fieldset>
+        <p id="learn-character-status" role="status"></p>
+      </form>
+      <template id="learn-character-profile-template">
+        <details class="learn-character-profile">
+          <summary></summary>
+          <label>キャラ画像 <input type="file" accept="image/*"></label>
+          <img class="learn-character-preview" alt="キャラ画像のプレビュー" hidden>
+          <button type="button" data-remove-image hidden>画像を外す</button>
+          <div data-story-fields></div>
+          <details>
+            <summary>ファイト中のルール説明を設定</summary>
+            <div data-coach-fields></div>
+          </details>
+        </details>
+      </template>
+    </section>
+  </main>
+  <script src="../VGデッキ作成/VG-Deck-rules.js"></script>
+  <script src="learn-deck-store.js"></script>
+  <script src="learn-dialogue.js"></script>
+  <script src="learn-deck-register.js"></script>
+</body>
+</html>

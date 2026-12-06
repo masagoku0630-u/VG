@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>ヴァンガード カードリスト</title>
+  <link rel="stylesheet" href="../../reset.css">
+  <link rel="stylesheet" href="../header.css">
+  <link rel="stylesheet" href="search.css">
+<script src="../../card-catalog.js"></script></head>
+
+
+<body>
+
+  <!-- ========================================
+      ヘッダー
+    ======================================== -->
+
+  <header class="site-header">
+
+    <div class="header-inner">
+
+
+      <!-- ロゴ -->
+
+      <a href="#" class="site-logo">
+
+        <div class="logo-mark">
+          V
+        </div>
+
+        <div class="logo-text">
+
+          <span>
+            VANGUARD
+          </span>
+
+          <small>
+            CARD DATABASE
+          </small>
+
+        </div>
+
+      </a>
+
+
+
+      <!-- ナビゲーション -->
+
+      <span class="portfolio-notice">ポートフォリオのみで使用</span>
+      <nav class="global-nav">
+
+        <a href="../VG-top.html" target="_blank" rel="noopener noreferrer">
+          ホーム
+        </a>
+
+        <a href="../VG商品別フォルダ/VG-goods-top.html" target="_blank" rel="noopener noreferrer">
+          商品情報
+        </a>
+
+        <a href="../VGカードリスト/VG-list.html" class="active" target="_blank" rel="noopener noreferrer">
+          カードリスト
+        </a>
+
+        <a href="../VG-rule.html" target="_blank" rel="noopener noreferrer">
+          ルール紹介
+        </a>
+
+        <a href="../VGデッキ作成/VG-Deck-top.html" target="_blank" rel="noopener noreferrer">
+          デッキ作成
+        </a>
+
+      </nav>
+
+      <!-- スマホ用メニュー -->
+
+      <button class="menu-button" type="button" aria-label="メニュー">
+        ☰
+      </button>
+
+    </div>
+
+  </header>
+
+  <!-- ========================================
+    ページタイトル
+  ======================================== -->
+
+  <h1>
+    ヴァンガード カードリスト
+  </h1>
+
+
+  <!-- ========================================
+    検索エリア
+  ======================================== -->
+
+  <div class="search-area">
+    <div class="search-item">
+      <label for="packFilter">収録弾・商品</label>
+      <select id="packFilter"><option value="">すべての弾・商品</option></select>
+    </div>
+
+
+    <!-- ========================================
+      キーワード検索
+    ======================================== -->
+
+    <div class="search-item">
+
+      <label for="keyword">
+        キーワード検索
+      </label>
+
+      <input type="text" id="keyword" placeholder="カード名・効果・パワー・種族など">
+      <button type="button" id="resetKeyword">キーワードをリセット</button>
+      <label class="keyword-name-option"><input type="checkbox" id="keywordNameOnly"> カード名のみ参照</label>
+
+    </div>
+
+
+    <div class="search-item">
+      <p class="search-title">レギュレーション</p>
+      <div class="button-group" id="regulationButtons">
+        <button type="button" class="filter-button" data-value="D" aria-pressed="false">Dスタンダード</button>
+        <button type="button" class="filter-button" data-value="V" aria-pressed="false">Vスタンダード</button>
+        <button type="button" class="filter-button" data-value="legacy" aria-pressed="false">それ以前のカード</button>
+      </div>
+    </div>
+    <!-- ========================================
+      グレード
+    ======================================== -->
+
+    <div class="search-item">
+
+      <p class="search-title">
+        グレード
+      </p>
+
+
+      <div class="button-group" id="gradeButtons">
+
+        <button type="button" class="filter-button" data-value="0">
+          0
+        </button>
+
+        <button type="button" class="filter-button" data-value="1">
+          1
+        </button>
+
+        <button type="button" class="filter-button" data-value="2">
+          2
+        </button>
+
+        <button type="button" class="filter-button" data-value="3">
+          3
+        </button>
+
+        <button type="button" class="filter-button" data-value="4">
+          4
+        </button>
+
+        <button type="button" class="filter-button" data-value="5">
+          5
+        </button>
+
+        <button type="button" class="filter-button" data-value="10">
+          10
+        </button>
+
+        <button type="button" class="filter-button" data-value="11">
+          11
+        </button>
+
+      </div>
+
+    </div>
+
+
+    <!-- ========================================
+      国家
+    ======================================== -->
+
+    <div class="search-item">
+
+      <p class="search-title">
+        国家
+      </p>
+
+
+      <div class="button-group" id="nationButtons">
+
+        <button type="button" class="filter-button" data-value="ケテルサンクチュアリ">
+          ケテルサンクチュアリ
+        </button>
+
+        <button type="button" class="filter-button" data-value="ドラゴンエンパイア">
+          ドラゴンエンパイア
+        </button>
+
+        <button type="button" class="filter-button" data-value="ダークステイツ">
+          ダークステイツ
+        </button>
+
+        <button type="button" class="filter-button" data-value="ブラントゲート">
+          ブラントゲート
+        </button>
+
+        <button type="button" class="filter-button" data-value="ストイケイア">
+          ストイケイア
+        </button>
+
+        <button type="button" class="filter-button" data-value="リリカルモナステリオ">
+          リリカルモナステリオ
+        </button>
+
+      </div>
+
+    </div>
+
+
+    <!-- ========================================
+      カードの種類
+    ======================================== -->
+
+    <div class="search-item">
+
+      <p class="search-title">
+        カードの種類
+      </p>
+
+
+      <div class="button-group" id="cardTypeButtons">
+
+        <button type="button" class="filter-button" data-value="ノーマルユニット">
+          ノーマルユニット
+        </button>
+
+        <button type="button" class="filter-button" data-value="トリガーユニット">
+          トリガーユニット
+        </button>
+
+        <button type="button" class="filter-button" data-value="Gユニット">
+          Gユニット
+        </button>
+
+        <button type="button" class="filter-button" data-value="ノーマルオーダー">
+          ノーマルオーダー
+        </button>
+
+        <button type="button" class="filter-button" data-value="ブリッツオーダー">
+          ブリッツオーダー
+        </button>
+
+        <button type="button" class="filter-button" data-value="セットオーダー">
+          セットオーダー
+        </button>
+
+        <button type="button" class="filter-button" data-value="ライドデッキクレスト">
+          ライドデッキクレスト
+        </button>
+
+        <button type="button" class="filter-button" data-value="マーカー">
+          マーカー
+        </button>
+
+        <button type="button" class="filter-button" data-value="トークン">
+          トークン
+        </button>
+
+        <button type="button" class="filter-button" data-value="トークンセットオーダー">
+          トークンセットオーダー
+        </button>
+
+        <button type="button" class="filter-button" data-value="エネルギー">
+          エネルギー
+        </button>
+
+      </div>
+
+    </div>
+
+
+    <!-- ========================================
+      トリガーの種類
+    ======================================== -->
+
+    <div class="search-item">
+
+      <p class="search-title">
+        トリガーの種類
+      </p>
+
+
+      <div class="button-group" id="triggerTypeButtons">
+
+        <button type="button" class="filter-button" data-value="クリティカル">
+          クリティカル
+        </button>
+
+        <button type="button" class="filter-button" data-value="ドロー">
+          ドロー
+        </button>
+
+        <button type="button" class="filter-button" data-value="フロント">
+          フロント
+        </button>
+
+        <button type="button" class="filter-button" data-value="ヒール">
+          ヒール
+        </button>
+
+        <button type="button" class="filter-button" data-value="オーバー">
+          オーバー
+        </button>
+
+        <button type="button" class="filter-button" data-value="スタンド">スタンド</button>
+      </div>
+
+    </div>
+
+
+    <!-- ========================================
+      注意書き
+    ======================================== -->
+
+    <p>
+      ※キーワード検索で結果が出ない場合、数字や記号が含まれている際は半角/全角をお試しください。
+    </p>
+
+
+    <!-- ========================================
+      検索ボタン
+    ======================================== -->
+
+    <div class="search-buttons">
+
+      <button type="button" id="searchButton">
+        この条件で検索
+      </button>
+
+
+      <button type="button" id="resetButton">
+        条件をリセット
+      </button>
+
+    </div>
+
+  </div>
+
+
+  <!-- ========================================
+    検索結果
+  ======================================== -->
+
+  <div id="cardList">
+    <!-- JavaScriptでカードを表示 -->
+  </div>
+
+
+  <!-- ========================================
+    カード詳細ポップアップ
+  ======================================== -->
+
+  <div id="cardModal" class="card-modal" aria-hidden="true">
+
+    <div class="card-modal-overlay"></div>
+
+
+    <div class="card-modal-content" role="dialog" aria-modal="true" aria-labelledby="modalCardName">
+
+
+      <!-- ========================================
+        閉じるボタン
+      ======================================== -->
+
+      <button type="button" id="closeModalButton" class="close-modal-button">
+        ×
+      </button>
+
+
+      <!-- ========================================
+        カード詳細
+      ======================================== -->
+
+      <div class="modal-card-main">
+
+
+        <!-- カード画像 -->
+
+        <div class="modal-card-image-area">
+
+          <img id="modalCardImage" src="" alt="">
+
+        </div>
+
+
+        <!-- カード情報 -->
+
+
+        <div class="modal-card-info">
+
+          <!-- ========================================
+            収録パック
+          ======================================== -->
+
+          <div class="modal-section" id="modalPackSection">
+
+            <h3 class="pack-name">
+              収録パック
+            </h3>
+
+            <p id="modalPack"></p>
+
+          </div>
+
+
+          <h2 id="modalCardName">
+          </h2>
+
+
+          <p>
+            <strong>カード番号：</strong>
+            <span id="modalCardId"></span>
+          </p>
+
+
+          <p>
+            <strong>グレード：</strong>
+            <span id="modalGrade"></span>
+          </p>
+
+
+          <p>
+            <strong>カードの種類：</strong>
+            <span id="modalCardType"></span>
+          </p>
+
+
+          <p>
+            <strong>トリガー：</strong>
+            <span id="modalTriggerType"></span>
+          </p>
+
+
+          <p>
+            <strong>パワー：</strong>
+            <span id="modalPower"></span>
+          </p>
+
+
+          <p>
+            <strong>ガード値：</strong>
+            <span id="modalShield"></span>
+          </p>
+
+
+          <p>
+            <strong>国家：</strong>
+            <span id="modalNation"></span>
+          </p>
+
+
+          <p>
+            <strong>クラン：</strong>
+            <span id="modalClan"></span>
+          </p>
+
+
+          <p>
+            <strong>種族・種類：</strong>
+            <span id="modalRace"></span>
+          </p>
+
+
+          <p>
+            <strong>レアリティ：</strong>
+            <span id="modalRarity"></span>
+          </p>
+
+        </div>
+
+      </div>
+
+
+      <!-- ========================================
+        効果テキスト
+      ======================================== -->
+
+      <div class="modal-section">
+
+        <h3>
+          効果テキスト
+        </h3>
+
+        <p id="modalEffect"></p>
+
+      </div>
+
+
+
+      <!-- ========================================
+        相性のいいカード
+      ======================================== -->
+
+      <div class="modal-section" id="compatibleCardsSection">
+
+        <h3>
+          相性のいいカード
+        </h3>
+
+
+        <div id="compatibleCardsList">
+        </div>
+
+      </div>
+
+    </div>
+
+  </div>
+
+  <button id="backToTopButton" type="button">↑</button>
+
+  <!-- ========================================
+    JavaScript
+  ======================================== -->
+
+  <script src="card-sort.js"></script><script src="card-metadata.js"></script><script src="search.js"></script>
+
+  <script src="../header.js"></script>
+</body>
+
+</html>

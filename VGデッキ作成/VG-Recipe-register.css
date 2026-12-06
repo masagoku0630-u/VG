@@ -1,0 +1,35 @@
+#recipeRegistration { width: 100%; box-sizing: border-box; }
+#recipeRegistration .deck-toolbar > label { min-width: 0; max-width: 100%; flex: 1 1 240px; }
+#recipeRegistration select { display: block; width: 100%; max-width: 100%; box-sizing: border-box; padding: 10px; }
+#recipeRegistration p { margin-block: 12px; overflow-wrap: anywhere; }
+
+.recipe-title-group { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+
+.recipe-series-row { display: inline-block; width: 100%; container-type: inline-size; vertical-align: top; }
+.recipe-series-row > span { font-size: min(1em, max(10px, calc(100cqi / var(--series-width)))); text-wrap: balance; }
+
+#trialCovers .trial-product-cover {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+#trialCovers .trial-product-cover img {
+  width: 100%;
+  height: 140px;
+  object-fit: contain;
+}
+.trial-product-label {
+  width: 100%;
+  container-type: inline-size;
+}
+.trial-product-code {
+  display: block;
+  white-space: nowrap;
+  font-size: min(1em, calc(100cqi / var(--product-code-width)));
+}
+.trial-product-title {
+  display: block;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

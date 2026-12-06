@@ -1,0 +1,109 @@
+.deck-editor { max-width: 1200px; margin: 35px auto; padding: 0 0 60px; }
+.deck-editor h1 { font-size: 28px; margin-bottom: 12px; }
+.deck-toolbar, .deck-tabs { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 18px 0; }
+.deck-editor button, .deck-editor input { font: inherit; }
+.deck-editor select { font: inherit; max-width: 100%; padding: 10px; border: 1px solid #aab8c8; border-radius: 6px; background: white; color: #172c47; }
+.deck-editor button { padding: 10px 16px; border: 1px solid #bbc7d8; border-radius: 7px; background: white; color: #172c47; cursor: pointer; }
+.deck-editor button[aria-pressed="true"], #saveDeck { background: #193b68; color: white; }
+.deck-editor button:disabled { opacity: .4; cursor: not-allowed; }
+.deck-editor input:not([type="checkbox"]) { border: 1px solid #aab8c8; border-radius: 6px; padding: 10px; max-width: 100%; }
+.deck-summary { display: grid; grid-template-columns: repeat(auto-fit,minmax(240px,1fr)); gap: 12px; margin: 20px 0; }
+.deck-summary section { background: #fff; padding: 15px; border: 1px solid #d4dce7; border-radius: 10px; }
+.deck-summary h2 { font-size: 18px; margin-bottom: 10px; }
+.deck-grade-summary { margin: 10px 0; padding: 10px 12px; background: #edf2f8; border-radius: 6px; color: #172c47; font-size: 14px; line-height: 1.8; overflow-wrap: anywhere; }
+.deck-summary li { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 5px 0; }
+.deck-summary li button { padding: 4px 8px; flex-shrink: 0; }
+.deck-summary ul { max-height: 220px; overflow: auto; }
+.card-quantity { display: flex; align-items: center; justify-content: center; gap: 20px; padding: 12px; }
+.card-quantity output { min-width: 2em; text-align: center; font-weight: bold; }
+.card-quantity button { font-size: 22px; min-width: 44px; }
+#deckErrors { color: #a12424; padding-left: 24px; list-style: disc; }
+#deckStatus { margin: 12px 0; }
+#rideButtons[hidden] { display: none; }
+#mainDeckFilters[hidden] { display: none; }
+#mainDeckFilters { margin: 18px 0; padding: 16px; background: #edf2f8; border-radius: 10px; }
+#mainDeckFilters fieldset { border: 0; margin-bottom: 12px; }
+#mainDeckFilters legend { font-weight: bold; }
+#mainDeckFilters .deck-tabs { margin: 8px 0; }
+.deck-limit-notice { position: fixed; inset: 0; margin: auto; width: max-content; max-width: calc(100vw - 40px); height: fit-content; box-sizing: border-box; padding: 18px 24px; border: 0; border-radius: 12px; background: #222; color: white; box-shadow: 0 4px 20px #0004; text-align: center; overflow-wrap: anywhere; pointer-events: none; }
+.deck-limit-notice::backdrop { background: transparent; pointer-events: none; }
+#cardList .card img { cursor: pointer; }
+#cardList .card { min-width: 0; }
+@media (max-width: 600px) {
+  .card-quantity { gap: 5px; padding: 10px 0; }
+  .card-quantity button { min-width: 32px; padding: 6px; font-size: 20px; }
+  .card-quantity output { font-size: 14px; min-width: 1.5em; }
+}
+.saved-decks { margin: 35px 0; }
+.saved-decks h2 { font-size: 24px; margin-bottom: 16px; }
+#savedDeckList { display: flex; flex-flow: row wrap; justify-content: center; gap: 12px; }
+#savedDeckList > .saved-deck { flex: 0 0 240px; max-width: 100%; min-width: 0; box-sizing: border-box; }
+.saved-deck { display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 0; gap: 5px; background: #e0e0e0; border: 2px solid transparent; border-radius: 10px; padding: 12px 16px; color: #111; text-align: center; text-decoration: none; overflow-wrap: anywhere; }
+.saved-deck strong { display: block; margin: 0; padding: 0; font-size: 17px; }
+.saved-deck span { font-size: 12px; }
+.saved-deck[data-nation="ドラゴンエンパイア"] { background: #ef7777; }
+.saved-deck[data-nation="ケテルサンクチュアリ"] { background: #ffe36a; }
+.saved-deck[data-nation="ダークステイツ"] { background: #c59be4; }
+.saved-deck[data-nation="ブラントゲート"] { background: #c6cbd1; }
+.saved-deck[data-nation="ストイケイア"] { background: #88d69a; }
+.saved-deck[data-nation="リリカルモナステリオ"] { background: #f6acd0; }
+.saved-deck:hover, .saved-deck:focus-visible { border-color: #222; box-shadow: 0 3px 10px #0002; }
+.deck-review { width: min(1100px, calc(100% - 24px)); max-height: 90vh; margin: auto; padding: 22px; border: 0; border-radius: 14px; overflow-y: auto; box-sizing: border-box; }
+.deck-review::backdrop { background: #0009; }
+.deck-review-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.deck-review-header h2 { font-size: 24px; font-weight: bold; }
+.deck-review .deck-summary { display: block; }
+.deck-review .deck-summary section { margin: 18px 0; }
+.deck-review .deck-summary ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 14px; max-height: none; overflow: visible; }
+.deck-review .deck-summary li { display: flex; flex-direction: column; justify-content: flex-start; gap: 8px; min-width: 0; margin: 0; text-align: center; }
+.deck-review .deck-summary li img { width: 100%; aspect-ratio: 260 / 380; object-fit: contain; border-radius: 6px; }
+.deck-review .deck-summary li span { font-size: 13px; overflow-wrap: anywhere; }
+.deck-review .card-quantity { margin-top: auto; gap: 10px; }
+#reviewErrors { color: #a12424; padding-left: 24px; list-style: disc; }
+@media (max-width: 600px) {
+  .deck-review { padding: 12px; }
+  .deck-review .deck-summary section { padding: 10px; }
+  .deck-review .deck-summary ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+}
+.deck-editor [hidden] { display: none !important; }
+
+/* 詳細ポップアップ内の枚数操作 */
+#modalDeckQuantity button { padding: 8px 16px; border: 1px solid #bbc7d8; border-radius: 7px; background: white; color: #172c47; cursor: pointer; font-size: 22px; min-width: 44px; }
+#modalDeckQuantity button:disabled { opacity: .4; cursor: not-allowed; }
+
+/* デッキ作成ページではスマホ用ハンバーガーメニューを表示しない。 */
+@media (max-width: 768px) {
+  body:not(.deck-top) .site-header .menu-button { display: none; }
+}
+
+/* 保存デッキの案内と取り込み操作を中央に配置する。 */
+.saved-decks > p, .saved-decks > details { text-align: center; }
+.saved-decks > details > summary { width: fit-content; max-width: 100%; margin-inline: auto; }
+.saved-decks > details .deck-toolbar { justify-content: center; }
+
+.saved-decks > h2 { text-align: center; }
+.saved-deck-filters { display: flex; justify-content: center; flex-wrap: wrap; gap: 16px; margin: 20px 0; }
+.saved-deck-filters label { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.saved-deck-filters [hidden] { display: none; }
+.saved-deck-filters select { max-width: 100%; padding: 8px 12px; border: 1px solid #bbc7d8; border-radius: 6px; background: white; color: #172c47; font: inherit; }
+
+/* 保存成功後の全画面。保存失敗・キャンセル時には表示しない。 */
+.deck-save-complete { position: fixed; inset: 0; z-index: 100000; display: flex; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box; background: #fff; }
+.deck-save-complete button { max-width: 100%; padding: 18px 28px; border: 0; border-radius: 10px; background: #193b68; color: #fff; font: inherit; font-weight: bold; cursor: pointer; }
+.deck-save-complete button:focus-visible { outline: 3px solid #e9ac20; outline-offset: 5px; }
+
+/* デッキ登録中のヘッダーとスマホの固定ボタン */
+.editor-header .header-inner{display:flex;align-items:center;justify-content:flex-start;gap:clamp(4px,1.5vw,24px)}
+.editor-header .portfolio-notice{margin:0;flex-shrink:0}
+#headerDeckCount{font-weight:bold;color:white;line-height:1.3}
+.editor-header #openDeckReview{margin-left:auto;background:#fff;color:#18263e;padding:.55em 1em;border:1px solid #adb8c9;border-radius:6px;font-weight:bold;cursor:pointer}
+.editor-header #openDeckReview:disabled{opacity:.55}
+@media(max-width:768px){
+  body:has(.editor-header){padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+  .editor-header .header-inner{padding-inline:8px}
+  .editor-header #headerDeckCount{margin-left:auto;font-size:14px}
+  .editor-header #openDeckReview{position:fixed;bottom:0;left:0;width:100%;min-height:54px;border-radius:0;padding-bottom:calc(.65em + env(safe-area-inset-bottom));box-shadow:0 -2px 10px #0003}
+}
+
+.editor-header .editor-home{color:white;border:1px solid currentColor;border-radius:6px;padding:.45em .65em;text-align:center;font-weight:bold;line-height:1.25}
+@media(max-width:768px){.editor-header .editor-home{flex:0 1 7em;min-width:0;font-size:12px}.editor-header .header-inner{flex-wrap:wrap}}

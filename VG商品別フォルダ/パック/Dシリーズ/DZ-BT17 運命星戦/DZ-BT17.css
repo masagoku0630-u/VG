@@ -1,0 +1,445 @@
+/* リセット・ベース設定 */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  overflow-x: hidden;
+  color: #222;
+  background-color: #fff;
+  line-height: 1.6;
+}
+
+a {
+  text-decoration: none;
+  color: inherit;
+}
+
+ul {
+  list-style: none;
+}
+
+/* ヘッダーは共通の header.css を使用 */
+
+/* メインコンテンツ全体 */
+.main-container {
+  font-family: sans-serif;
+  max-width: 960px;
+  margin: 24px auto 80px;
+  padding: 0 16px;
+  color: #222;
+}
+
+/* 複数セクション共通の見出し（サイズ拡大・カラー＆下線アクセント） */
+.section-heading {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-align: center;
+  margin-bottom: 32px;
+  padding-bottom: 12px;
+  color: #111;
+}
+
+.section-heading::after {
+  content: "";
+  display: block;
+  width: 56px;
+  height: 4px;
+  margin-top: 10px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #d91e2a 0%, #ff525e 100%);
+}
+
+/* タイトルエリア */
+.product-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.category-badge {
+  background-color: #d91e2a;
+  color: #fff;
+  font-size: 11px;
+  font-weight: bold;
+  padding: 3px 14px;
+  white-space: nowrap;
+  margin-top: 4px;
+  border-radius: 2px;
+}
+
+.product-title {
+  font-size: 18px;
+  font-weight: bold;
+  line-height: 1.45;
+}
+
+/* 2カラムレイアウト */
+.product-body {
+  position: relative;
+  display: flex;
+  gap: 28px;
+  align-items: flex-start;
+  padding-bottom: 24px;
+}
+
+/* .product-body の下端から画面幅いっぱいに線を引く */
+.product-body::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100vw;
+  border-bottom: 1px solid #e0e0e0;
+  pointer-events: none;
+}
+
+/* 左カラム：メインビジュアル */
+.product-main-visual {
+  flex: 0 0 380px;
+  max-width: 100%;
+}
+
+.main-visual-image {
+  width: 100%;
+  border: 1px solid #ddd;
+  overflow: hidden;
+  background-color: #f5f5f5;
+}
+
+.main-visual-image img {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+  margin: 0 auto;
+}
+
+/* 右カラム：スペック表 */
+.product-specs {
+  flex: 1;
+  min-width: 0;
+}
+
+.spec-list {
+  border-top: 1px solid #e0e0e0;
+}
+
+.spec-item {
+  display: flex;
+  padding: 12px 0;
+  border-bottom: 1px solid #e0e0e0;
+  font-size: 13px;
+}
+
+.spec-item-bottom-line {
+  border-bottom: none;
+}
+
+.spec-item dt {
+  width: 100px;
+  flex-shrink: 0;
+  text-align: right;
+  padding-right: 16px;
+  color: #555;
+  font-weight: bold;
+}
+
+.spec-item dd {
+  flex: 1;
+  font-weight: bold;
+  line-height: 1.65;
+  word-break: break-word;
+}
+
+/* パック説明文（PC画面：中央揃え） */
+.product-footer-note {
+  max-width: 960px;
+  margin: 24px auto 0;
+  text-align: center;
+  font-size: 18px;
+  line-height: 1.75;
+  color: #333;
+}
+
+/* CM動画エリア */
+.product-cm-section {
+  max-width: 840px;
+  margin: 36px auto 0;
+  text-align: center;
+}
+
+.cm-video-wrapper {
+  position: relative;
+  width: 100%;
+  margin: 0 auto;
+  aspect-ratio: 16 / 9;
+  background-color: #000;
+  overflow: hidden;
+}
+
+.cm-video-wrapper iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* ========================================
+    商品のポイント（左右交互レイアウト）
+  ======================================== */
+.product-points-section {
+  --point-accent: #a51d30;
+  --point-border: #ecdce0;
+  --point-tint: #fff7f8;
+  margin-top: 56px;
+}
+
+.product-points-section:is([aria-label="DSR/SEC情報"], [aria-label="別仕様のカード"]) {
+  --point-accent: #815710;
+  --point-border: #e9dfc8;
+  --point-tint: #fff9e9;
+}
+
+.product-points-section .section-heading {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 16px;
+  padding: 0;
+  margin-bottom: 20px;
+  color: var(--point-accent);
+  text-align: left;
+}
+
+.product-points-section .section-heading::after {
+  flex: 1;
+  width: auto;
+  height: 1px;
+  margin: 0;
+  background: var(--point-border);
+}
+
+.point-row {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 3.5vw, 32px);
+  padding: clamp(10px, 2.8vw, 28px);
+  margin-bottom: 18px;
+  background: linear-gradient(155deg, var(--point-tint), #fff 62%);
+  border: 1px solid var(--point-border);
+  border-radius: 16px;
+  box-shadow: 0 8px 22px #271b2510;
+}
+
+.point-row:last-child {
+  margin-bottom: 0;
+}
+
+/* 左に説明文・右にカード */
+.point-row.is-text-left {
+  flex-direction: row;
+}
+
+/* 左にカード・右に説明文 */
+.point-row.is-card-left {
+  flex-direction: row-reverse;
+}
+
+.point-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.point-title {
+  padding-inline-start: 12px;
+  border-inline-start: 4px solid var(--point-accent);
+  color: #251c25;
+  font-size: clamp(15px, 2.5vw, 24px);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.point-desc {
+  margin-top: 12px;
+  color: #4d4650;
+  font-size: 14px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+.point-cards {
+  flex: 1.25;
+  min-width: 0;
+  padding: clamp(6px, 1.6vw, 14px);
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(5px, 1.4vw, 14px);
+}
+
+.card-grid:has(> .card-item:only-child) {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 220px;
+  margin-inline: auto;
+}
+
+/* SECなど枚数が多いブロック用の3列グリッド（3×3） */
+.card-grid--3col {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+
+.card-item {
+  margin: 0;
+}
+
+.card-thumb {
+  width: 100%;
+  border: 1px solid #ffffff40;
+  overflow: hidden;
+  border-radius: 6px;
+  box-shadow: 0 4px 10px #0006;
+}
+
+.card-thumb img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .card-thumb { transition: transform .18s ease, box-shadow .18s ease; }
+  .card-thumb:hover { transform: translateY(-2px); box-shadow: 0 7px 15px #0008; }
+}
+
+/* 別セクション例 */
+.product-extra-section {
+  margin-top: 56px;
+  padding-top: 36px;
+  border-top: 1px solid #e0e0e0;
+  text-align: center;
+}
+
+.extra-desc {
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+/* ========================================
+    スマホ・タブレット向け統一サイズ設定（768px以下）
+  ======================================== */
+@media (max-width: 768px) {
+  .main-container {
+    margin: 16px auto 60px;
+    padding: 0 16px;
+  }
+
+  /* 共通見出しのスマホサイズ統一 */
+  .section-heading,
+  .product-points-section .section-heading {
+    font-size: 20px;
+    letter-spacing: 0.05em;
+    margin-bottom: 24px;
+    padding-bottom: 8px;
+  }
+
+  .section-heading::after {
+    width: 44px;
+    height: 3px;
+    margin-top: 8px;
+  }
+
+  /* 商品タイトルエリア */
+  .product-header {
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 18px;
+  }
+
+  .product-title {
+    font-size: 16px;
+  }
+
+  /* 狭い画面でも表紙を左、スペックを右に表示する。 */
+  .product-body {
+    gap: 12px;
+    padding-bottom: 20px;
+  }
+
+  .product-main-visual {
+    flex: 0 0 42%;
+    min-width: 0;
+  }
+
+  .spec-item {
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 0;
+    font-size: 13px;
+  }
+
+  .spec-item dt {
+    width: auto;
+    text-align: left;
+    padding-right: 0;
+    font-size: 12px;
+    color: #666;
+  }
+
+  /* ボーダー下のパック説明文（スマホは左揃え・本文サイズ統一） */
+  .product-footer-note {
+    text-align: left;
+    font-size: 14px;
+    line-height: 1.7;
+    margin-top: 20px;
+  }
+
+  /* CM動画 */
+  .product-cm-section {
+    margin-top: 28px;
+  }
+
+  /* 商品のポイント */
+  .product-points-section {
+    margin-top: 36px;
+  }
+
+  .point-title {
+    padding-inline-start: 7px;
+    border-inline-start-width: 3px;
+  }
+
+  .point-desc {
+    margin-top: 8px;
+    font-size: 12px;
+    line-height: 1.7;
+  }
+
+  /* 別セクション例 */
+  .product-extra-section {
+    margin-top: 36px;
+    padding-top: 28px;
+    text-align: left;
+  }
+
+  .extra-desc {
+    font-size: 14px;
+    line-height: 1.7;
+  }
+
+}
