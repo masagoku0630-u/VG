@@ -10,6 +10,7 @@
  */
 const VGDeckRules = (() => {
   const regulations = ["Dスタンダード", "Vスタンダード", "Pスタンダード"];
+  const supportedNations = ["ドラゴンエンパイア", "ダークステイツ", "ブラントゲート", "ケテルサンクチュアリ", "ストイケイア", "リリカルモナステリオ"];
   const clans = ["ロイヤルパラディン", "オラクルシンクタンク", "エンジェルフェザー", "シャドウパラディン", "ゴールドパラディン", "ジェネシス", "かげろう", "ぬばたま", "たちかぜ", "むらくも", "なるかみ", "ノヴァグラップラー", "ディメンジョンポリス", "リンクジョーカー", "スパイクブラザーズ", "ダークイレギュラーズ", "ペイルムーン", "ギアクロニクル", "グランブルー", "バミューダ△", "アクアフォース", "メガコロニー", "グレートネイチャー", "ネオネクタール", "クレイエレメンタル"];
   // Pスタンダードで選択クランに追加できる国家。検索用国家ではなく登録国家を参照。
   const clanNationMap = {
@@ -90,6 +91,7 @@ const VGDeckRules = (() => {
   };
   const baseSlots = [3, 2, 1, 0].map(n => ({ key: String(n), label: `グレード${n}`, grade: String(n) }))
     .concat({ key: "crest", label: "ライドデッキクレスト", crest: true });
+  const starterOrderSubtypes = new Map([["グリフォシィド", "災厄"], ["ゼフィロシィド", "福音"]]);
   const total = entries => Object.values(entries || {}).reduce((n, q) => n + q, 0);
   const nations = card => Array.isArray(card.nation) ? card.nation : [card.nation];
   function allowedNation(card, nation) {
@@ -102,21 +104,26 @@ const VGDeckRules = (() => {
     return list.includes("無国家") || list.includes(nation)
       || (Array.isArray(card.searchNation) && card.searchNation.includes(nation));
   }
+  function rideOrderSubtype(starter) {
+    if (starter?.cardType === "ノーマルユニット" && String(starter.grade) === "0") {
+      return starterOrderSubtypes.get(normalizeRideName(starter.name));
+    }
+  }
+  function rideLineSlots(starter, nation) {
+    const orderSubtype = rideOrderSubtype(starter);
+    const rideSlots = baseSlots.map(slot => orderSubtype && ["1", "2", "3"].includes(slot.key)
+      ? { ...slot, orderSubtype } : slot);
+    if (orderSubtype === "災厄") {
+      rideSlots.splice(4, 0, { key: "overTrigger", label: "追加枠（オーバートリガー）", overTrigger: true, nation });
+    }
+    return rideSlots;
+  }
   function slots(deck, byId) {
     if (!isD(deck)) return [];
     const extra = baseSlots.flatMap(slot => config.rideExtensions[byId.get(deck.ride[slot.key])?.name] || []);
-    const starter = byId.get(deck.ride['0']);
-    const starterName = String(starter?.grade) === '0' ? normalizeRideName(starter.name) : '';
-    const allowOrders = ['グリフォシィド','ゼフィロシィド'].includes(starterName);
-    const rideSlots = baseSlots.map(slot => allowOrders && ['1','2','3'].includes(slot.key)
-      ? {...slot, allowOrders:true} : slot);
-    const calamityLine = starterName === 'グリフォシィド' && ['1','2','3'].every(key => {
-      const card = byId.get(deck.ride[key]);
-      return String(card?.grade) === key && isRideOrder(card) &&
-        [card.race,card.cardType].some(value => String(value || '').includes('災厄'));
-    });
-    if (calamityLine) rideSlots.splice(4,0,{key:'overTrigger',label:'追加枠（オーバートリガー）',overTrigger:true,optional:true});
-    return rideSlots.concat(extra.filter((s, i) => !baseSlots.some(b => b.key === s.key) && extra.findIndex(x => x.key === s.key) === i));
+    const nation = supportedNations.includes(deck.nation) ? deck.nation : "";
+    const rideSlots = rideLineSlots(byId.get(deck.ride["0"]), nation);
+    return rideSlots.concat(extra.filter((s, i) => !rideSlots.some(b => b.key === s.key) && extra.findIndex(x => x.key === s.key) === i));
   }
   // カード番号ではなく名前で判定。再録・空白・引用符の違いにも対応。
   const normalizeRideName = value => String(value || "").normalize("NFKC").replace(/\s+/g, "").replace(/[“”]/g, '"');
@@ -147,7 +154,9 @@ const VGDeckRules = (() => {
   function isUnaffiliatedDOrder(card) {
     const hasAffiliation = values => [values].flat().some(name => name && name !== "なし");
     // 「なし」で登録されたD対応の無国家オーダーを、トライアル登録と作成の両方で扱う。
-    return card.regulations?.includes("D") && config.mainCardTypes.includes(card.cardType)
+    const isDCard = Array.isArray(card.regulations) ? card.regulations.includes("D")
+      : /^D(?:Z)?(?:[-/]|$)/i.test(String(card.cardNumber || card.cardId || "").trim());
+    return isDCard && config.mainCardTypes.includes(card.cardType)
       && card.cardType.endsWith("オーダー") && !hasAffiliation(card.nation) && !hasAffiliation(card.clan);
   }
   function allowedInDeck(card, deck, byId, matchesProduct) {
@@ -173,7 +182,7 @@ const VGDeckRules = (() => {
       return cardClans.includes(deck.clan)
         || (regulation(deck) === "Pスタンダード" && (
           blasterDark || cardClans.includes("クレイエレメンタル")
-          || nations(card).includes("無国家")
+          || nations(card).includes("無国家") || isUnaffiliatedDOrder(card)
           || correspondingNations.some(value => nations(card).includes(value))
         ));
     }
@@ -201,22 +210,36 @@ const VGDeckRules = (() => {
     if (zone === "g") return card.cardType === "Gユニット";
     return zone === "main" && config.mainCardTypes.includes(card.cardType);
   }
+  const isOverTrigger = card => card?.cardType === "トリガーユニット" && card.triggerType === "オーバー";
+  function compareRideCards(a, b) {
+    const rank = card => {
+      if (card?.cardType === "ライドデッキクレスト") return -3;
+      if (isOverTrigger(card)) return -1;
+      return card?.grade != null && String(card.grade).trim() && Number.isFinite(Number(card.grade))
+        ? Number(card.grade) : -2;
+    };
+    return rank(b) - rank(a);
+  }
   function orderedRideEntries(entries, byId) {
     const priority = entry => {
       const card = byId.get(entry.cardNumber);
-      if (card?.triggerType === 'オーバー') return 2;
+      if (isOverTrigger(card)) return 2;
       return String(card?.grade) === '0' ? 0 : 1;
     };
     return [...entries].sort((a,b)=>priority(a)-priority(b));
   }
-  function isRideOrder(card) {
-    return /オーダー/.test(card.cardType) && !excludedFromDeck(card);
-  }
   function fitsSlot(card, slot) {
-    if (slot.overTrigger) return card.cardType === 'トリガーユニット' && card.triggerType === 'オーバー';
-    if (slot.allowOrders && isRideOrder(card)) return String(card.grade) === slot.grade;
+    if (slot.overTrigger) {
+      return isOverTrigger(card)
+        && (!slot.nation || nations(card).some(nation => nation === slot.nation || nation === "無国家"));
+    }
+    if (slot.orderSubtype) {
+      return /オーダー/.test(card.cardType) && !excludedFromDeck(card) && String(card.grade) === slot.grade
+        && [card.orderSubtype, card.orderType, card.race, card.cardType].flat()
+          .some(value => String(value || "").includes(slot.orderSubtype));
+    }
     if (slot.crest) return card.cardType === "ライドデッキクレスト";
-    return ["ノーマルユニット", "トリガーユニット"].includes(card.cardType)
+    return !isOverTrigger(card) && ["ノーマルユニット", "トリガーユニット"].includes(card.cardType)
       && (slot.grade === undefined || String(card.grade) === String(slot.grade))
       && (!slot.names || slot.names.includes(card.name));
   }
@@ -262,7 +285,7 @@ const VGDeckRules = (() => {
     }
     return errors;
   }
-  function validate(deck, byId, complete = true, animeRecipe = false, historic = false, matchesProduct) {
+  function rideErrors(deck, byId) {
     const errors = [];
     const available = slots(deck, byId);
     for (const [key, id] of Object.entries(deck.ride)) {
@@ -270,6 +293,23 @@ const VGDeckRules = (() => {
       const slot = available.find(s => s.key === key), card = byId.get(id);
       if (!slot || !card || !fitsSlot(card, slot)) errors.push(`ライドラインの「${slot?.label || key}」に置けないカードです。`);
     }
+    return errors;
+  }
+  function triggerCounts(deck, byId, historic = false) {
+    const triggerEntries = historic || isD(deck) ? entries({ ...deck, g: {} }) : Object.entries(deck.main);
+    const counts = {};
+    for (const [id, q] of triggerEntries) {
+      const card = byId.get(id);
+      if (card?.cardType === "トリガーユニット") {
+        const type = card.triggerType || "未登録";
+        counts[type] = (counts[type] || 0) + q;
+      }
+    }
+    return counts;
+  }
+  function validate(deck, byId, complete = true, animeRecipe = false, historic = false, matchesProduct) {
+    const errors = rideErrors(deck, byId);
+    const available = slots(deck, byId);
     if (complete) for (const slot of available) if (!slot.optional && !(historic && slot.crest) && !deck.ride[slot.key]) errors.push(`${slot.label}を1枚選んでください。`);
     for (const [id, q] of entries(deck)) {
       const card = byId.get(id);
@@ -290,17 +330,11 @@ const VGDeckRules = (() => {
     if (mainCount > target || (complete && mainCount !== target)) errors.push(`メインデッキは${target}枚必要です（現在${mainCount}枚）。`);
     if (regulation(deck) === "Vスタンダード" && total(deck.g)) errors.push("VスタンダードではGデッキを使用できません。");
     if (total(deck.g) > 16) errors.push("Gゾーンは16枚までです。");
-    const triggers = {};
-    let triggerCount = 0;
-    for (const [id, q] of (historic ? entries({...deck, g:{}}) : Object.entries(deck.main))) {
-      const card = byId.get(id);
-      if (card?.cardType === "トリガーユニット") {
-        triggerCount += q;
-        triggers[card.triggerType] = (triggers[card.triggerType] || 0) + q;
-        if (!["クリティカル", "ドロー", "フロント", "ヒール", "オーバー", ...(!isD(deck) ? ["スタンド"] : [])].includes(card.triggerType)) errors.push(`${card.name}のトリガー種類が未登録です。`);
-      }
-    }
-    if (triggerCount > 16 || (complete && triggerCount !== 16)) errors.push(`${historic ? "デッキ全体" : "メインデッキ"}のトリガーは16枚必要です（現在${triggerCount}枚）。`);
+    const triggers = triggerCounts(deck, byId, historic);
+    const triggerCount = total(triggers);
+    const triggerTypes = ["クリティカル", "ドロー", "フロント", "ヒール", "オーバー", ...(!isD(deck) ? ["スタンド"] : [])];
+    if (Object.keys(triggers).some(type => !triggerTypes.includes(type))) errors.push("種類が未登録のトリガーユニットがあります。");
+    if (triggerCount > 16 || (complete && triggerCount !== 16)) errors.push(`${historic || isD(deck) ? "デッキ全体" : "メインデッキ"}のトリガーは16枚必要です（現在${triggerCount}枚）。`);
     for (const [type, max] of Object.entries(isD(deck) ? {クリティカル: 8, ヒール: 4, オーバー: 1} : {ヒール: 4, オーバー: regulation(deck) === "Vスタンダード" ? 0 : 1})) if ((triggers[type] || 0) > max) errors.push(`${type}トリガーは${max}枚までです。`);
     return [...new Set(errors)];
   }
@@ -311,7 +345,7 @@ const VGDeckRules = (() => {
     const target = mainTarget(deck, historic);
     const missingMain = target - total(deck.main);
     if (missingMain > 0) warnings.push(`メインデッキが${missingMain}枚不足（${total(deck.main)}/${target}枚）`);
-    const triggerCount = (historic ? entries({...deck, g:{}}) : Object.entries(deck.main)).reduce((n, [id, q]) => n + (byId.get(id)?.cardType === "トリガーユニット" ? q : 0), 0);
+    const triggerCount = total(triggerCounts(deck, byId, historic));
     if (byId.size && triggerCount < 16) warnings.push(`トリガーが${16 - triggerCount}枚不足（${triggerCount}/16枚）`);
     return warnings;
   }
@@ -326,6 +360,6 @@ const VGDeckRules = (() => {
       || (byGrade ? grade(b) - grade(a) : 0)
       || compareBase(a, b);
   }
-  return { historicRecipe, mainTarget, usageErrors, triggerDisplayOrder, compareDisplayCards, nationsForClan, regulations, clans, regulation, isD, config, baseSlots, slots, orderedRideEntries, fitsSlot, allowedNation, allowedInDeck, isEnergyGenerator, hasZeerisRideLine, excludedFromDeck, availableInZone, entries, total, validate, completionWarnings };
+  return { historicRecipe, mainTarget, usageErrors, triggerDisplayOrder, compareDisplayCards, compareRideCards, nationsForClan, regulations, supportedNations, clans, regulation, isD, config, baseSlots, slots, rideLineSlots, rideOrderSubtype, isOverTrigger, orderedRideEntries, fitsSlot, allowedNation, allowedInDeck, isEnergyGenerator, hasZeerisRideLine, excludedFromDeck, availableInZone, entries, total, rideErrors, triggerCounts, validate, completionWarnings };
 })();
 if (typeof module !== "undefined") module.exports = VGDeckRules;

@@ -2,6 +2,21 @@
 #recipeRegistration .deck-toolbar > label { min-width: 0; max-width: 100%; flex: 1 1 240px; }
 #recipeRegistration select { display: block; width: 100%; max-width: 100%; box-sizing: border-box; padding: 10px; }
 #recipeRegistration p { margin-block: 12px; overflow-wrap: anywhere; }
+#recipeNew textarea { display: block; width: 100%; box-sizing: border-box; font: inherit; }
+#recipeRegistration fieldset { min-width: 0; }
+.recipe-episode-legend { max-inline-size: 100%; overflow-wrap: anywhere; }
+#recipeMedia input, #recipeCharacterMedia input { max-width: 100%; box-sizing: border-box; }
+.recipe-gallery-pickers { display: flex; flex-wrap: wrap; gap: 12px; margin-block: 10px; }
+.recipe-gallery-pickers label { min-width: 0; max-width: 100%; }
+.recipe-gallery-pickers input { display: block; }
+.recipe-youtube-link { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; margin-block: 10px; }
+.recipe-youtube-link label { flex: 0 1 400px; min-width: 0; }
+.recipe-youtube-link input { display: block; width: 100%; }
+.recipe-youtube-link [role="status"]:not(:empty) { flex-basis: 100%; }
+.recipe-video-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 10px 16px; margin-block: 12px; }
+.recipe-video-fields label { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.recipe-video-fields input { min-width: 0; }
+.recipe-video-fields button { justify-self: start; align-self: start; }
 
 .recipe-title-group { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 

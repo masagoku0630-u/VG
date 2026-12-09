@@ -3,13 +3,6 @@
   const button = document.querySelector('.menu-button');
   const nav = document.querySelector('.global-nav');
   if (!button || !nav) return;
-  const gameSelectionLink = document.createElement('a');
-  gameSelectionLink.className = 'game-selection-link';
-  gameSelectionLink.href = new URL('../top.html', document.currentScript.src).href;
-  gameSelectionLink.textContent = 'ゲーム選択に戻る';
-  const deckLink = nav.querySelector('a[href$="-Deck-top.html"]');
-  if (deckLink) deckLink.after(gameSelectionLink);
-  else nav.append(gameSelectionLink);
   nav.id ||= 'global-nav';
   button.setAttribute('aria-controls', nav.id);
   button.setAttribute('aria-expanded', 'false');
@@ -22,5 +15,20 @@
       button.setAttribute('aria-expanded', 'false');
       button.focus();
     }
+  });
+
+  const assets = new URL('assets/', document.currentScript.src);
+  const products = new URL('../VG商品別フォルダ/', assets);
+  if (!location.pathname.startsWith(products.pathname)) return;
+
+  // 商品詳細ページは共通ヘッダーから戻るリンクを読み込む。
+  document.addEventListener('DOMContentLoaded', () => {
+    if (document.querySelector('script[src$="/portfolio-return.js"]')) return;
+    const style = document.createElement('link');
+    style.rel = 'stylesheet';
+    style.href = new URL('portfolio-return.css', assets).href;
+    const script = document.createElement('script');
+    script.src = new URL('portfolio-return.js', assets).href;
+    document.head.append(style, script);
   });
 })();

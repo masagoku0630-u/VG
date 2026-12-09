@@ -1,5 +1,4 @@
 (() => {
-  let cardById = new Map();
   let selectedRegulation = "Dスタンダード";
   const selection = document.getElementById("nation-selection");
   const nationGrid = selection.querySelector(".nation-grid");
@@ -78,30 +77,12 @@
         link.setAttribute("aria-haspopup", "dialog");
         link.addEventListener("click", async event => {
           event.preventDefault();
-          if (!cardById.size) {
-            try {
-              const response = await CardCatalog.fetch("../VGカードリスト/cards_data.json");
-              if (!response.ok) throw new Error("カードデータを読み込めませんでした。");
-              cardById = new Map((await CardCatalog.withLocal(await response.json(), 'VanguardCardDB')).map(card => [card.cardId, card]));
-            } catch (error) {
-              document.getElementById("deckJsonStatus").textContent = error.message;
-              return;
-            }
+          try {
+            const cardById = await loadDeckPreviewCardIndex();
+            openStoredDeckPopup(deck, cardById, {editUrl: link.href});
+          } catch (error) {
+            document.getElementById("deckJsonStatus").textContent = error.message;
           }
-          const entries = items => items.map(([cardNumber, quantity]) => ({ cardNumber, quantity, cardData: cardById.get(cardNumber) }));
-          const mainEntries = Object.entries(deck.main).sort(([a], [b]) => {
-            const left = cardById.get(a), right = cardById.get(b);
-            const orders = card => Number(String(card?.cardType || "").includes("オーダー"));
-            return orders(left) - orders(right) || Number(right?.grade ?? -1) - Number(left?.grade ?? -1)
-              || compareCards(left || {cardId:a}, right || {cardId:b});
-          });
-          openDeckRecipePopup({
-            title: deck.name,
-            nation: deck.nation,
-            rideDeck: entries(VGDeckRules.slots(deck, cardById).filter(slot => deck.ride[slot.key]).map(slot => [deck.ride[slot.key], 1])),
-            mainDeck: entries(mainEntries),
-            gDeck: entries(Object.entries(deck.g)),
-          }, { editUrl: link.href, warnings: VGDeckRules.completionWarnings(deck, cardById) });
         });
         title.textContent = deck.name;
         const created = Date.parse(deck.updatedAt || deck.createdAt);
@@ -122,12 +103,6 @@
     status.textContent = "保存したデッキを読み込んでいます…";
     try {
       await VGDeckStore.load();
-      if (!cardById.size) {
-        try {
-          const response = await CardCatalog.fetch("../VGカードリスト/cards_data.json");
-          if (response.ok) cardById = new Map((await CardCatalog.withLocal(await response.json(), 'VanguardCardDB')).map(card => [card.cardId, card]));
-        } catch { /* 枚数・ライド枠の不足はカードデータなしでも表示する。 */ }
-      }
       renderSaved();
       status.textContent = "";
     } catch (error) {

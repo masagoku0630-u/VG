@@ -10,6 +10,17 @@ const VGTemplateStore=(()=>{
  for(const entries of lists)if(!Array.isArray(entries)||entries.some(e=>!e||typeof e.cardNumber!=='string'||!e.cardNumber.trim()||!Number.isInteger(e.quantity)||e.quantity<1||e.quantity>100))throw Error('カード番号・枚数を確認してください');
  }return rows;}
  function local(type){return validate(type,JSON.parse(localStorage.getItem(key(type))||JSON.stringify({[field(type)]:[]})));}
+ function hasTrialMain(deck) {
+  return Object.keys(deck.main || {}).length > 0;
+ }
+ function isListedTrial(deck) {
+  if (deck.draft === true || !hasTrialMain(deck)) return false;
+  if (deck.published === true) return true;
+  // 以前は完成した構成でも、表示チェックを入れずに保存すると非公開になっていた。
+  const mainCount = Object.values(deck.main).reduce((total, count) => total + count, 0);
+  return mainCount === VGDeckRules.mainTarget(deck, false)
+    && (!VGDeckRules.isD(deck) || ['0', '1', '2', '3'].every(grade => deck.ride[grade]));
+ }
  function trialDatabase(value){
   return new Promise((resolve,reject)=>{
    const request=indexedDB.open('vanguard.templateStorage',1);
@@ -45,5 +56,5 @@ const VGTemplateStore=(()=>{
   else localStorage.setItem(key(type),JSON.stringify(data));
  }
  function download(type,rows){validate(type,{[field(type)]:rows});const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,[field(type)]:rows},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=files[type];a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
- return {load,save,download,validate,field};
+ return {load,save,download,validate,field,hasTrialMain,isListedTrial};
 })();

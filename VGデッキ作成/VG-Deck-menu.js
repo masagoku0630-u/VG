@@ -22,7 +22,7 @@
   const registration = window.VGRecipeRegistration;
   const deckStore = registration?.store || VGDeckStore;
   const params = new URLSearchParams(location.search);
-  const supportedNations = ["ドラゴンエンパイア", "ダークステイツ", "ブラントゲート", "ケテルサンクチュアリ", "ストイケイア", "リリカルモナステリオ"];
+  const supportedNations = VGDeckRules.supportedNations;
   let deck = { regulation: params.get("regulation") || "Dスタンダード", clan: params.get("clan") || "", nation: params.get("nation") || registration?.defaultNation || "", name: "", ride: {}, main: {}, g: {} };
   let byId = new Map(), zone = "ride", slotKey = "3", catalog = [];
   const matchesProduct = registration?.matchesProduct;
@@ -45,8 +45,8 @@
     const out = document.createElement("output"); out.textContent = count + "枚";
     out.setAttribute("aria-live", "polite");
     minus.disabled = count === 0;
-    plus.disabled = !!registration?.filterCard && !registration.filterCard(modalCard) || !VGDeckRules.allowedInDeck(modalCard, deck, byId, matchesProduct)
-      || !VGDeckRules.availableInZone(modalCard, zone, VGDeckRules.slots(deck, byId).find(s => s.key === slotKey))
+    const slot = zone === "ride" ? VGDeckRules.slots(deck, byId).find(s => s.key === slotKey) : undefined;
+    plus.disabled = !eligibleCard(modalCard, zone, slot)
       || (zone === "ride" && count > 0);
     minus.setAttribute("aria-label", modalCard.name + "を1枚外す");
     plus.setAttribute("aria-label", modalCard.name + "を1枚追加");
@@ -102,7 +102,20 @@
   }
   const historic = () => !!registration?.animeRecipe && VGDeckRules.historicRecipe(deck.name);
   const validateDeck = (target, complete) => VGDeckRules.validate(target, byId, complete, registration?.animeRecipe, historic(), matchesProduct);
+  function eligibleCard(card, targetZone, slot) {
+    return (!registration?.filterCard || registration.filterCard(card, slot, deck))
+      && VGDeckRules.availableInZone(card, targetZone, slot)
+      && VGDeckRules.allowedInDeck(card, deck, byId, matchesProduct);
+  }
   function change(id, delta, targetZone = zone, targetSlot = slotKey) {
+    if (delta > 0 && registration?.filterCard) {
+      const card = byId.get(id);
+      const slot = targetZone === "ride" ? VGDeckRules.slots(deck, byId).find(s => s.key === targetSlot) : undefined;
+      if (!card || !registration.filterCard(card, slot, deck)) {
+        showErrors(["選択した商品・国家の組み合わせで登録できるカードを選んでください。"]);
+        return;
+      }
+    }
     const next = structuredClone(deck);
     if (targetZone === "ride") {
       if (delta > 0) next.ride[targetSlot] = id;
@@ -110,7 +123,7 @@
       if (targetSlot === '0') {
         for (const slot of VGDeckRules.slots(next,byId)) {
           const previous = byId.get(next.ride[slot.key]);
-          if (previous?.cardType?.includes('オーダー') && !VGDeckRules.fitsSlot(previous,slot)) delete next.ride[slot.key];
+          if (previous && !VGDeckRules.fitsSlot(previous, slot)) delete next.ride[slot.key];
         }
       }
       const active = VGDeckRules.slots(next, byId).map(s => s.key);
@@ -178,11 +191,7 @@
         grades.className = "deck-grade-summary";
         grades.textContent = VGDeckRecipes.gradeSummary(Object.entries(deck.main), id => byId.get(id));
         section.append(grades);
-        const triggers = {};
-        for (const [id, q] of selected) {
-          const card = byId.get(id);
-          if (card?.cardType === "トリガーユニット") triggers[card.triggerType] = (triggers[card.triggerType] || 0) + q;
-        }
+        const triggers = VGDeckRules.triggerCounts(deck, byId, historic());
         const detail = document.createElement("p");
         detail.textContent = `トリガー ${Object.values(triggers).reduce((n,q) => n+q,0)}/16枚（クリティカル ${triggers.クリティカル || 0}${VGDeckRules.isD(deck) ? "/8" : ""}・ヒール ${triggers.ヒール || 0}/4・オーバー ${triggers.オーバー || 0}/${deck.regulation === "Vスタンダード" ? 0 : 1}）`;
         section.append(detail);
@@ -246,11 +255,10 @@
     }));
     const keyword = $("deckSearch").value.trim().toLocaleLowerCase();
     const pack = packFilter.value;
-    const selectedSlot = slots.find(slot => slot.key === slotKey);
+    const selectedSlot = zone === "ride" ? slots.find(slot => slot.key === slotKey) : undefined;
     const includedOnly = $("includedOnly").checked;
     const activeFilters = Object.entries(mainFilters).filter(([, values]) => values.size);
-    const shown = catalog.filter(card => (!registration?.filterCard || registration.filterCard(card)) && matchesAffiliation(card) && VGDeckRules.allowedInDeck(card, deck, byId, matchesProduct)
-      && VGDeckRules.availableInZone(card, zone, selectedSlot)
+    const shown = catalog.filter(card => eligibleCard(card, zone, selectedSlot) && matchesAffiliation(card)
       && (zone !== "main" || activeFilters.every(([key, values]) => values.has(String(card[key]))))
       && (!includedOnly || quantity(card.cardId) > 0)
       && (!pack || getCardSet(card.cardId) === pack)
@@ -359,18 +367,26 @@
     pressedBackdrop = false;
   });
   $("reviewDeckName").addEventListener("input", () => { $("deckName").value = $("reviewDeckName").value; });
-  $("reviewSaveDeck").addEventListener("click", () => $("saveDeck").click());
-  $("saveDeck").addEventListener("click", async () => {
+  const saveButtons = ["saveDeck", "reviewSaveDeck", "saveDeckDraft", "reviewSaveDeckDraft"].map($).filter(Boolean);
+  function disableSaveButtons(disabled) {
+    for (const button of saveButtons) button.disabled = disabled;
+  }
+  $("saveDeck").addEventListener("click", () => saveDeck());
+  $("reviewSaveDeck").addEventListener("click", () => saveDeck());
+  $("saveDeckDraft")?.addEventListener("click", () => saveDeck({draft: true}));
+  $("reviewSaveDeckDraft")?.addEventListener("click", () => saveDeck({draft: true}));
+  async function saveDeck({draft = false} = {}) {
+    if ($("saveDeck").disabled) return;
     deck.name = $("deckName").value.trim();
-    const errors = validateDeck(deck, false);
+    const draftError = registration?.draftError?.();
+    const errors = draftError ? [draftError] : validateDeck(deck, false);
     const warnings = VGDeckRules.completionWarnings(deck, byId, historic());
-    if (!deck.name) errors.unshift("デッキ名を入力してください。");
-    showErrors([...errors, ...warnings.map(text => `警告：${text}。未完成のまま保存できます。`)]);
+    if (!deck.name && !draftError) errors.unshift("デッキ名を入力してください。");
+    showErrors([...errors, ...warnings.map(text => `警告：${text}。未完成のまま保存できます。`)], !draftError);
     if (errors.length) { message("登録できません。デッキ内容を確認してください。"); return; }
     try {
-      $("saveDeck").disabled = true;
-      $("reviewSaveDeck").disabled = true;
-      const saved = await deckStore.save(deck);
+      disableSaveButtons(true);
+      const saved = await deckStore.save(deck, byId, {draft});
       deck = saved.deck;
       savedContents = contents();
       const savedParams = new URLSearchParams(params);
@@ -386,11 +402,67 @@
         savedContents = null; updateHeaderCount(); $('openDeckReview').disabled = true;
       }
     } catch (error) { message(error.name === "AbortError" ? "保存をキャンセルしました。編集中の内容は残っています。" : `保存できませんでした：${error.message}`); }
-    finally { $("saveDeck").disabled = false; $("reviewSaveDeck").disabled = false; }
-  });
+    finally { disableSaveButtons($("openDeckReview").disabled); }
+  }
+  function displayEditor() {
+    const isD = VGDeckRules.isD(deck);
+    $("deckName").value = deck.name;
+    $("deckNation").textContent = `${deck.regulation} ｜ ${isD ? `国家：${deck.nation}` : `クラン：${deck.clan}`}`;
+    let note = $("deckRegulationNote");
+    if (!note && !isD) {
+      note = document.createElement("p");
+      note.id = "deckRegulationNote";
+      note.textContent = "V・Pスタンダードの候補は登録済みのクラン・カード番号から表示します。個別の使用可能アイコン、禁止・制限、特殊構築の確認は別途必要です。";
+      $("deckNation").after(note);
+    }
+    if (note) note.hidden = isD;
+    $("triggerSetSelect").closest(".deck-toolbar").hidden = !isD || !!registration?.filterCard;
+    $("triggerSetHelp").hidden = !isD || !!registration?.filterCard;
+    disableSaveButtons(false);
+    $("openDeckReview").disabled = false;
+    $("triggerSetSelect").replaceChildren(...VGDeckTriggerSets.config.map((preset, index) => {
+      const option = document.createElement("option");
+      option.value = String(index);
+      option.textContent = preset.name + (preset.cardsByNation?.[deck.nation]?.length ? "" : "（未設定）");
+      return option;
+    }));
+    $("loadTriggerSet").disabled = VGDeckTriggerSets.config.length === 0;
+    render();
+  }
+  function selectDraftDeck(next) {
+    if (deck.id && deckZonesForCount.some(key => Object.keys(deck[key]).length) &&
+        !window.confirm("国家・クランまたはレギュレーションを変更すると、選んだカードがリセットされます。変更しますか？")) {
+      return false;
+    }
+    deck = next || {ride:{}, main:{}, g:{}, name:""};
+    registration.showDeckEditor(!!next);
+    showErrors([]);
+    if (next) {
+      zone = "main";
+      slotKey = "3";
+      packFilter.value = "";
+      deckNameOnly.checked = false;
+      $("deckSearch").value = "";
+      $("includedOnly").checked = false;
+      selectedAffiliation = "";
+      Object.values(mainFilters).forEach(values => values.clear());
+      displayEditor();
+      message("カード下の＋で追加、−で削除できます。");
+    } else {
+      $("openDeckReview").disabled = true;
+      disableSaveButtons(true);
+      $("headerDeckCount").textContent = "現在 0枚";
+    }
+    return true;
+  }
+  function setDraftTitle(title) {
+    deck.name = title;
+    $("deckName").value = title;
+    if (deck.id) updateHeaderCount();
+  }
   async function initDeck() {
     try {
-      const selectionOnly = registration?.requiresExisting && !params.has("deck");
+      const selectionOnly = registration?.requiresExisting && !params.has("deck") && !registration.openDraftEditor;
       const publishedCatalog = !selectionOnly && !registration?.cardCatalog
         ? CardCatalog.fetch("../VGカードリスト/cards_data.json").then(response => {
             if (!response.ok) throw new Error("カードデータを読み込めませんでした。");
@@ -402,23 +474,28 @@
         selectionOnly || registration?.filterCard ? undefined : VGDeckTriggerSets.load(),
         publishedCatalog
       ]);
-      if (registration?.requiresExisting && !params.has("deck")) {
+      if (selectionOnly) {
         message("レシピ選択から登録する話数を選択してください。");
         return;
       }
       catalog = registration?.cardCatalog ? registration.cardCatalog() : published;
       if (!Array.isArray(catalog)) throw new Error("カードデータの形式が不正です。");
-      catalog = await CardCatalog.withLocal(catalog, "VanguardCardDB");
+      if (!registration?.catalogIncludesLocal) catalog = await CardCatalog.withLocal(catalog, "VanguardCardDB");
       cards = catalog; // 既存の詳細ポップアップ内の関連カード検索にも使用する。
       populatePackFilter();
       byId = new Map(catalog.map(c => [c.cardId, c]));
       catalog = [...catalog].sort(compareCards);
+      if (registration?.openDraftEditor) {
+        registration.openDraftEditor(selectDraftDeck, setDraftTitle);
+        savedContents = contents();
+        return;
+      }
       if (params.has("deck")) {
-        const saved = deckStore.read().find(d => d.id === params.get("deck"));
+        const saved = deckStore.read(byId).find(d => d.id === params.get("deck"));
         if (!saved) throw new Error("保存済みデッキが見つかりません。");
         deck = structuredClone(saved);
       } else if (params.has("trial")) {
-        const template=(await VGTemplateStore.load('trial')).find(d=>d.id===params.get('trial')&&d.published);
+        const template=(await VGTemplateStore.load('trial')).find(d=>d.id===params.get('trial')&&VGTemplateStore.isListedTrial(d));
         if(!template)throw Error('公開済みのトライアルデッキが見つかりません。');
         deck={regulation:template.regulation,nation:template.nation,clan:template.clan,name:template.name,ride:structuredClone(template.ride),main:structuredClone(template.main),g:structuredClone(template.g)};
         for(const id of [...Object.values(deck.ride),...Object.keys(deck.main),...Object.keys(deck.g)])if(!byId.has(id))throw Error('トライアルデッキのカードが未登録です：'+id);
@@ -430,7 +507,7 @@
         deck.regulation = recipe.regulation || "Dスタンダード"; deck.clan = recipe.clan || "";
         deck.nation = recipe.nation; deck.name = recipe.title || recipe.name || `${recipe.character || ""}の再現デッキ`;
         deck.recipeId = recipe.recipeId;
-        // 先にグレード0を確定し、追加枠のオーバートリガーは災厄カード3枚のあとで判定する。
+        // グレード0のカードから、オーダーや追加オーバートリガーの枠を確定する。
         for (const entry of VGDeckRules.orderedRideEntries(recipe.rideDeck || [],byId)) {
           const card = byId.get(entry.cardNumber);
           if (!card) throw new Error(`レシピのカード情報が見つかりません：${entry.cardNumber}`);
@@ -449,24 +526,7 @@
       $("deckName").value = deck.name;
       registration?.loaded?.(deck);
       savedContents = contents();
-      $("deckNation").textContent = `${deck.regulation} ｜ ${VGDeckRules.isD(deck) ? `国家：${deck.nation}` : `クラン：${deck.clan}`}`;
-      if (!VGDeckRules.isD(deck)) {
-        const note = document.createElement("p");
-        note.textContent = "V・Pスタンダードの候補は登録済みのクラン・カード番号から表示します。個別の使用可能アイコン、禁止・制限、特殊構築の確認は別途必要です。";
-        $("deckNation").after(note);
-      }
-      $("triggerSetSelect").closest(".deck-toolbar").hidden = !VGDeckRules.isD(deck) || !!registration?.filterCard;
-      $("triggerSetHelp").hidden = !VGDeckRules.isD(deck) || !!registration?.filterCard;
-      $("saveDeck").disabled = false;
-      $("openDeckReview").disabled = false;
-      $("triggerSetSelect").replaceChildren(...VGDeckTriggerSets.config.map((preset, index) => {
-        const option = document.createElement("option");
-        option.value = String(index);
-        option.textContent = preset.name + (preset.cardsByNation?.[deck.nation]?.length ? "" : "（未設定）");
-        return option;
-      }));
-      $("loadTriggerSet").disabled = VGDeckTriggerSets.config.length === 0;
-      render();
+      displayEditor();
       const fromRecipe = params.has("recipeId") || params.has("recipe");
       showErrors(validateDeck(deck, fromRecipe));
       message(fromRecipe ? "再現デッキの国家・カード・枚数を読み込みました。内容を編集して登録できます。" : "カード下の＋で追加、−で削除できます。");

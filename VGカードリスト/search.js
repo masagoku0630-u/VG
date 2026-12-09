@@ -70,7 +70,8 @@ const SHOW_DELETE_BUTTON = false;
 // ========================================
 
 const CARD_PACKS = {
-
+  "DZ-SS23": "【DZ-SS23】 トリプルドライブブースター Dクライマックス",
+  "DZ-SS22": "【DZ-SS22】 ランダムマスターデッキ 26人の先導者",
   "DZ-SS21": "【DZ-SS21】 Stride Deckset Ahsha",
   "DZ-SS20": "【DZ-SS20】 Stride Deckset Altmile",
   "DZ-LBT03": "【DZ-LBT03】 リリカルモナステリオ 伝説のアイドル!",
@@ -1690,7 +1691,7 @@ function renderRideLine(
 
   const byId = new Map(cards.map(card => [card.cardId, card]));
   const line = ids.map(id => byId.get(id)).filter(Boolean);
-  line.sort((a,b) => Number(b.grade) - Number(a.grade));
+  line.sort(VGDeckRules.compareRideCards);
   line.forEach(function (foundCard) {
       if (foundCard) {
 

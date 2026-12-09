@@ -132,8 +132,8 @@ document.addEventListener("submit", normalizeEffectInputs, true);
         seen.add(card.cardId);
         const request = store.get(card.cardId);
         request.onsuccess = function () {
-          if (request.result) { counts.duplicate++; return; }
-          store.add(normalizeEffectCard(VGCardMetadata.normalize(card)));
+          if (request.result && request.result.catalogDeleted !== true) { counts.duplicate++; return; }
+          store.put(normalizeEffectCard(VGCardMetadata.normalize(card)));
           counts.added++;
         };
       });
@@ -162,13 +162,17 @@ document.addEventListener("submit", normalizeEffectInputs, true);
         }
         db = await options.openDatabase();
         const localCards = (await readAll(db, options.storeName)).map(normalizeEffectCard);
-        if (localCards.some(card => !card || typeof card.cardId !== "string" || !card.cardId.trim() || !options.isCard(card))) {
+        if (localCards.some(card => !card || typeof card.cardId !== "string" || !card.cardId.trim()
+          || (card.catalogDeleted !== true && !options.isCard(card)))) {
           throw new Error("ブラウザ内のカード形式が不正です。");
         }
+        await CardCatalog.preferPublishedImages(localCards, publishedCards);
         const cards = mergeExportCards(publishedCards, localCards).map(VGCardMetadata.normalize);
-        if (!cards.length) { alert("保存するカードデータがありません。"); return; }
+        if (!cards.length && !localCards.some(card => card.catalogDeleted === true)) {
+          alert("保存するカードデータがありません。"); return;
+        }
         await CardCatalog.convertExportImages(cards);
-        const json = JSON.stringify(cards, null, 2);
+        const json = '[' + cards.map(card => JSON.stringify(card)).join(',\n') + ']\n';
         const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
         const link = document.createElement("a");
         link.href = url; link.download = options.fileName;
@@ -209,6 +213,10 @@ document.addEventListener("submit", normalizeEffectInputs, true);
     // 配信用JSONのカードを落とさず、このブラウザで登録・編集した同番号を優先する。
     const merged = new Map(publishedCards.map(card => [card.cardId, normalizeEffectCard(card)]));
     for (const card of localCards) {
+      if (card.catalogDeleted === true) {
+        merged.delete(card.cardId);
+        continue;
+      }
       const previous = merged.get(card.cardId);
       const next = normalizeEffectCard(card);
       if (next.relatedCards == null && previous?.relatedCards != null) next.relatedCards = previous.relatedCards;
@@ -249,6 +257,51 @@ request.onupgradeneeded = function (event) {
     database.createObjectStore(STORE_NAME, { keyPath: "cardId" });
   }
 };
+
+const deleteCardForm = document.getElementById("deleteCardForm");
+const deleteCardIdInput = document.getElementById("deleteCardId");
+const deleteCardStatus = document.getElementById("deleteCardStatus");
+deleteCardForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const number = deleteCardIdInput.value.trim();
+  if (!number) {
+    deleteCardStatus.textContent = "削除するカード番号を入力してください。";
+    deleteCardIdInput.focus();
+    return;
+  }
+  const submit = deleteCardForm.querySelector('button[type="submit"]');
+  submit.disabled = deleteCardIdInput.disabled = true;
+  deleteCardStatus.textContent = "カードを検索しています。";
+  try {
+    if (!db) throw new Error("データベースの準備がまだできていません。");
+    const matches = await VGRegistrationCatalog.find(number);
+    if (!matches.length) {
+      deleteCardStatus.textContent = `カード番号「${number}」が見つかりませんでした。`;
+      return;
+    }
+    deleteCardStatus.textContent = "";
+    const card = await VGRegistrationCatalog.chooseDeletion(matches);
+    if (!card || !window.confirm(`「${card.name}」（${VGCardMetadata.number(card)}）を1件削除しますか？`)) return;
+    // 配信用JSONに同じカードが残っていても復活しないよう、削除したIDを記録する。
+    await new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE_NAME, "readwrite");
+      transaction.oncomplete = resolve;
+      transaction.onabort = () => reject(transaction.error || new Error("削除を完了できませんでした。"));
+      transaction.objectStore(STORE_NAME).put({ cardId: card.cardId, catalogDeleted: true });
+    });
+    if (overwriteTargetCard?.cardId === card.cardId) {
+      setOverwriteTarget(null);
+    }
+    VGRegistrationCatalog.clearWarning();
+    deleteCardIdInput.value = "";
+    deleteCardStatus.textContent = `「${card.name}」を削除しました。配信用JSONにも反映するには、バックアップをダウンロードしてください。`;
+  } catch (error) {
+    deleteCardStatus.textContent = "カードを削除できませんでした。" + error.message;
+  } finally {
+    submit.disabled = deleteCardIdInput.disabled = false;
+    deleteCardIdInput.focus();
+  }
+});
 
 
 // ========================================
@@ -304,6 +357,26 @@ const overwriteButton =
 // ========================================
 
 let overwriteTargetCard = null;
+const cancelOverwriteButton = document.getElementById("cancelOverwrite");
+
+function setOverwriteTarget(card) {
+  overwriteTargetCard = card;
+  overwriteCardIdInput.value = card ? VGCardMetadata.number(card) : "";
+  document.getElementById("cardId").readOnly = !!card;
+  registerButton.textContent = card ? "カードを上書き" : "カードを登録";
+  cancelOverwriteButton.hidden = !card;
+  overwriteButton.disabled = registerButton.disabled || !card;
+}
+function setOverwriteBusy(busy) {
+  registerButton.disabled = busy;
+  loadOverwriteButton.disabled = busy;
+  overwriteButton.disabled = busy || !overwriteTargetCard;
+  cancelOverwriteButton.disabled = busy;
+}
+cancelOverwriteButton.addEventListener("click", () => {
+  setOverwriteTarget(null);
+  registrationRelations.load(null);
+});
 
 
 // ========================================
@@ -422,224 +495,47 @@ const nationButtons =
 // ========================================
 // 国家ボタンの処理
 // ========================================
-nationButtons.forEach(
-  function (button) {
-    button.addEventListener(
-      "click",
-      function () {
-        const value =
-          button.dataset.value;
+function normalizedFormNation(nation) {
+  return VGCardMetadata.normalizeNation({
+    nation,
+    cardType: document.getElementById("cardType").value,
+    regulations: dStandardCheckbox.checked ? ["D"] : []
+  }).nation;
+}
 
-
-        // ========================================
-        // 「なし」を選択した場合
-        // ========================================
-
-        if (value === "なし") {
-
-          // 「なし」がすでに選択されている場合
-          // もう一度押すと解除
-          if (
-            selectedNations.includes(
-              "なし"
-            )
-          ) {
-
-            selectedNations =
-              selectedNations.filter(
-                function (nation) {
-                  return nation !== "なし";
-                }
-              );
-
-            button.classList.remove(
-              "selected"
-            );
-
-
-            // 他の国家の無効化を解除
-            nationButtons.forEach(
-              function (otherButton) {
-                otherButton.disabled = false;
-                otherButton.classList.remove(
-                  "disabled-by-none"
-                );
-              }
-            );
-
-          }
-
-          // 「なし」が選択されていない場合
-          else {
-
-            // 「なし」だけを選択状態にする
-            selectedNations = [
-              "なし"
-            ];
-
-
-            // 他の国家ボタンを無効化
-            nationButtons.forEach(
-              function (otherButton) {
-
-                otherButton.classList.remove(
-                  "selected"
-                );
-
-                // 「なし」以外を無効化して
-                // クランと同じ見た目にする
-                if (
-                  otherButton.dataset.value !==
-                  "なし"
-                ) {
-                  otherButton.disabled = true;
-
-                  otherButton.classList.add(
-                    "disabled-by-none"
-                  );
-                }
-
-              }
-            );
-
-
-            // 「なし」ボタンを選択状態にする
-            button.classList.add(
-              "selected"
-            );
-
-          }
-
-          return;
-        }
-
-
-
-        // ========================================
-        // 「なし」が選択されている場合
-        // 他の国家を選択できないようにする
-        // ========================================
-
-        if (
-          selectedNations.includes(
-            "なし"
-          )
-        ) {
-          return;
-        }
-
-
-        // ========================================
-        // 「無国家」を選択した場合
-        // ========================================
-
-        if (value === "無国家") {
-
-          if (
-            selectedNations.includes(
-              "無国家"
-            )
-          ) {
-
-            selectedNations =
-              selectedNations.filter(
-                function (nation) {
-                  return nation !== "無国家";
-                }
-              );
-
-            button.classList.remove(
-              "selected"
-            );
-
-          }
-
-          else {
-
-            selectedNations = [
-              "無国家"
-            ];
-
-
-            nationButtons.forEach(
-              function (otherButton) {
-                otherButton.classList.remove(
-                  "selected"
-                );
-              }
-            );
-
-
-            button.classList.add(
-              "selected"
-            );
-
-          }
-
-          return;
-        }
-
-
-        // ========================================
-        // 通常の国家を選択
-        // ========================================
-
-        selectedNations =
-          selectedNations.filter(
-            function (nation) {
-              return nation !== "無国家";
-            }
-          );
-
-
-        const noneButton =
-          document.querySelector(
-            '.nation-button[data-value="無国家"]'
-          );
-
-
-        if (noneButton) {
-          noneButton.classList.remove(
-            "selected"
-          );
-        }
-
-
-        const index =
-          selectedNations.indexOf(
-            value
-          );
-
-
-        if (index !== -1) {
-
-          selectedNations.splice(
-            index,
-            1
-          );
-
-          button.classList.remove(
-            "selected"
-          );
-
-        }
-
-        else {
-
-          selectedNations.push(
-            value
-          );
-
-          button.classList.add(
-            "selected"
-          );
-
-        }
-
-      }
-    );
+function paintNationSelection() {
+  const onlyNone = selectedNations.includes("なし");
+  for (const button of nationButtons) {
+    button.classList.toggle("selected", selectedNations.includes(button.dataset.value));
+    const disabled = onlyNone && button.dataset.value !== "なし";
+    button.disabled = disabled;
+    button.classList.toggle("disabled-by-none", disabled);
   }
-);
+}
+
+function refreshNationSelection() {
+  selectedNations = normalizedFormNation(selectedNations);
+  paintNationSelection();
+  updateSearchNationOption();
+}
+
+for (const button of nationButtons) {
+  button.addEventListener("click", () => {
+    const value = normalizedFormNation(button.dataset.value);
+    if (selectedNations.includes(value)) {
+      selectedNations = selectedNations.filter(nation => nation !== value);
+    } else if (value === "なし" || value === "無国家") {
+      selectedNations = [value];
+    } else {
+      selectedNations = [...selectedNations.filter(nation => nation !== "無国家"), value];
+    }
+    paintNationSelection();
+    updateSearchNationOption();
+  });
+}
+document.getElementById("cardId").addEventListener("input", refreshNationSelection);
+document.getElementById("cardType").addEventListener("change", refreshNationSelection);
+dStandardCheckbox.addEventListener("change", refreshNationSelection);
 
 
 
@@ -1204,6 +1100,17 @@ const cardTypeSelect =
   document.getElementById(
     "cardType"
   );
+const orderSubtypeSelect = document.getElementById("orderSubtype");
+function updateOrderSubtype(card) {
+  const isOrder = ["ノーマルオーダー", "ブリッツオーダー", "セットオーダー"].includes(cardTypeSelect.value);
+  document.getElementById("orderSubtypeField").hidden = !isOrder;
+  orderSubtypeSelect.disabled = !isOrder;
+  if (!isOrder) orderSubtypeSelect.value = "";
+  else if (card) {
+    const legacySubtype = [card.orderType, card.race, card.cardType].flat().join(" ").match(/福音|災厄/)?.[0];
+    orderSubtypeSelect.value = card.orderSubtype ?? legacySubtype ?? "";
+  }
+}
 
 
 cardTypeSelect.addEventListener(
@@ -1212,6 +1119,7 @@ cardTypeSelect.addEventListener(
 
     const cardType =
       cardTypeSelect.value;
+    updateOrderSubtype();
 
 
     // ========================================
@@ -1328,15 +1236,11 @@ Object.keys(
 
 function loadCardToForm(card, forCopy = false) {
   window.VGRegistrationCatalog?.clearWarning();
-  registrationRelations.load(card);
+  if (!forCopy) {
+    registrationRelations.load(card);
+    setOverwriteTarget(card);
+  }
   loadRegistrationMetadata(card);
-
-  // ========================================
-  // 上書き対象カードを保存
-  // ========================================
-
-  overwriteTargetCard =
-    card;
 
 
   // ========================================
@@ -1374,27 +1278,25 @@ function loadCardToForm(card, forCopy = false) {
   document
     .getElementById("grade")
     .value =
-    card.grade || "";
+    card.grade ?? "";
 
 
   // ========================================
   // カードの種類
   // ========================================
 
-  document
-    .getElementById("cardType")
-    .value =
-    card.cardType || "";
+  const loadedCardType = [...cardTypeSelect.options].find(option => option.value && (
+    card.cardType === option.value ||
+    (option.value.endsWith("オーダー") && card.cardType?.startsWith(option.value) && /福音|災厄/.test(card.cardType))
+  ))?.value || "";
+  cardTypeSelect.value = loadedCardType;
+  updateOrderSubtype(card);
 
 
   // ========================================
   // カード種類に合わせて
   // 無効化状態を設定
   // ========================================
-
-  const loadedCardType =
-    card.cardType || "";
-
 
   if (
     DISABLE_FIELDS_CARD_TYPES.includes(
@@ -1457,41 +1359,9 @@ function loadCardToForm(card, forCopy = false) {
   // 国家
   // ========================================
 
-  selectedNations =
-    Array.isArray(card.nation)
-      ? [...card.nation]
-      : [];
-
-
-  nationButtons.forEach(
-    function (button) {
-
-      const value =
-        button.dataset.value;
-
-
-      if (
-        selectedNations.includes(
-          value
-        )
-      ) {
-
-        button.classList.add(
-          "selected"
-        );
-
-      }
-
-      else {
-
-        button.classList.remove(
-          "selected"
-        );
-
-      }
-
-    }
-  );
+  const { nation } = VGCardMetadata.normalizeNation(card);
+  selectedNations = Array.isArray(nation) ? [...nation] : nation ? [nation] : [];
+  paintNationSelection();
 
 
   // ========================================
@@ -1658,23 +1528,22 @@ if (
 ) {
 
   loadOverwriteButton.addEventListener('click', async () => {
+    if (registerButton.disabled) return;
     const number = overwriteCardIdInput.value.trim();
     if (!number) { alert('上書きするカード番号を入力してください。'); return; }
-    loadOverwriteButton.disabled = overwriteButton.disabled = true;
-    overwriteTargetCard = null;
+    setOverwriteBusy(true);
     try {
       const matches = await VGRegistrationCatalog.find(number);
       if (!matches.length) { alert('カード番号「' + number + '」が見つかりませんでした。'); return; }
       const card = matches.length === 1 ? matches[0] : await VGRegistrationCatalog.choose(matches);
       if (card) {
-        overwriteCardIdInput.value = VGCardMetadata.number(card);
         loadCardToForm(card);
       }
     } catch (error) {
       alert('カード情報の読み込みに失敗しました：' + error.message);
     } finally {
-      loadOverwriteButton.disabled = false;
-      overwriteButton.disabled = !overwriteTargetCard;
+      if (overwriteTargetCard) overwriteCardIdInput.value = VGCardMetadata.number(overwriteTargetCard);
+      setOverwriteBusy(false);
     }
   });
 
@@ -2039,7 +1908,8 @@ if (
 
       const card = {
 
-        ...registrationRelations.fields(),
+        ...target,
+        ...registrationRelations.fields(cardId),
         ...registrationMetadata(),
         cardId,
         ...(overwriteTargetCard.cardNumber ? { cardNumber: overwriteTargetCard.cardNumber } : {}),
@@ -2055,6 +1925,7 @@ if (
 
         cardType:
           cardType,
+        ...(orderSubtypeSelect.value && { orderSubtype: orderSubtypeSelect.value }),
 
         triggerType:
           fieldEnabled.triggerType
@@ -2072,7 +1943,7 @@ if (
             : "",
 
         nation:
-          selectedNations,
+          normalizedFormNation(selectedNations),
 
         clan:
           fieldEnabled.clan
@@ -2106,6 +1977,7 @@ if (
           target.image || ""
 
       };
+      if (!orderSubtypeSelect.value) delete card.orderSubtype;
 
 
       // ========================================
@@ -2126,18 +1998,21 @@ if (
 
       }
 
+      setOverwriteBusy(true);
       if (imageFile) {
-        overwriteButton.disabled = true;
         try {
           card.image = await CardCatalog.readCardImage(imageFile);
+          delete card.imageSourceHash;
         } catch (error) {
           console.error(error);
+          setOverwriteBusy(false);
           alert("カード画像を読み込めませんでした。");
           return;
-        } finally {
-          overwriteButton.disabled = !overwriteTargetCard;
         }
-        if (overwriteTargetCard !== target || imageInput.files[0] !== imageFile) return;
+        if (overwriteTargetCard !== target || imageInput.files[0] !== imageFile) {
+          setOverwriteBusy(false);
+          return;
+        }
       }
 
       // ========================================
@@ -2161,13 +2036,16 @@ if (
       // put()で既存カードを上書き
       // ========================================
 
-      const requestPut =
-        store.put(
-          card
-        );
+      const existing = store.get(cardId);
+      let wasDeleted = false;
+      existing.onsuccess = () => {
+        wasDeleted = existing.result?.catalogDeleted === true;
+        if (wasDeleted) transaction.abort();
+        else store.put(card);
+      };
 
 
-      requestPut.onsuccess =
+      transaction.oncomplete =
         function () {
           resetRegistrationMetadata();
 
@@ -2194,12 +2072,8 @@ if (
           // 上書きフォームをリセット
           // ========================================
 
-          overwriteCardIdInput.value =
-            "";
-
-
-          overwriteTargetCard =
-            null;
+          setOverwriteTarget(null);
+          setOverwriteBusy(false);
 
 
           // ========================================
@@ -2233,6 +2107,7 @@ if (
           document
             .getElementById("cardType")
             .value = "";
+          updateOrderSubtype();
 
 
           document
@@ -2337,8 +2212,10 @@ if (
         };
 
 
-      requestPut.onerror =
+      transaction.onabort =
         function (event) {
+          if (wasDeleted) setOverwriteTarget(null);
+          setOverwriteBusy(false);
 
           console.error(
             "上書き保存エラー:",
@@ -2347,7 +2224,7 @@ if (
 
 
           alert(
-            "カード情報の上書きに失敗しました。"
+            wasDeleted ? "このカードは削除済みです。上書きするカードを選び直してください。" : "カード情報の上書きに失敗しました。"
           );
 
         };
@@ -2366,6 +2243,10 @@ registerButton.addEventListener(
   "click",
   async function () {
     if (registerButton.disabled) return;
+    if (overwriteTargetCard) {
+      overwriteButton.click();
+      return;
+    }
     applyNumberDefaults();
 
     if (!db) {
@@ -2665,7 +2546,6 @@ registerButton.addEventListener(
 
     const card = {
 
-        ...registrationRelations.fields(),
         ...registrationMetadata(),
       cardId:
         cardId,
@@ -2681,6 +2561,7 @@ registerButton.addEventListener(
 
       cardType:
         cardType,
+      ...(orderSubtypeSelect.value && { orderSubtype: orderSubtypeSelect.value }),
 
       triggerType:
         fieldEnabled.triggerType
@@ -2698,7 +2579,7 @@ registerButton.addEventListener(
           : "",
 
       nation:
-        selectedNations,
+        normalizedFormNation(selectedNations),
 
       clan:
         fieldEnabled.clan
@@ -2738,13 +2619,18 @@ registerButton.addEventListener(
         card.cardNumber = cardId;
         card.cardId = cardId + '~' + crypto.randomUUID();
       }
+      Object.assign(card, registrationRelations.fields(card.cardId));
       card.image = await CardCatalog.readCardImage(imageFile);
       const transaction = db.transaction([STORE_NAME], 'readwrite');
       const store = transaction.objectStore(STORE_NAME);
-      store.add(card);
       await new Promise((resolve, reject) => {
         transaction.oncomplete = resolve;
         transaction.onabort = () => reject(transaction.error);
+        const existing = store.get(card.cardId);
+        existing.onsuccess = () => {
+          if (existing.result?.catalogDeleted === true) store.put(card);
+          else store.add(card);
+        };
       });
       VGRegistrationCatalog.clearWarning();
       {
@@ -2799,6 +2685,7 @@ registerButton.addEventListener(
         document
           .getElementById("cardType")
           .value = "";
+        updateOrderSubtype();
 
 
         document
@@ -2925,6 +2812,16 @@ CardRegistration.bindBackup({
 let registrationCatalog;
 window.registrationCopyOptions = {
  editingId: () => overwriteTargetCard && VGCardMetadata.number(overwriteTargetCard),
+ draft() {
+   const value = id => document.getElementById(id).value.trim();
+   const name = value('name'), cardId = value('cardId');
+   if (!name && !cardId) return null;
+   return {name, cardId, grade: value('grade'), cardType: value('cardType'),
+     nation: [...selectedNations], clan: selectedClan,
+     orderSubtype: orderSubtypeSelect.value, triggerType: value('triggerType'),
+     regulations: registrationMetadata().regulations, effect: value('effect'),
+     editingId: overwriteTargetCard?.cardId, image: imagePreview.getAttribute('src'), imageFile: imageInput.files[0]};
+ },
  source: 'cards_data.json', rarity: 'rarity',
  published() {
    registrationCatalog ??= CardCatalog.fetch(this.source, {cache:'no-store'}).then(async response => {
@@ -2935,6 +2832,10 @@ window.registrationCopyOptions = {
    }).catch(error => { registrationCatalog = undefined; throw error; });
    return registrationCatalog;
  },
- async local() { if (!db) return []; return new Promise((resolve,reject)=>{ const r=db.transaction(STORE_NAME,'readonly').objectStore(STORE_NAME).getAll();r.onsuccess=()=>resolve(r.result.map(card=>CardCatalog.resolveImages(card)));r.onerror=()=>reject(r.error); }); },
- apply(card) { loadCardToForm(card, true); if (addSearchNationCheckbox) addSearchNationCheckbox.checked = Array.isArray(card.searchNation) && card.searchNation.length > 0; overwriteTargetCard = null; overwriteButton.disabled = true; document.getElementById('overwriteCardId').value = ''; for(const key of ['grade','power','shield']) document.getElementById(key).value=card[key] ?? ''; }
+ async local() { if (!db) return []; return new Promise((resolve,reject)=>{ const r=db.transaction(STORE_NAME,'readonly').objectStore(STORE_NAME).getAll();r.onsuccess=()=>resolve(r.result.map(card=>CardCatalog.resolveImages(VGCardMetadata.normalizeNation(card))));r.onerror=()=>reject(r.error); }); },
+ apply(card) {
+   loadCardToForm(card, true);
+   if (addSearchNationCheckbox) addSearchNationCheckbox.checked = Array.isArray(card.searchNation) && card.searchNation.length > 0;
+   for (const key of ['grade', 'power', 'shield']) document.getElementById(key).value = card[key] ?? '';
+ }
 };

@@ -10774,45 +10774,6 @@
       "gDeck": []
     },
     {
-      "recipeId": "yuuyu-012",
-      "character": "近導ユウユ",
-      "nation": "ドラゴンエンパイア",
-      "title": "カードファイト!!ヴァンガード will+Dress Season3 #10 響き合う音色(シンフォニー)/#12 未来はここにある",
-      "episodes": [
-        {
-          "episode": 10,
-          "title": "#10 響き合う音色",
-          "photos": [
-            "仮素材/仮画像.svg"
-          ],
-          "videos": [
-            {
-              "src": "仮素材/仮動画.webm",
-              "thumbnail": "仮素材/仮画像.svg",
-              "title": "仮動画（表示確認用・動画ファイル未配置）"
-            }
-          ]
-        },
-        {
-          "episode": 12,
-          "title": "#12 未来はここにある",
-          "photos": [
-            "仮素材/仮画像.svg"
-          ],
-          "videos": [
-            {
-              "src": "仮素材/仮動画.webm",
-              "thumbnail": "仮素材/仮画像.svg",
-              "title": "仮動画（表示確認用・動画ファイル未配置）"
-            }
-          ]
-        }
-      ],
-      "rideDeck": [],
-      "mainDeck": [],
-      "gDeck": []
-    },
-    {
       "recipeId": "yuuyu-013",
       "character": "近導ユウユ",
       "nation": "ドラゴンエンパイア",
@@ -10871,6 +10832,45 @@
         {
           "episode": 10,
           "title": "#10 ミラーイメージ",
+          "photos": [
+            "仮素材/仮画像.svg"
+          ],
+          "videos": [
+            {
+              "src": "仮素材/仮動画.webm",
+              "thumbnail": "仮素材/仮画像.svg",
+              "title": "仮動画（表示確認用・動画ファイル未配置）"
+            }
+          ]
+        }
+      ],
+      "rideDeck": [],
+      "mainDeck": [],
+      "gDeck": []
+    },
+    {
+      "recipeId": "yuuyu-012",
+      "character": "近導ユウユ",
+      "nation": "ドラゴンエンパイア",
+      "title": "カードファイト!!ヴァンガード will+Dress Season3 #10 響き合う音色(シンフォニー)/#12 未来はここにある",
+      "episodes": [
+        {
+          "episode": 10,
+          "title": "#10 響き合う音色",
+          "photos": [
+            "仮素材/仮画像.svg"
+          ],
+          "videos": [
+            {
+              "src": "仮素材/仮動画.webm",
+              "thumbnail": "仮素材/仮画像.svg",
+              "title": "仮動画（表示確認用・動画ファイル未配置）"
+            }
+          ]
+        },
+        {
+          "episode": 12,
+          "title": "#12 未来はここにある",
           "photos": [
             "仮素材/仮画像.svg"
           ],
@@ -11941,6 +11941,204 @@
       "updatedAt": "2026-11-12T15:44:32.810Z"
     },
     {
+      "recipeId": "kurumi-003",
+      "character": "石川クルミ",
+      "regulation": "Dスタンダード",
+      "nation": "ストイケイア",
+      "clan": "",
+      "title": "カードファイト!!ヴァンガード Divinez 運命星戦編 #13 運命星戦/#14 Divinez/#15 紡いでいく、永久に。",
+      "episodes": [
+        {
+          "title": "#13 運命星戦",
+          "photos": [],
+          "videos": []
+        },
+        {
+          "title": "#14 Divinez",
+          "photos": [],
+          "videos": []
+        },
+        {
+          "title": "#15 紡いでいく、永久に。",
+          "photos": [],
+          "videos": []
+        }
+      ],
+      "rideDeck": [
+        {
+          "cardNumber": "DZ-BT17/015",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-BT14/110",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-BT14/112",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-BT14/113",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-SD05/005",
+          "quantity": 1
+        }
+      ],
+      "mainDeck": [
+        {
+          "cardNumber": "D-BT01/025",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-SD05/017",
+          "quantity": 4
+        },
+        {
+          "cardNumber": "D-BT02/054",
+          "quantity": 2
+        },
+        {
+          "cardNumber": "D-BT04/059",
+          "quantity": 2
+        },
+        {
+          "cardNumber": "D-BT01/114",
+          "quantity": 3
+        },
+        {
+          "cardNumber": "D-BT03/054",
+          "quantity": 4
+        },
+        {
+          "cardNumber": "DZ-BT17/039",
+          "quantity": 4
+        },
+        {
+          "cardNumber": "DZ-BT14/116",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "D-BT01/052",
+          "quantity": 4
+        },
+        {
+          "cardNumber": "DZ-BT14/018",
+          "quantity": 4
+        },
+        {
+          "cardNumber": "DZ-BT14/017",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-BT14/115",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-BT17/015",
+          "quantity": 3
+        },
+        {
+          "cardNumber": "DZ-BT17/066",
+          "quantity": 4
+        },
+        {
+          "cardNumber": "DZ-BT16/001",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-BT16/004",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-BT16/015",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-BT16/018",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-BT14/001",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-BT14/010",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-BT14/016",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-BT14/114",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-BT13/001",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-BT13/011",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-BT13/008",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-BT13/017",
+          "quantity": 1
+        }
+      ],
+      "gDeck": [],
+      "editorDeck": {
+        "id": "kurumi-003",
+        "name": "カードファイト!!ヴァンガード Divinez 運命星戦編 #13 運命星戦/#14 Divinez/#15 紡いでいく、永久に。",
+        "nation": "ストイケイア",
+        "clan": "",
+        "regulation": "Dスタンダード",
+        "ride": {
+          "0": "DZ-BT14/113",
+          "1": "DZ-BT14/112",
+          "2": "DZ-BT14/110",
+          "3": "DZ-BT17/015",
+          "crest": "DZ-SD05/005"
+        },
+        "main": {
+          "D-BT01/025": 1,
+          "DZ-SD05/017": 4,
+          "D-BT02/054": 2,
+          "D-BT04/059": 2,
+          "D-BT01/114": 3,
+          "D-BT03/054": 4,
+          "DZ-BT17/039": 4,
+          "DZ-BT14/116": 1,
+          "D-BT01/052": 4,
+          "DZ-BT14/018": 4,
+          "DZ-BT14/017": 1,
+          "DZ-BT14/115": 1,
+          "DZ-BT17/015": 3,
+          "DZ-BT17/066": 4,
+          "DZ-BT16/001": 1,
+          "DZ-BT16/004": 1,
+          "DZ-BT16/015": 1,
+          "DZ-BT16/018": 1,
+          "DZ-BT14/001": 1,
+          "DZ-BT14/010": 1,
+          "DZ-BT14/016": 1,
+          "DZ-BT14/114": 1,
+          "DZ-BT13/001": 1,
+          "DZ-BT13/011": 1,
+          "DZ-BT13/008": 1,
+          "DZ-BT13/017": 1
+        },
+        "g": {}
+      },
+      "updatedAt": "2026-12-07T15:55:06.893Z"
+    },
+    {
       "recipeId": "hikari-gensekai-001",
       "character": "明導ヒカリ(幻世界)",
       "nation": "ダークステイツ",
@@ -12815,5 +13013,539 @@
       },
       "updatedAt": "2026-11-13T15:03:52.710Z"
     }
-  ]
+  ],
+  "deletedRecipeIds": [
+    "kurumi-002"
+  ],
+  "characterMedia": {
+    "明導アキナ": {
+      "photos": [
+        "キャラクター画像/明導アキナ/場面写/奇跡の運命者14.webp",
+        "キャラクター画像/明導アキナ/場面写/無双と奇跡11.webp",
+        "キャラクター画像/明導アキナ/場面写/万化照らすは標の星3.webp",
+        "キャラクター画像/明導アキナ/場面写/七つ目の願い14.webp",
+        "キャラクター画像/明導アキナ/場面写/兄妹(きょうだい)10.webp",
+        "キャラクター画像/明導アキナ/場面写/運命の時3.webp",
+        "キャラクター画像/明導アキナ/場面写/運命の時6.webp",
+        "キャラクター画像/明導アキナ/場面写/IMG_4157.webp",
+        "キャラクター画像/明導アキナ/場面写/IMG_4757.webp",
+        "キャラクター画像/明導アキナ/場面写/IMG_4809.webp",
+        "キャラクター画像/明導アキナ/場面写/IMG_4731.webp"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "員弁ナオ": {
+      "photos": [
+        "キャラクター画像/員弁ナオ/場面写/奇跡の運命者6.webp",
+        "キャラクター画像/員弁ナオ/場面写/運命大戦5.webp",
+        "キャラクター画像/員弁ナオ/場面写/運命大戦7.webp",
+        "キャラクター画像/員弁ナオ/場面写/無双と奇跡2.webp",
+        "キャラクター画像/員弁ナオ/場面写/無双と奇跡7.webp",
+        "キャラクター画像/員弁ナオ/場面写/IMG_4490.webp",
+        "キャラクター画像/員弁ナオ/場面写/夢想乙女3.webp",
+        "キャラクター画像/員弁ナオ/場面写/IMG_4132.webp",
+        "キャラクター画像/員弁ナオ/場面写/IMG_4474.webp",
+        "キャラクター画像/員弁ナオ/場面写/IMG_4488.webp",
+        "キャラクター画像/員弁ナオ/場面写/IMG_4815.webp"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "清蔵タイゾウ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "西塔ミコト": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "伊勢木マサノリ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "呼続スオウ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "明導ヒカリ(未来)": {
+      "photos": [
+        "キャラクター画像/明星エリカ/場面写/ヒカリ(未来).webp",
+        "キャラクター画像/明星エリカ/場面写/ヒカリ〈未来〉ファイトシーン.webp",
+        "キャラクター画像/明星エリカ/場面写/ヒカリ(未来)ディヴァインスキル.webp",
+        "キャラクター画像/明星エリカ/場面写/ヒカリ２.webp",
+        "キャラクター画像/明星エリカ/場面写/IMG_4120.webp",
+        "キャラクター画像/明星エリカ/場面写/IMG_1274.webp"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "藍川クオン": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "黒崎キョウマ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "向江ジンキ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "西園寺ユナ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "鼎センカ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "明導ヒカリ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "シヴィルト(ナオ)": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "御薬袋ミレイ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "狐芝ライカ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "大倉メグミ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "ギィ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "八雲カゲツ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "六王院スズネ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "明星エリカ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "廻間ミチル": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "美夜呼ルカ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "羽根山ウララ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "瀬戸トマリ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "近導ユウユ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "桃山ダンジ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "江端トウヤ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "石亀ザクサ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "惣川ハルカ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "ソフィー・ベル": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "サム": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "ハロナ・ウォーカー": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "石川カナミ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "石川クルミ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "明導ヒカリ(幻世界)": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "呼続スオウ(幻影)": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "伏見リュウガ": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "大倉メグミ(幻影)": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "伊勢木マサノリ(幻影)": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "狐芝ライカ(幻影)": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    },
+    "ガブエリウス(幻影)": {
+      "photos": [
+        "仮素材/仮画像.svg"
+      ],
+      "videos": [
+        {
+          "src": "仮素材/仮動画.webm",
+          "thumbnail": "仮素材/仮画像.svg",
+          "title": "仮動画（表示確認用・動画ファイル未配置）"
+        }
+      ]
+    }
+  }
 }

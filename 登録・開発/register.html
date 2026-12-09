@@ -6,9 +6,9 @@
   <base href="../VGカードリスト/">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ヴァンガード カード登録</title>
-  <link rel="stylesheet" href="../../reset.css">
+  <link rel="stylesheet" href="../assets/reset.css">
   <link rel="stylesheet" href="register.css?v=persona-toggle">
-<meta name="robots" content="noindex,nofollow"><script src="../../card-catalog.js"></script></head>
+<meta name="robots" content="noindex,nofollow"><script src="../assets/card-catalog.js" data-card-folder="../VGカードリスト/"></script></head>
 
 <body><nav aria-label="管理用ナビゲーション" style="padding:12px 20px"><a href="../登録・開発/index.html">登録・開発トップへ</a></nav>
 
@@ -177,6 +177,15 @@
 
     </select>
 
+
+    <div id="orderSubtypeField" hidden>
+      <label for="orderSubtype">オーダーの種類</label>
+      <select id="orderSubtype" disabled>
+        <option value="">指定なし</option>
+        <option value="福音">福音</option>
+        <option value="災厄">災厄</option>
+      </select>
+    </div>
 
     <!-- ========================================
       トリガーの種類
@@ -675,9 +684,10 @@
       <button type="button" id="relation-close">選択を終える</button>
       <p role="status"></p><div class="relation-grid"></div>
     </dialog>
-    <button id="registerButton">
+    <button id="registerButton" type="button">
       カードを登録
     </button>
+    <button id="cancelOverwrite" type="button" hidden>新規登録に切り替える</button>
 
     <!-- ========================================
     カード上書きフォーム
@@ -707,11 +717,18 @@
       カード上書きボタン
     ======================================== -->
 
-      <button id="overwriteButton">
+      <button id="overwriteButton" type="button" disabled>
         カードを上書き
       </button>
 
     </div>
+
+    <form id="deleteCardForm" class="overwrite-form">
+      <label for="deleteCardId">削除するカード番号</label>
+      <input type="text" id="deleteCardId" placeholder="例：D-BT05/005" required>
+      <button type="submit">削除するカードを確認</button>
+      <p id="deleteCardStatus" role="status"></p>
+    </form>
 
     <!-- JSONエクスポートボタン -->
     <button id="exportJsonButton">JSONバックアップをダウンロード</button>
@@ -731,8 +748,8 @@
   <script src="register.js?v=shared-card-catalog"></script>
 
 
-  <script src="../../registration-inputs.js"></script>
-  <script src="card-sort.js"></script><script src="register-relations.js?v=shared-card-catalog"></script><script src="register-copy.js?v=shared-card-catalog"></script>
+  <script src="../assets/registration-inputs.js"></script>
+  <script src="card-sort.js"></script><script src="../VGデッキ作成/VG-Deck-rules.js"></script><script src="register-relations.js?v=shared-card-catalog"></script><script src="register-copy.js?v=shared-card-catalog"></script>
   
 </body>
 

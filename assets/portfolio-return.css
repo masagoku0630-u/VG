@@ -1,0 +1,57 @@
+.site-header .global-nav a.portfolio-return,
+.site-header .global-nav a.game-selection-link { display: none; }
+.portfolio-return:focus-visible { outline: 3px solid #7544a2; outline-offset: 3px; }
+
+.portfolio-return-footer {
+  padding: 16px;
+  text-align: center;
+}
+.portfolio-return-footer[hidden] { display: none; }
+
+.portfolio-return-footer .portfolio-return,
+.home-footer .portfolio-return {
+  display: inline-block;
+  margin: 0;
+  padding: 10px 16px;
+  border: 1px solid #ddd3ec;
+  border-radius: 999px;
+  background: #fff;
+  color: #36254c;
+  font: 600 .875rem/1.4 system-ui, sans-serif;
+  text-decoration: none;
+}
+
+.home-footer { align-items: center; }
+
+.portfolio-return-footer .portfolio-return:hover,
+.home-footer .portfolio-return:hover { background: #f4ebff; }
+
+@media (max-width: 768px) {
+  .site-header .global-nav.is-open a.portfolio-return,
+  .site-header .global-nav.is-open a.game-selection-link { display: flex; }
+}
+
+.portfolio-return-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  overflow: hidden;
+  pointer-events: auto;
+  isolation: isolate;
+}
+
+.portfolio-return-stage.is-white { background: #fff; }
+
+.portfolio-return-shard {
+  position: absolute;
+  background: #fff;
+}
+
+.portfolio-return-bubble {
+  position: absolute;
+  bottom: 0;
+  display: block;
+  max-width: none;
+  aspect-ratio: 1;
+  object-fit: contain;
+}

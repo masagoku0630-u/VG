@@ -5,8 +5,13 @@
     category: p.category === 'deck' ? '構築済みデッキ' : 'ブースターパック'
   }));
   HomeProducts.render(products, goods, (node, name) => {
-    if (name === 'リリカルモナステリオ 伝説のアイドル！') {
-      node.append('リリカルモナステリオ', document.createElement('br'), '伝説のアイドル!');
-    } else node.textContent = name;
+    const title = name.match(/^(トリプルドライブブースター|リリカルモナステリオ|Master Deckset|Stride Deckset)[ 　]+(.+)$/);
+    if (title) {
+      const [, series, subtitle] = title;
+      node.classList.add('hero-title-lines');
+      node.append(series, document.createElement('br'), subtitle);
+    } else {
+      node.textContent = name;
+    }
   });
 })().catch(console.error);

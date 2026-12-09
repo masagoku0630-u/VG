@@ -5,10 +5,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ルール紹介</title>
-  <link rel="stylesheet" href="../reset.css">
+  <link rel="stylesheet" href="assets/reset.css">
   <link rel="stylesheet" href="header.css">
   <link rel="stylesheet" href="VG-rule.css?v=overlay-format-stamp">
-<script src="../card-catalog.js"></script></head>
+<script src="assets/card-catalog.js" data-card-folder="../VGカードリスト/"></script>  <link rel="stylesheet" href="assets/portfolio-return.css">
+</head>
 
 <body>
   <!-- ========================================
@@ -153,7 +154,7 @@
   <template id="rule-playmat">
     <p>説明を見たいサークル・ゾーンを押してください。</p>
     <div class="playmat-board" role="group" aria-label="各サークルとゾーンを選べるプレイマット">
-      <img src="playmat-player.svg" alt="ミッションファイトの自分側の盤面。上中央にガーディアンサークル" draggable="false">
+      <img src="VGミッションファイト/mission-playmat.svg#player" alt="ミッションファイトの自分側の盤面。上中央にガーディアンサークル" draggable="false">
     </div>
     <p class="playmat-hint">小さい画面では、下の名前からも説明を開けます。</p>
     <div class="playmat-zone-list" aria-label="ゾーンの説明一覧"></div>
@@ -167,9 +168,10 @@
   </dialog>
   <script src="VG-playmat.js"></script>
   <script src="VGミッションファイト/mission-data.js"></script>
-  <script src="../fight-landscape.js"></script>
+  <script src="assets/fight-landscape.js"></script>
   <script src="VG-rule.js"></script>
   <script src="header.js"></script>
+  <script src="assets/portfolio-return.js" defer></script>
 </body>
 
 </html>

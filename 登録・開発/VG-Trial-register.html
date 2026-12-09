@@ -4,12 +4,12 @@
   <base href="../VGデッキ作成/">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ヴァンガード トライアルデッキ登録</title>
-    <link rel="stylesheet" href="../../reset.css">
+    <link rel="stylesheet" href="../assets/reset.css">
     <link rel="stylesheet" href="../header.css">
     <link rel="stylesheet" href="../VGカードリスト/search.css">
     <link rel="stylesheet" href="VG-Deck-menu.css?v=20261016-gift1">
   <link rel="stylesheet" href="VG-Recipe-register.css">
-<meta name="robots" content="noindex,nofollow"><script src="../../card-catalog.js"></script></head>
+<meta name="robots" content="noindex,nofollow"><script src="../assets/card-catalog.js" data-card-folder="../VGカードリスト/"></script></head>
 <body data-deck-builder><nav aria-label="管理用ナビゲーション" style="padding:12px 20px"><a href="../登録・開発/index.html">登録・開発トップへ</a></nav><header class="site-header editor-header">
     <div class="header-inner"><a href="../登録・開発/index.html" class="site-logo">
 
@@ -37,7 +37,7 @@
     </div>
   </header><main class="deck-editor">
 <h1>ヴァンガード トライアルデッキ登録</h1><section id="recipeRegistration" class="search-area"></section><p id="deckNation"></p>
-<div class="deck-toolbar"><label>デッキ名（必須） <input id="deckName" required maxlength="80" placeholder="デッキ名を入力"></label><button id="saveDeck" disabled>登録する</button><a href="VG-Deck-top.html">再現デッキを見る</a></div>
+<div class="deck-toolbar"><label>デッキ名（必須） <input id="deckName" required maxlength="80" placeholder="デッキ名を入力"></label><button id="saveDeck" type="button" disabled>登録する</button><button id="saveDeckDraft" type="button" disabled>下書き保存</button><a href="VG-Deck-top.html">再現デッキを見る</a></div>
 
 <p id="deckStatus" role="status" aria-live="polite">カードを読み込んでいます…</p><ul id="deckErrors" aria-live="polite"></ul>
 
@@ -58,7 +58,7 @@
 <div id="deckLimitNotice" class="deck-limit-notice" popover="manual" role="status" aria-live="polite"></div>
 <dialog id="deckReview" class="deck-editor deck-review" aria-labelledby="deckReviewTitle">
   <div class="deck-review-header"><h2 id="deckReviewTitle">デッキ内容・枚数の確認</h2><button id="closeDeckReview" type="button">閉じる</button></div>
-  <div class="deck-toolbar"><label>デッキ名（必須） <input id="reviewDeckName" required maxlength="80"></label><button id="reviewSaveDeck" type="button">登録する</button></div>
+  <div class="deck-toolbar"><label>デッキ名（必須） <input id="reviewDeckName" required maxlength="80"></label><button id="reviewSaveDeck" type="button">登録する</button><button id="reviewSaveDeckDraft" type="button" disabled>下書き保存</button></div>
   <p id="reviewStatus" role="status" aria-live="polite"></p><ul id="reviewErrors" aria-live="polite"></ul>
   <div id="deckSummary" class="deck-summary"></div>
 </dialog>

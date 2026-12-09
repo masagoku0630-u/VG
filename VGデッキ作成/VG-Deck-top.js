@@ -20,6 +20,32 @@ const DECK_MENU_URL = "./VG-Deck-menu.html";
 // ========================================
 
 let cardData = [];
+let publishedCardDataPromise;
+let deckPreviewCardIndexPromise;
+
+function loadPublishedCardData() {
+  publishedCardDataPromise ??= CardCatalog.fetch("../VGカードリスト/cards_data.json").then(async response => {
+    if (!response.ok) throw new Error("カードデータを読み込めませんでした。");
+    const data = await response.json();
+    if (!Array.isArray(data)) throw new Error("カードデータの形式を確認してください。");
+    return data;
+  }).catch(error => {
+    publishedCardDataPromise = undefined;
+    throw error;
+  });
+  return publishedCardDataPromise;
+}
+
+function loadDeckPreviewCardIndex() {
+  deckPreviewCardIndexPromise ??= loadPublishedCardData()
+    .then(data => CardCatalog.withLocal(data, "VanguardCardDB"))
+    .then(data => new Map(data.map(card => [card.cardId, card])))
+    .catch(error => {
+      deckPreviewCardIndexPromise = undefined;
+      throw error;
+    });
+  return deckPreviewCardIndexPromise;
+}
 
 // ========================================
 // cards_data.jsonを読み込む
@@ -29,17 +55,7 @@ async function loadCardData() {
 
   try {
 
-    const response =
-      await CardCatalog.fetch("../VGカードリスト/cards_data.json");
-
-    if (!response.ok) {
-      throw new Error(
-        "cards_data.jsonの読み込みに失敗しました。"
-      );
-    }
-
-    cardData =
-      await response.json();
+    cardData = await loadPublishedCardData();
 
   } catch (error) {
 
@@ -277,7 +293,7 @@ const CHARACTERS = [
     image: "キャラクター画像/伊勢木マサノリ/伊勢木マサノリ.webp",
     faceCrop: [50, 11.5, 21],
     sceneImage: "キャラクター画像/伊勢木マサノリ/場面写/マサノリ.webp",
-    overDressSceneImage: "./場面写/マサノリ(overDress).webp",
+    overDressSceneImage: "",
     reading: "いせき まさのり",
     cv: "森嶋秀太",
     photos: ["仮素材/仮画像.svg"],
@@ -426,7 +442,7 @@ const CHARACTERS = [
     name: "御薬袋ミレイ",
     image: "キャラクター画像/御薬袋ミレイ/御薬袋ミレイ.webp",
     sceneImage: "キャラクター画像/御薬袋ミレイ/場面写/ミレイ.webp",
-    overDressSceneImage: "./場面写/ミレイ(overDress).webp",
+    overDressSceneImage: "",
     reading: "みなえ みれい",
     cv: "中島由貴",
     photos: ["仮素材/仮画像.svg"],
@@ -602,8 +618,7 @@ const CHARACTERS = [
   {
     name: "桃山ダンジ",
     image: "",
-    sceneImage: "./場面写/",
-    overDressSceneImage: "キャラクター画像/桃山ダンジ/場面写/ダンジ(will+Dress).webp",
+    sceneImage: "キャラクター画像/桃山ダンジ/場面写/ダンジ(will+Dress).webp",
     reading: "ももやま だんじ",
     cv: "小野友樹",
     photos: ["仮素材/仮画像.svg"],
@@ -616,8 +631,7 @@ const CHARACTERS = [
   {
     name: "江端トウヤ",
     image: "",
-    sceneImage: "./場面写/",
-    overDressSceneImage: "キャラクター画像/江端トウヤ/場面写/トウヤ(will+Dress).webp",
+    sceneImage: "キャラクター画像/江端トウヤ/場面写/トウヤ(will+Dress).webp",
     reading: "えばた とうや",
     cv: "内田雄馬",
     photos: ["仮素材/仮画像.svg"],
@@ -630,8 +644,7 @@ const CHARACTERS = [
   {
     name: "石亀ザクサ",
     image: "",
-    sceneImage: "./場面写/",
-    overDressSceneImage: "",
+    sceneImage: "キャラクター画像/石亀ザクサ/石亀ザクサ.webp",
     reading: "いしがめ ざくさ",
     cv: "伊藤昌弘",
     photos: ["仮素材/仮画像.svg"],
@@ -644,8 +657,7 @@ const CHARACTERS = [
   {
     name: "惣川ハルカ",
     image: "",
-    sceneImage: "./場面写/",
-    overDressSceneImage: "",
+    sceneImage: "キャラクター画像/惣川ハルカ/惣川ハルカ.webp",
     reading: "そうかわ はるか",
     cv: "大地葉",
     photos: ["仮素材/仮画像.svg"],
@@ -658,8 +670,7 @@ const CHARACTERS = [
   {
     name: "ソフィー・ベル",
     image: "",
-    sceneImage: "./場面写/",
-    overDressSceneImage: "",
+    sceneImage: "キャラクター画像/ソフィー・ベル/ソフィー・ベル.webp",
     reading: "ソフィー・ベル",
     cv: "三森すずこ",
     photos: ["仮素材/仮画像.svg"],
@@ -672,8 +683,7 @@ const CHARACTERS = [
   {
     name: "サム",
     image: "",
-    sceneImage: "./場面写/",
-    overDressSceneImage: "",
+    sceneImage: "キャラクター画像/サム/サム.webp",
     reading: "サミュエル・フレッドソン",
     cv: "前田誠二",
     photos: ["仮素材/仮画像.svg"],
@@ -686,8 +696,7 @@ const CHARACTERS = [
   {
     name: "ハロナ・ウォーカー",
     image: "",
-    sceneImage: "./場面写/",
-    overDressSceneImage: "",
+    sceneImage: "キャラクター画像/ハロナ・ウォーカー/ハロナ・ウォーカー.webp",
     reading: "ハロナ・ウォーカー",
     cv: "青木陽菜",
     photos: ["仮素材/仮画像.svg"],
@@ -1846,7 +1855,21 @@ function openDeckCardDetailPopup(card) {
 // デッキレシピ確認ポップアップ
 // ========================================
 
-function openDeckRecipePopup(recipe, { editUrl, warnings = [] } = {}) {
+function openStoredDeckPopup(deck, cardById, navigation) {
+  const entries = pairs => pairs.map(([cardNumber, quantity]) => ({
+    cardNumber, quantity, cardData: cardById.get(cardNumber)
+  }));
+  const rideSlots = VGDeckRules.slots(deck, cardById);
+  openDeckRecipePopup({
+    title: deck.name,
+    rideDeck: entries(rideSlots.filter(slot => deck.ride[slot.key]).map(slot => [deck.ride[slot.key], 1])),
+    mainDeck: entries(Object.entries(deck.main || {})),
+    gDeck: entries(Object.entries(deck.g || {})),
+  }, {...navigation, warnings: VGDeckRules.completionWarnings(deck, cardById)});
+}
+
+function openDeckRecipePopup(recipe, { editUrl, createUrl, warnings = [] } = {}) {
+  const deckUrl = editUrl || createUrl;
 
   // ========================================
   // 既存のデッキレシピポップアップ削除
@@ -1929,7 +1952,7 @@ function openDeckRecipePopup(recipe, { editUrl, warnings = [] } = {}) {
     recipe.recipeId ||
     "";
 
-  if (editUrl) title.textContent = recipeTitle;
+  if (deckUrl) title.textContent = recipeTitle;
   else title.append(formatVGRecipeTitle(recipeTitle));
 
 
@@ -1943,7 +1966,7 @@ function openDeckRecipePopup(recipe, { editUrl, warnings = [] } = {}) {
 
   content.className =
     "deck-recipe-popup-content";
-  if (!editUrl) {
+  if (!deckUrl) {
     const entries = [...(recipe.rideDeck || []), ...(recipe.mainDeck || []), ...(recipe.gDeck || [])];
     const historic = VGDeckRules.historicRecipe(recipeTitle);
     const restricted = VGDeckRules.usageErrors(recipe, entries.map(e => [e.cardNumber, e.quantity ?? e.count ?? 1]), getCardByNumber);
@@ -2170,14 +2193,8 @@ function openDeckRecipePopup(recipe, { editUrl, warnings = [] } = {}) {
   // ライドデッキカード表示エリア
   // ========================================
 
-  // 以前に保存したレシピも、左からグレードの高い順に表示する。
-  function rideGrade(entry) {
-    const card = entry.cardData || getCardByNumber(entry.cardNumber);
-    if (card?.cardType === 'ライドデッキクレスト') return -Infinity;
-    return card?.grade != null && String(card.grade).trim() && Number.isFinite(Number(card.grade))
-      ? Number(card.grade) : -1;
-  }
-  const rideCards = [...(recipe.rideDeck || [])].sort((a, b) => rideGrade(b) - rideGrade(a));
+  const rideCard = entry => entry.cardData || getCardByNumber(entry.cardNumber);
+  const rideCards = [...(recipe.rideDeck || [])].sort((a, b) => VGDeckRules.compareRideCards(rideCard(a), rideCard(b)));
   const rideDeck = createDeckCardList(rideCards);
 
   content.appendChild(
@@ -2207,9 +2224,10 @@ function openDeckRecipePopup(recipe, { editUrl, warnings = [] } = {}) {
 
   const gradeSummary = document.createElement("p");
   gradeSummary.className = "deck-grade-summary";
+  const previewCards = new Map((recipe.mainDeck || []).map(entry => [entry.cardNumber, entry.cardData]));
   gradeSummary.textContent = VGDeckRecipes.gradeSummary(
     (recipe.mainDeck || []).map(card => [card.cardNumber, card.quantity ?? card.count ?? 1]),
-    getCardByNumber
+    id => previewCards.get(id) || getCardByNumber(id)
   );
   content.appendChild(gradeSummary);
 
@@ -2250,7 +2268,7 @@ function openDeckRecipePopup(recipe, { editUrl, warnings = [] } = {}) {
     "deck-recipe-popup-create-button";
 
   createRecipeButton.textContent =
-    editUrl ? "このデッキを編集" : "このレシピで作成";
+    createUrl ? "このデッキで作成" : editUrl ? "このデッキを編集" : "このレシピで作成";
 
   // ========================================
   // このレシピで作成ボタンクリック
@@ -2259,14 +2277,15 @@ function openDeckRecipePopup(recipe, { editUrl, warnings = [] } = {}) {
   createRecipeButton.addEventListener(
     "click",
     () => {
-      if (editUrl) {
+      if (deckUrl) {
         const link = document.createElement("a");
-        link.href = editUrl;
+        link.href = deckUrl;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
         document.body.append(link);
         link.click();
         link.remove();
+        if (createUrl) overlay.remove();
         return;
       }
 
@@ -2552,7 +2571,11 @@ function appendCharacterMedia(container, character) {
       if (item.thumbnail) {
         const img = document.createElement("img"); img.src = item.thumbnail; img.alt = ""; img.loading = "lazy"; button.append(img);
       }
-      const label = document.createElement("span"); label.textContent = `▶ ${title}`; button.append(label);
+      const label = document.createElement("span"); label.className = "character-video-label";
+      const icon = document.createElement("span"); icon.textContent = "▶"; icon.setAttribute("aria-hidden", "true");
+      const caption = document.createElement("span"); caption.className = "character-video-title"; caption.textContent = title;
+      label.append(icon, caption);
+      button.append(label);
       button.addEventListener("click", () => openCharacterVideo(item, title));
       list.append(button);
     });
@@ -2592,25 +2615,45 @@ function openCharacterPhoto(src, title) {
 function openCharacterVideo(item, title) {
   const dialog = document.createElement("dialog"); dialog.className = "character-video-dialog"; dialog.setAttribute("aria-label", title);
   const heading = document.createElement("h3"); heading.textContent = title;
-  const video = document.createElement("video"); video.src = item.src; video.controls = true; video.playsInline = true; video.preload = "metadata";
-  if (item.thumbnail) video.poster = item.thumbnail;
   const close = document.createElement("button"); close.type = "button"; close.textContent = "閉じる";
-  const full = document.createElement("button"); full.type = "button"; full.textContent = "全画面";
-  const status = document.createElement("p"); status.setAttribute("role", "status");
-  full.hidden = !video.requestFullscreen && !video.webkitEnterFullscreen;
-  full.addEventListener("click", async () => {
-    try { if (video.requestFullscreen) await video.requestFullscreen(); else video.webkitEnterFullscreen(); }
-    catch { status.textContent = "全画面にできませんでした。動画の再生コントロールもお試しください。"; }
-  });
-  video.addEventListener("error", () => { status.textContent = "動画を読み込めません。ファイルの場所と動画形式を確認してください。"; });
+  dialog.append(close, heading);
+  const youtube = VGRecipeStore.youtubeVideo(item.src);
+  if (youtube) {
+    const frame = document.createElement("iframe");
+    frame.src = youtube.embed;
+    frame.title = title;
+    frame.referrerPolicy = "strict-origin-when-cross-origin";
+    frame.allow = "encrypted-media; picture-in-picture; fullscreen";
+    frame.allowFullscreen = true;
+    const link = document.createElement("a");
+    link.href = youtube.watch;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = "YouTubeで見る";
+    dialog.append(frame, link);
+  } else {
+    const video = document.createElement("video"); video.src = item.src; video.controls = true; video.playsInline = true; video.preload = "metadata";
+    if (item.thumbnail) video.poster = item.thumbnail;
+    const full = document.createElement("button"); full.type = "button"; full.textContent = "全画面";
+    const status = document.createElement("p"); status.setAttribute("role", "status");
+    full.hidden = !video.requestFullscreen && !video.webkitEnterFullscreen;
+    full.addEventListener("click", async () => {
+      try { if (video.requestFullscreen) await video.requestFullscreen(); else video.webkitEnterFullscreen(); }
+      catch { status.textContent = "全画面にできませんでした。動画の再生コントロールもお試しください。"; }
+    });
+    video.addEventListener("error", () => { status.textContent = "動画を読み込めません。ファイルの場所と動画形式を確認してください。"; });
+    dialog.addEventListener("close", () => { video.pause(); video.removeAttribute("src"); video.load(); });
+    dialog.append(video, full, status);
+  }
   close.addEventListener("click", () => dialog.close());
   dialog.addEventListener("keydown", event => { if (event.key === "Escape") event.stopPropagation(); });
   dialog.addEventListener("click", event => {
     const r = dialog.getBoundingClientRect();
     if (event.target === dialog && (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom)) dialog.close();
   });
-  dialog.addEventListener("close", () => { video.pause(); video.removeAttribute("src"); video.load(); dialog.remove(); });
-  dialog.append(close, heading, video, full, status); document.body.append(dialog); dialog.showModal();
+  dialog.addEventListener("close", () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 function characterPortrait(character) {
@@ -3026,7 +3069,7 @@ function openCharacterPopup(character) {
   popup.appendChild(upper);
 
   // 立ち絵・プロフィール／レシピの両列の下に、全幅で写真と動画を置く。
-  appendCharacterMedia(popup, character);
+  appendCharacterMedia(popup, {...character, ...VGRecipeStore.mediaFor(character.name)});
 
   overlay.appendChild(
     popup

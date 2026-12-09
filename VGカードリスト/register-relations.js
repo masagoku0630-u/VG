@@ -7,12 +7,34 @@ const registrationRelations = (() => {
   const status=dialog.querySelector('[role="status"]');
   const nations={KS:'ケテルサンクチュアリ',DS:'ダークステイツ',DE:'ドラゴンエンパイア',BG:'ブラントゲート',SK:'ストイケイア',LM:'リリカルモナステリオ'};
   const labels={rideLine:'ライドライン',recommended:'おすすめカード'};
+  const relationKeys=[...Object.keys(labels),'externalCards'];
+  const currentId=Symbol('入力中のカード');
+  const selectionId=card=>card.current?currentId:card.cardId;
   let detail={},persist=false,active,collection=[],request=0;
+  let previewUrl;
+  function clearPreview() {
+    if(previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl=undefined;
+  }
 
+  function mapIds(source, mapId) {
+    const mapSection = section => {
+      const next = {...section};
+      for (const key of relationKeys) {
+        if (Array.isArray(section[key])) next[key] = section[key].map(mapId);
+      }
+      return next;
+    };
+    const next = mapSection(source);
+    for (const scope of Object.keys(nations)) {
+      if (source[scope]) next[scope] = mapSection(source[scope]);
+    }
+    return next;
+  }
   function load(card) {
     request++;
     const base=card?.relatedCards;
-    detail=structuredClone(base || {});
+    detail=mapIds(structuredClone(base || {}), id=>id && id===card?.cardId?currentId:id);
     persist=Boolean(base);
     renderGroups();
   }
@@ -35,28 +57,82 @@ const registrationRelations = (() => {
       }
     }
   }
+  function rideSlots(selected) {
+    const starter = selected.map(id => active.bySelection.get(id))
+      .find(card => card?.cardType === 'ノーマルユニット' && String(card.grade) === '0');
+    const nations = active.targets.filter(nation => VGDeckRules.supportedNations.includes(nation));
+    return (nations.length ? nations : ['']).flatMap(nation => VGDeckRules.rideLineSlots(starter, nation))
+      .filter(slot => !slot.crest);
+  }
+  function rideSlot(card, slots) {
+    const slot = slots.find(candidate => VGDeckRules.availableInZone(card, 'ride', candidate));
+    if (!slot) return;
+    const special = slot.overTrigger || slot.orderSubtype || VGDeckRules.rideOrderSubtype(card);
+    if (special && Array.isArray(card.regulations) && !card.regulations.includes('D')) return;
+    if (slot.overTrigger) return slot;
+    if (special && active.targets.some(nation => VGDeckRules.allowedInDeck(card, {nation, ride:{}}, active.bySelection))) return slot;
+    if (matchesAffiliation(card, active.targets)) return slot;
+  }
+  function matchesAffiliation(card, targets) {
+    const cardNations = Array.isArray(card.nation) ? card.nation : [card.nation];
+    return targets.some(nation => cardNations.includes(nation)
+      && (nation !== 'なし' || !selectedClan || card.clan === selectedClan));
+  }
+  function assignRideCard(ids, id, card, slots) {
+    if (ids.includes(id)) ids = ids.filter(value => value !== id);
+    else {
+      const key = rideSlot(card, slots).key;
+      ids = ids.filter(value => {
+        const selected = active.bySelection.get(value);
+        return !selected || rideSlot(selected, slots)?.key !== key;
+      }).concat(id);
+    }
+    if (String(card.grade) === '0' && !VGDeckRules.isOverTrigger(card)) {
+      const updated = rideSlots(ids);
+      ids = ids.filter(value => {
+        const selected = active.bySelection.get(value);
+        return !selected || rideSlot(selected, updated);
+      });
+    }
+    return ids.sort((a, b) => VGDeckRules.compareRideCards(active.bySelection.get(a), active.bySelection.get(b)));
+  }
   function renderCards(){
     const selected=active.section[active.key] || [];
     const query=search.value.normalize('NFKC').trim().toLowerCase();
-    const matches=collection.filter(c=>(!grade.value || (String(c.grade ?? 'なし') || 'なし') === grade.value) && (c.name+' '+c.cardId).normalize('NFKC').toLowerCase().includes(query));
+    const isRide = active.key === 'rideLine';
+    const slots = isRide ? rideSlots(selected) : [];
+    if (isRide) {
+      const previous = grade.value;
+      grade.replaceChildren(new Option('すべて', ''), ...[...new Map(slots.map(slot => [slot.key, slot])).values()]
+        .map(slot => new Option(slot.label, slot.key)));
+      if ([...grade.options].some(option => option.value === previous)) grade.value = previous;
+    }
+    const matches=collection.filter(card=>{
+      const cardGrade = isRide ? rideSlot(card, slots)?.key : String(card.grade ?? 'なし') || 'なし';
+      return cardGrade && (!grade.value || cardGrade === grade.value)
+        && (card.name+' '+card.cardId).normalize('NFKC').toLowerCase().includes(query);
+    });
     const fragment = document.createDocumentFragment();
     for(const card of matches){
       const item=document.createElement('button'),img=new Image();
-      item.type='button';item.setAttribute('aria-pressed',String(selected.includes(card.cardId)));
-      img.loading='lazy';img.decoding='async';img.src=card.image || '';img.alt='';
-      item.append(img,document.createTextNode(card.name+' '+card.cardId));
+      const id=selectionId(card);
+      item.type='button';item.setAttribute('aria-pressed',String(selected.includes(id)));
+      img.loading='lazy';img.decoding='async';img.alt='';
+      if(card.image)img.src=card.image;
+      const name=[card.name,card.cardNumber || card.cardId].filter(Boolean).join(' ');
+      item.append(img,document.createTextNode(card.current?'入力中のカード '+name:name));
       item.onclick=()=>{
         const ids=(active.section[active.key] || []).filter(Boolean);
-        const add=!ids.includes(card.cardId);
+        const add=!ids.includes(id);
         const identity=c=>String(c?.name||'').normalize('NFKC').replace(/\s/g,'')+'|'+(c?.cardType||'');
-        const retained=active.key==='externalCards'?ids.filter(id=>identity(collection.find(c=>c.cardId===id))!==identity(card)):ids;
-        const next=add?[...retained,card.cardId]:ids.filter(id=>id!==card.cardId);
+        const retained=active.key==='externalCards'?ids.filter(value=>identity(collection.find(c=>selectionId(c)===value))!==identity(card)):ids;
+        const next=isRide ? assignRideCard(ids,id,card,slots) : add?[...retained,id]:ids.filter(value=>value!==id);
         if(next.length)active.section[active.key]=next;else delete active.section[active.key];
         persist=true;
         item.setAttribute('aria-pressed',String(add));
         status.textContent='選択中 '+next.length+'枚';
         renderGroups();
-        if(active.key==='externalCards')renderCards();
+        if(isRide || active.key==='externalCards')renderCards();
       };
       fragment.append(item);
     }
@@ -64,8 +140,9 @@ const registrationRelations = (() => {
     status.textContent=matches.length?'選択中 '+selected.filter(Boolean).length+'枚':'該当するカードがありません。';
   }
   async function open(section,key,label,scope){
-    active={section,key};search.value='';grid.replaceChildren();
+    clearPreview();
     const targets=scope ? [nations[scope]] : [...selectedNations];
+    active={section,key,targets,bySelection:new Map()};collection=[];search.value='';grid.replaceChildren();
     grade.replaceChildren(new Option('すべて',''));
     dialog.querySelector('h2').textContent=label+'を選択';
     status.textContent='カードを読み込み中…';dialog.showModal();
@@ -78,16 +155,22 @@ const registrationRelations = (() => {
       ]);
       if(version!==request || !dialog.open)return;
       const all=[...(published.value || []),...(local.value || [])];
-      collection=[...new Map(all.map(c=>[c.cardId,c])).values()];
-      if(!collection.length && (published.status==='rejected'||local.status==='rejected'))throw Error();
-      collection=collection.filter(card=>{
+      const byId=new Map(all.map(c=>[c.cardId,c]));
+      const draft=cfg.draft?.();
+      const eligible=card=>{
         if(key==='externalCards')return ['トークン','マーカー','トークンセットオーダー','イマジナリーギフト'].includes(card.cardType);
-        if(key === "rideLine" && !/^[0-3]$/.test(String(card.grade))) return false;
-        const cardNations=Array.isArray(card.nation) ? card.nation : [card.nation];
-        return targets.some(nation=>cardNations.includes(nation)
-          && (nation !== 'なし' || !selectedClan || card.clan === selectedClan));
-      });
+        if(key === 'rideLine') return /^[0-3]$/.test(String(card.grade)) || VGDeckRules.isOverTrigger(card);
+        return matchesAffiliation(card, targets);
+      };
+      if(!byId.size && !draft && (published.status==='rejected'||local.status==='rejected'))throw Error();
+      if(draft?.editingId) byId.delete(draft.editingId);
+      collection=[...byId.values()].filter(card => card.catalogDeleted !== true && eligible(card));
       collection.sort(compareCards);
+      if(draft && eligible(draft)) {
+        if(draft.imageFile) previewUrl=URL.createObjectURL(draft.imageFile);
+        collection.unshift({...draft,image:previewUrl || draft.image,current:true});
+      }
+      active.bySelection = new Map(collection.map(card => [selectionId(card), card]));
       const grades=[...new Set(collection.map(card=>String(card.grade ?? 'なし') || 'なし'))];
       grades.sort((a,b)=>a.localeCompare(b,'ja',{numeric:true}));
       for(const value of grades) grade.add(new Option(value,value));
@@ -97,7 +180,14 @@ const registrationRelations = (() => {
   grade.onchange=()=>{if(active)renderCards();};
   search.oninput=()=>{if(active)renderCards();};
   document.querySelector('#relation-close').onclick=()=>dialog.close();
-  dialog.addEventListener('close',()=>{request++;active=null;collection=[];grid.replaceChildren();});
+  dialog.addEventListener('close',()=>{
+    if(dialog.open) return;
+    request++;active=null;collection=[];grid.replaceChildren();
+    clearPreview();
+  });
   load(null);
-  return {load,fields:()=>persist?{relatedCards:structuredClone(detail)}:{}};
+  function fields(cardId) {
+    return persist ? {relatedCards:structuredClone(mapIds(detail,id=>id===currentId?cardId:id))} : {};
+  }
+  return {load,fields};
 })();

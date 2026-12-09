@@ -684,36 +684,36 @@ h1 {
 
 }
 
-/* スマホのカードリストでは画像、カード情報、効果テキストを縦に並べる。 */
+/* スマホのカード詳細は画像、カード情報、効果テキストの順に表示する。 */
 @media (max-width: 768px) {
-  body:not([data-deck-builder]) #cardModal :is(.card-modal-content, .modal-content) {
+  #cardModal :is(.card-modal-content, .modal-content) {
     padding-top: 52px;
     scrollbar-gutter: stable both-edges;
   }
 
-  body:not([data-deck-builder]) #cardModal .close-button {
+  #cardModal .close-button {
     line-height: 1;
   }
 
-  body:not([data-deck-builder]) #cardModal :is(.modal-card-main, .modal-body) {
+  #cardModal :is(.modal-card-main, .modal-body) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
     margin-bottom: 0;
   }
 
-  body:not([data-deck-builder]) #cardModal :is(.modal-card-image-area, .modal-image-container) img {
+  #cardModal :is(.modal-card-image-area, .modal-image-container) img {
     display: block;
     width: 220px;
     max-width: 100%;
     margin-inline: auto;
   }
 
-  body:not([data-deck-builder]) #cardModal :is(.modal-card-info, .modal-info) {
+  #cardModal :is(.modal-card-info, .modal-info) {
     overflow-wrap: anywhere;
   }
 
-  body:not([data-deck-builder]) #modalPackSection {
+  #cardModal #modalPackSection {
     margin-top: 0;
     padding-top: 0;
     border-top: 0;

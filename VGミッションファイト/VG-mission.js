@@ -376,7 +376,7 @@
     }
     callIndex=null;state.phase=next;render();await announce(phaseNames[next]);
     if(mission?.learn && state.turn==='player') await LearnFight.coach(mission,next);
-    if(next==='ride' && mission?.learnRules?.personaRide && state.turn==='player' && !who.rideDeck.length){
+    if(next==='ride' && mission?.learnRules?.personaRide && state.turn==='player' && !who.rideDeck.some(id => !VGDeckRules.isOverTrigger(cards.get(id)))){
       const vg=cards.get(who.field.vanguard);
       if(vg && who.hand.some(id=>battle.canRide(id,false) && battle.skills.persona(who.field.vanguard,id)))
         await LearnFight.coach(mission,'ペルソナライド');

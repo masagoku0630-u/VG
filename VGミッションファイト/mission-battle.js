@@ -3,6 +3,7 @@ const MissionBattle = (() => {
   const front = ['frontLeft', 'vanguard', 'frontRight'];
   const back = ['backLeft', 'backCenter', 'backRight'];
   const metadata = typeof VGCardMetadata !== 'undefined' ? VGCardMetadata : (typeof module !== 'undefined' ? require('../VGカードリスト/card-metadata.js') : null);
+  const rideRules = typeof VGDeckRules !== 'undefined' ? VGDeckRules : require('../VGデッキ作成/VG-Deck-rules.js');
   const expand = entries => (entries || []).flatMap(e => Array(e.count).fill(e.cardId));
   function startingDeck(entries = []) {
     const deck = Array(entries.reduce((sum, e) => sum + e.count, 0)).fill(null);
@@ -24,13 +25,16 @@ const MissionBattle = (() => {
   }
   function start(mission, cards, customRules = []) {
     function side(data) {
+      const rideDeck = expand(data.remainingRide).filter(id => cards.get(id)?.name !== 'エネルギージェネレーター');
+      // 配置で指定された順序を使い、追加のオーバートリガーを一番下に置く。
+      rideDeck.sort((a, b) => Number(rideRules.isOverTrigger(cards.get(a))) - Number(rideRules.isOverTrigger(cards.get(b))));
       return {
         gauge: expand(data.gauge), removed: [], bind: expand(data.bind), field: { ...data.field }, markers: { ...data.markers }, hand: expand(data.hand), damage: expand(data.damage),
         damageDown: new Set((data.damage || []).flatMap(e => Array(e.count).fill(!!e.faceDown)).flatMap((down, i) => down ? [i] : [])),
         energy: Number.isInteger(data.energy) && data.energy >= 0 ? data.energy : 0,
         generator: expand(data.generator || data.ride).find(id => cards.get(id)?.name === 'エネルギージェネレーター'),
         soul: expand(data.soul), standRestricted: new Set(data.standRestricted || []), gifts: [],
-        rideDeck: expand(data.remainingRide).filter(id => cards.get(id)?.name !== 'エネルギージェネレーター'), drop: expand(data.drop), deck: startingDeck(data.remainingMain || data.remainingDeck), fixedDeckOrder: (data.remainingMain || data.remainingDeck || []).some(e => e.positions?.length),
+        rideDeck, drop: expand(data.drop), deck: startingDeck(data.remainingMain || data.remainingDeck), fixedDeckOrder: (data.remainingMain || data.remainingDeck || []).some(e => e.positions?.length),
         order: (data.order || []).flatMap(e => Array.from({ length: e.count }, () => ({ cardId: e.cardId, rested: e.condition === 'rest', standRestricted: !!e.standRestricted }))),
         locked: new Set(Object.keys(data.fieldConditions || {}).filter(slot => data.fieldConditions[slot] === 'locked')),
         rested: new Set(Object.keys(data.fieldConditions || {}).filter(slot => data.fieldConditions[slot] === 'rest')), turnPower: {}, critical: {}, persona: 0
@@ -407,7 +411,8 @@ const MissionBattle = (() => {
     }
     function canRide(id, fromDeck) {
       const who = state[state.turn], diff = grade(id) - (skills?skills.grade(who,'vanguard'):grade(who.field.vanguard));
-      return (!who.rezaRideOnly || cards.get(id)?.name.includes('レザエル')) && state.phase === 'ride' && unit(id) && (fromDeck ? diff === 1 && who.hand.length > 0 : diff === 0 || diff === 1);
+      return (!who.rezaRideOnly || cards.get(id)?.name.includes('レザエル')) && state.phase === 'ride' && unit(id)
+        && (fromDeck ? !rideRules.isOverTrigger(cards.get(id)) && diff === 1 && who.hand.length > 0 : diff === 0 || diff === 1);
     }
     function hasRideOption() {
       const who = state[state.turn];

@@ -23,13 +23,29 @@ const VGCardMetadata = (() => {
   const defaultPersonaIcon = card => allowsPersonaIcon(card) && isDNumber(number(card));
   const personaIcon = card => allowsPersonaIcon(card) && (card.personaRideIcon ?? defaultPersonaIcon(card));
   const gift = card => giftTypes.includes(card.imaginaryGift) ? card.imaginaryGift : '';
+  function normalizeNation(card, supported = regulations(card)) {
+    if (!supported.includes('D')) return card;
+    const type = String(card.cardType || '');
+    const target = /オーダー/.test(type) ? 'なし' : /ユニット$/.test(type) ? '無国家' : '';
+    if (!target) return card;
+    const replace = value => value === 'なし' || value === '無国家' ? target : value;
+    const previous = card.nation;
+    if (Array.isArray(previous)) {
+      if (!previous.some(value => replace(value) !== value)) return card;
+      return { ...card, nation: [...new Set(previous.map(replace))] };
+    }
+    const nation = replace(previous);
+    return nation === previous ? card : { ...card, nation };
+  }
   function normalize(card) {
     const supported = regulations(card);
-    return { ...card, regulations: supported, vStandard: supported.includes('V'),
-      personaRideIcon: personaIcon(card), imaginaryGift: gift(card) };
+    return {
+      ...normalizeNation(card, supported), regulations: supported, vStandard: supported.includes('V'),
+      personaRideIcon: personaIcon(card), imaginaryGift: gift(card)
+    };
   }
   const hidesTrigger = (format, type) => ((format === 'D' || format === 'V') && type === 'スタンド')
     || (format === 'V' && type === 'オーバー');
-  return { number, isDNumber, isVNumber, markerGift, regulations, allowsPersonaIcon, defaultPersonaIcon, personaIcon, gift, normalize, hidesTrigger };
+  return { number, isDNumber, isVNumber, markerGift, regulations, allowsPersonaIcon, defaultPersonaIcon, personaIcon, gift, normalizeNation, normalize, hidesTrigger };
 })();
 if (typeof module !== 'undefined') module.exports = VGCardMetadata;

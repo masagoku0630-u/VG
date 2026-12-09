@@ -1224,24 +1224,28 @@ body:has(.character-popup-overlay) {
 
 
   .deck-card-detail-popup {
-    width: 90%;
-    height: auto;
-    max-height: 90vh;
-    padding: 30px;
-    max-width: 1000px;
-}
+    width: 95%;
+    padding: 62px 20px 20px;
+    scrollbar-gutter: stable both-edges;
+  }
 
 
   .deck-card-detail-popup-top {
-    flex-direction: column;
-    gap: 30px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding-top: 0;
   }
 
 
   .deck-card-detail-popup-image {
-    width: 370px;
+    width: 220px;
     max-width: 100%;
     margin: 0 auto;
+  }
+
+  .deck-card-detail-popup-info {
+    overflow-wrap: anywhere;
   }
 
   .deck-card-detail-popup-name {
@@ -1539,12 +1543,16 @@ body:has(.character-popup-overlay) {
 @keyframes character-photo-slide { from { transform: translateX(0); } to { transform: translateX(var(--slide-distance, 0px)); } }
 .character-media button, .character-video-dialog button { padding: 10px 14px; margin-top: 10px; cursor: pointer; border: 1px solid #bac5d6; border-radius: 8px; background: #fff; color: #192c49; font: inherit; }
 .character-video-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 14px; }
-.character-video-list button { overflow: hidden; text-align: left; }
+.character-video-list button { min-width: 0; overflow: hidden; text-align: left; }
 .character-video-list img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; display: block; }
-.character-video-list span { display: block; margin-top: 8px; overflow-wrap: anywhere; }
+.character-video-label { display: flex; align-items: baseline; gap: 8px; }
+.character-video-list img + .character-video-label { margin-top: 8px; }
+.character-video-title { min-width: 0; overflow-wrap: anywhere; text-wrap: pretty; }
 .character-video-dialog { margin: auto; width: min(900px, 92vw); max-height: 90vh; overflow: auto; padding: 20px; border: 0; border-radius: 12px; background: #fff; color: #192c49; }
 .character-video-dialog::backdrop { background: #000b; }
 .character-video-dialog video { display: block; width: 100%; max-height: 65vh; background: black; }
+.character-video-dialog iframe { display: block; width: 100%; aspect-ratio: 16 / 9; min-height: 200px; max-height: 65vh; border: 0; }
+.character-video-dialog iframe + a { display: inline-block; margin-top: 12px; text-decoration: underline; }
 .character-video-dialog h3 { margin: 12px 0; overflow-wrap: anywhere; }
 .character-video-dialog video:fullscreen { max-height: none; height: 100%; object-fit: contain; }
 /* 立ち絵と情報欄を上段、写真・動画を全幅の下段に配置する。 */
@@ -1589,12 +1597,129 @@ body:has(.character-popup-overlay) {
 }
 /* 再現デッキ内のカード詳細をVG-listと同じ寸法にする。 */
 .deck-card-detail-popup-image { flex-shrink: 0; }
-@media (max-width: 600px) {
-  .deck-card-detail-popup { width: 95%; padding: 20px; }
-  .deck-card-detail-popup-image { width: 220px; margin: 0 auto; }
-}
 .saved-deck.saved-deck-incomplete { outline: 3px solid #c17b00; outline-offset: -3px; }
 .saved-deck .saved-deck-warning, .deck-recipe-popup .saved-deck-warning { display: block; margin-top: 10px; padding: 8px 12px; border-radius: 6px; background: #fff3cc; color: #704500; font-weight: 700; font-size: 13px; }
+
+#trialDeckList {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 18px;
+  margin: 20px auto 0;
+}
+.trial-deck-card {
+  --trial-accent: #465971;
+  flex: 0 1 366px;
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #d8dee7;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #fff;
+  color: #17243a;
+  text-decoration: none;
+  box-shadow: 0 3px 12px rgba(25, 42, 67, .08);
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+.trial-deck-card[data-nation="ドラゴンエンパイア"] { --trial-accent: #b33438; }
+.trial-deck-card[data-nation="ダークステイツ"] { --trial-accent: #674290; }
+.trial-deck-card[data-nation="ブラントゲート"] { --trial-accent: #2b698a; }
+.trial-deck-card[data-nation="ケテルサンクチュアリ"] { --trial-accent: #8a5b19; }
+.trial-deck-card[data-nation="ストイケイア"] { --trial-accent: #2d7252; }
+.trial-deck-card[data-nation="リリカルモナステリオ"] { --trial-accent: #a83870; }
+.trial-deck-card:hover,
+.trial-deck-card:focus-visible {
+  border-color: var(--trial-accent);
+  color: #17243a;
+  box-shadow: 0 6px 20px rgba(25, 42, 67, .16);
+}
+.trial-deck-card:focus-visible {
+  outline: 2px solid var(--trial-accent);
+  outline-offset: 3px;
+}
+.trial-deck-cover {
+  aspect-ratio: 16 / 9;
+  background: #f2f4f7;
+}
+.trial-deck-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.trial-deck-info {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 13px 58px 15px 16px;
+  border-top: 3px solid var(--trial-accent);
+  overflow-wrap: anywhere;
+}
+.trial-deck-code {
+  color: var(--trial-accent);
+  font-size: .78rem;
+  font-weight: 700;
+}
+.trial-deck-title {
+  font-size: 1rem;
+  line-height: 1.45;
+}
+.trial-deck-affiliation {
+  margin-top: auto;
+  color: #4a576a;
+  font-size: .82rem;
+}
+.trial-deck-arrow {
+  position: absolute;
+  inset: 50% 14px auto auto;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid #d8dee7;
+  border-radius: 50%;
+  color: var(--trial-accent);
+}
+.trial-deck-arrow::before {
+  content: "";
+  width: 8px;
+  height: 12px;
+  background: currentColor;
+  clip-path: polygon(18% 0, 0 12%, 65% 50%, 0 88%, 18% 100%, 100% 50%);
+}
+.trial-deck-card:hover .trial-deck-arrow,
+.trial-deck-card:focus-visible .trial-deck-arrow {
+  border-color: var(--trial-accent);
+  background: var(--trial-accent);
+  color: #fff;
+}
+@media (max-width: 768px) {
+  #trialDeckList {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .trial-deck-card { border-radius: 9px; }
+  .trial-deck-info { gap: 4px; padding: 9px 29px 10px 8px; }
+  .trial-deck-code { font-size: .7rem; }
+  .trial-deck-title { font-size: clamp(.78rem, 3.55vw, .875rem); }
+  .trial-deck-affiliation { font-size: clamp(.7rem, 3.2vw, .75rem); }
+  .trial-deck-arrow {
+    right: 5px;
+    width: 20px;
+    height: 20px;
+  }
+  .trial-deck-arrow::before { width: 5px; height: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trial-deck-card { transition: none; }
+}
 .regulation-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
 .regulation-buttons button, .clan-selection-card { padding: 20px 12px; border: 2px solid #d6deea; border-radius: 10px; background: #fff; color: #182b49; font: inherit; font-weight: 700; cursor: pointer; }
 .regulation-buttons button[aria-pressed="true"] { background: #182b49; color: #fff; border-color: #182b49; }

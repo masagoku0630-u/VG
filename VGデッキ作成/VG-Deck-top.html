@@ -5,11 +5,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ヴァンガード デッキ作成</title>
-  <link rel="stylesheet" href="../../reset.css">
+  <link rel="stylesheet" href="../assets/reset.css">
   <link rel="stylesheet" href="../header.css">
   <link rel="stylesheet" href="VG-Deck-top.css?v=20261016-gift1">
   <link rel="stylesheet" href="VG-Deck-menu.css?v=20261016-gift1">
-<script src="../../card-catalog.js"></script></head>
+<script src="../assets/card-catalog.js" data-card-folder="../VGカードリスト/"></script>  <link rel="stylesheet" href="../assets/portfolio-return.css">
+</head>
 
 
 <body class="deck-top">
@@ -90,8 +91,6 @@
   ======================================== -->
 
   <main class="deck-top-main">
-    <section class="saved-decks"><h2>トライアルデッキから作成</h2><p>登録されたトライアルデッキを読み込んで編集できます。</p><div id="trialDeckList"></div><p id="trialDeckStatus" role="status"></p></section>
-
     <section class="saved-decks" aria-labelledby="savedDeckTitle">
       <h2 id="savedDeckTitle">保存したデッキ</h2>
       <p>保存したデッキを自動で読み込みます。ボタンを選択すると内容の確認・再編集ができます。</p>
@@ -133,6 +132,12 @@
         <button type="button" data-regulation="Pスタンダード" aria-pressed="false">Pスタンダード</button>
       </div>
       <p id="selected-regulation" class="regulation-summary" aria-live="polite">Dスタンダード：国家を選択してください。</p>
+    </section>
+    <section id="trial-deck-selection" class="saved-decks" aria-labelledby="trialDeckTitle">
+      <h2 id="trialDeckTitle">トライアルデッキから作成</h2>
+      <p>登録されたトライアルデッキを読み込んで編集できます。</p>
+      <div id="trialDeckList"></div>
+      <p id="trialDeckStatus" role="status"></p>
     </section>
     <section id="nation-selection" class="selection-section">
 
@@ -301,6 +306,8 @@
   <script src="VG-Deck-rules.js?v=20261016-gift1"></script>
   <script src="VG-Deck-saved.js?v=20261016-gift1"></script>
 <script src="../header.js"></script>
-<script src="VG-template-store.js"></script><script src="VG-trial-list.js"></script></body>
+  <script src="../VG商品別フォルダ/VG-products.js"></script>
+  <script src="VG-template-store.js"></script><script src="VG-trial-list.js"></script>  <script src="../assets/portfolio-return.js" defer></script>
+</body>
 
 </html>

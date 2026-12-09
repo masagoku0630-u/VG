@@ -426,7 +426,7 @@ button#registerButton:active {
   上書きするカード番号入力欄
 ======================================== */
 
-#overwriteCardId {
+#overwriteCardId, #deleteCardId {
   width: 100%;
   box-sizing: border-box;
   padding: 10px;
