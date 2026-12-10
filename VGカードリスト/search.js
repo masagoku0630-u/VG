@@ -70,6 +70,10 @@ const SHOW_DELETE_BUTTON = false;
 // ========================================
 
 const CARD_PACKS = {
+  "VL-BT01": "【VL-BT01】 魔導降臨",
+  "VL-SS02": "【VL-SS02】 月導ヨル",
+  "VL-SS01": "【VL-SS01】 道夢アルカ",
+  "DZ-SS23": "【DZ-SS23】 トリプルドライブブースター Dクライマックス",
   "DZ-SS23": "【DZ-SS23】 トリプルドライブブースター Dクライマックス",
   "DZ-SS22": "【DZ-SS22】 ランダムマスターデッキ 26人の先導者",
   "DZ-SS21": "【DZ-SS21】 Stride Deckset Ahsha",

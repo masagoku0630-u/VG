@@ -8,9 +8,12 @@
   <title>ヴァンガード カード登録</title>
   <link rel="stylesheet" href="../assets/reset.css">
   <link rel="stylesheet" href="register.css?v=persona-toggle">
-<meta name="robots" content="noindex,nofollow"><script src="../assets/card-catalog.js" data-card-folder="../VGカードリスト/"></script></head>
+  <meta name="robots" content="noindex,nofollow">
+  <script src="../assets/card-catalog.js" data-card-folder="../VGカードリスト/"></script>
+</head>
 
-<body><nav aria-label="管理用ナビゲーション" style="padding:12px 20px"><a href="../登録・開発/index.html">登録・開発トップへ</a></nav>
+<body>
+  <nav aria-label="管理用ナビゲーション" style="padding:12px 20px"><a href="../登録・開発/index.html">登録・開発トップへ</a></nav>
 
   <!-- ========================================
     ページタイトル
@@ -149,6 +152,10 @@
 
       <option value="ライドデッキクレスト">
         ライドデッキクレスト
+      </option>
+
+      <option value="クレスト">
+        クレスト
       </option>
 
       <option value="マーカー">
@@ -508,7 +515,9 @@
       <label id="imaginaryGiftField" hidden>イマジナリーギフト
         <select id="imaginaryGift">
           <option value="">なし</option>
-          <option>フォース</option><option>アクセル</option><option>プロテクト</option>
+          <option>フォース</option>
+          <option>アクセル</option>
+          <option>プロテクト</option>
         </select>
       </label>
     </div>
@@ -666,7 +675,7 @@
     </label>
 
     <textarea id="effect" placeholder="カードの効果を入力してください"></textarea>
-    
+
 
 
     <!-- ========================================
@@ -680,9 +689,12 @@
     <dialog id="relation-picker" aria-labelledby="relation-title">
       <h2 id="relation-title"></h2>
       <input type="search" aria-label="カード名・番号で検索" placeholder="カード名・番号で検索">
-      <label>グレード <select id="relation-grade"><option value="">すべて</option></select></label>
+      <label>グレード <select id="relation-grade">
+          <option value="">すべて</option>
+        </select></label>
       <button type="button" id="relation-close">選択を終える</button>
-      <p role="status"></p><div class="relation-grid"></div>
+      <p role="status"></p>
+      <div class="relation-grid"></div>
     </dialog>
     <button id="registerButton" type="button">
       カードを登録
@@ -749,8 +761,11 @@
 
 
   <script src="../assets/registration-inputs.js"></script>
-  <script src="card-sort.js"></script><script src="../VGデッキ作成/VG-Deck-rules.js"></script><script src="register-relations.js?v=shared-card-catalog"></script><script src="register-copy.js?v=shared-card-catalog"></script>
-  
+  <script src="card-sort.js"></script>
+  <script src="../VGデッキ作成/VG-Deck-rules.js"></script>
+  <script src="register-relations.js?v=shared-card-catalog"></script>
+  <script src="register-copy.js?v=shared-card-catalog"></script>
+
 </body>
 
 </html>

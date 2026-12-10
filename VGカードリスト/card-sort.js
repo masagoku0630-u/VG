@@ -1,4 +1,7 @@
 const CARD_SET_ORDER = [
+  "VL-BT01",
+  "VL-SS02",
+  "VL-SS01",
   "DZ-SS23",
   "DZ-SS22",
   "DZ-SS21",
