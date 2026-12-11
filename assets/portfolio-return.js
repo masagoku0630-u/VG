@@ -8,13 +8,17 @@
   let portfolioHome = script.dataset.portfolioHome;
   if (!portfolioHome && embeddedStart !== -1) {
     // ポートフォリオ内へコピーした版では、同じサイトのトップへ戻る。
-    portfolioHome = new URL(assets.pathname.slice(0, embeddedStart + 1) + 'top.html', assets).href;
+    portfolioHome = new URL(assets.pathname.slice(0, embeddedStart + 1) + 'index.html', assets).href;
+  }
+  if (!portfolioHome && isLocal && /\/(?:VG|DM|WS|YGO|PKM|card%20game%20top)\/assets\/$/i.test(assets.pathname)) {
+    portfolioHome = new URL('../../PF/index.html', assets).href;
   }
   if (!portfolioHome && location.protocol === 'file:' && workspaceStart !== -1) {
     const sibling = 'まなりん/ポートフォリオサイト/top.html';
     portfolioHome = new URL(assets.pathname.slice(0, workspaceStart + 1) + sibling, assets).href;
   }
-  if (!portfolioHome && isLocal) portfolioHome = 'http://127.0.0.1:4173/';
+  if (!portfolioHome && isLocal && location.port === '4174') portfolioHome = 'http://127.0.0.1:4173/';
+  portfolioHome ||= 'https://masagoku0630-u.github.io/PF/';
 
   const nav = document.querySelector('.site-header .global-nav');
   const homeFooter = document.querySelector('.home-footer');
@@ -23,6 +27,7 @@
   function createReturnLink() {
     const link = document.createElement('a');
     link.className = 'portfolio-return';
+    link.href = portfolioHome;
     link.textContent = returnLabel;
     return link;
   }
@@ -30,15 +35,24 @@
   if (nav && !script.hasAttribute('data-footer-only')) {
     const games = document.createElement('a');
     games.className = 'game-selection-link';
-    games.href = new URL('../game-selection.html', assets).href;
+    games.href = typeof gameSelectionURL === 'string' ? gameSelectionURL : new URL('../game-selection.html', assets).href;
     games.textContent = 'ゲーム選択に戻る';
     const decks = nav.querySelector('a[href$="-Deck-top.html"]');
     if (decks) decks.after(games);
     else nav.append(games);
-    if (portfolioHome) games.after(createReturnLink());
+    games.after(createReturnLink());
   }
-  if (!portfolioHome) return;
-  if (homeFooter) homeFooter.append(createReturnLink());
+  if (homeFooter) {
+    const games = homeFooter.querySelector('a[href]');
+    if (games) {
+      const actions = document.createElement('div');
+      actions.className = 'home-footer-actions';
+      games.replaceWith(actions);
+      actions.append(games, createReturnLink());
+    } else {
+      homeFooter.append(createReturnLink());
+    }
+  }
   const links = document.querySelectorAll('a.portfolio-return');
   if (!links.length) return;
   const bubbleImage = new Image();

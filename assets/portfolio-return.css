@@ -22,6 +22,12 @@
 }
 
 .home-footer { align-items: center; }
+.home-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
 
 .portfolio-return-footer .portfolio-return:hover,
 .home-footer .portfolio-return:hover { background: #f4ebff; }

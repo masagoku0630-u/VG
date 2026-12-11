@@ -18,10 +18,7 @@
   });
 
   const assets = new URL('assets/', document.currentScript.src);
-  const products = new URL('../VG商品別フォルダ/', assets);
-  if (!location.pathname.startsWith(products.pathname)) return;
-
-  // 商品詳細ページは共通ヘッダーから戻るリンクを読み込む。
+  // 共通ヘッダーを使うページにスマホ用の戻るリンクを読み込む。
   document.addEventListener('DOMContentLoaded', () => {
     if (document.querySelector('script[src$="/portfolio-return.js"]')) return;
     const style = document.createElement('link');
@@ -29,6 +26,7 @@
     style.href = new URL('portfolio-return.css', assets).href;
     const script = document.createElement('script');
     script.src = new URL('portfolio-return.js', assets).href;
-    document.head.append(style, script);
+    if (!document.querySelector('link[href$="/portfolio-return.css"]')) document.head.append(style);
+    document.head.append(script);
   });
 })();
