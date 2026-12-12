@@ -86,7 +86,7 @@
   VGTemplateStore.load('trial').then(async rows => {
     const trials = rows.filter(VGTemplateStore.isListedTrial);
     if (trials.length > 1) {
-      const products = await VGProducts.load().catch(() => []);
+      const products = await VGProducts.load({fresh: false}).catch(() => []);
       const dates = new Map(products.filter(product => product.category === 'deck' && product.date)
         .map(product => [normalizeCode(product.productCode), product.date]));
       trials.sort((a, b) => {

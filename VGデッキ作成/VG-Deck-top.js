@@ -877,7 +877,7 @@ async function loadDeckRecipes() {
 
   try {
 
-    deckRecipes = await VGDeckRecipes.load();
+    deckRecipes = await VGDeckRecipes.load({fresh: false});
 
   } catch (error) {
 

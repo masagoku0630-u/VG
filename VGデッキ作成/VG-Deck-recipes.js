@@ -41,8 +41,8 @@ function parseRecipeJsonc(text) {
 
 
 // レシピ選択・デッキ作成ホーム・登録画面は同じJSONを読む。
-async function load() {
-  return VGRecipeStore.load();
+async function load(options) {
+  return VGRecipeStore.load(options);
 }
 // メインデッキの採用枚数を集計。未登録カードも集計から落とさない。
 function gradeSummary(entries, getCard) {

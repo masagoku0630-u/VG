@@ -153,8 +153,8 @@ const VGRecipeStore = (() => {
     const recipes = merge(merge(published, local.recipes.map(currentEpisode)), pending);
     return sortRecipes(recipes.filter(recipe => !deletedRecipeIds.has(recipe.recipeId)));
   }
-  async function load() {
-    const response = await CardCatalog.fetch(sourceURL, {cache:'no-store'});
+  async function load({fresh = true} = {}) {
+    const response = await CardCatalog.fetch(sourceURL, fresh ? {cache:'no-store'} : undefined);
     if (!response.ok) throw new Error(fileName + 'を読み込めませんでした。');
     let data;
     try {

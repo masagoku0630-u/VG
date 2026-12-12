@@ -10,8 +10,9 @@ const VGProducts=(()=>{
    return copy.textContent.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
  }
  function parse(html){const blocks=html.match(/<article\b[^>]*class="[^"]*product-card[^"]*"[\s\S]*?<\/article>/g)||[];const ids=new Set();return blocks.map((markup,i)=>{const doc=new DOMParser().parseFromString(markup,'text/html'),el=doc.querySelector('article');const text=sel=>el.querySelector(sel)?.textContent.trim()||'';const title=lines(el.querySelector('h3')).join('\n');const productCode=el.dataset.productCode||text('h3').match(/【(.*?)】/)?.[1]||'product-'+(i+1);let id=productCode;if(ids.has(id))id+='-'+(i+1);ids.add(id);const releaseText=text('.release-date'),m=releaseText.match(/(\d{4})\/(\d{1,2})\/(\d{1,2})/);return {includedNations:[...el.querySelectorAll('.product-nations .product-affiliation-name')].map(n=>n.textContent).join('\n'),includedClans:[...el.querySelectorAll('.product-clans .product-affiliation-name')].map(n=>n.textContent).join('\n'),id,productCode,title,name:el.querySelector('img')?.alt.trim()||'',image:el.querySelector('img')?.getAttribute('src')||'',link:el.querySelector('a')?.getAttribute('href')||'',category:el.querySelector('.product-type').classList.contains('booster')?'booster':'deck',date:m?m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0'):'',releaseText,price:lines(el.querySelector('.price strong')).join('\n'),regulation:el.classList.contains('v-standard')?'V':el.classList.contains('g-era')?'P':'D',markup};});}
- async function load() {
-   const response = await fetch(url('VG-goods-top.html'), {cache:'no-store'});
+ async function load({fresh = true} = {}) {
+   const sourceURL = url('VG-goods-top.html');
+   const response = fresh ? await fetch(sourceURL, {cache:'no-store'}) : await BrowserData.cachedFetch(sourceURL);
    if (!response.ok) throw Error('商品一覧HTMLを読み込めません');
    source = await response.text();
    const products = parse(source);

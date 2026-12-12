@@ -1981,8 +1981,7 @@ function displayCards(
   // カードを1枚ずつ表示
   // ========================================
 
-  const fragment = document.createDocumentFragment();
-  sortedCards.forEach(
+  CardCatalog.renderCardList(cardList, sortedCards,
     function (card) {
 
       const div =
@@ -2135,13 +2134,9 @@ function displayCards(
       // カード一覧に追加
       // ========================================
 
-      fragment.appendChild(
-        div
-      );
-
+      return div;
     }
   );
-  cardList.replaceChildren(fragment);
 
 }
 

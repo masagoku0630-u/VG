@@ -25,6 +25,39 @@ const BrowserData = {
   async save(key, value) {
     try { localStorage.setItem(key, JSON.stringify(value)); }
     catch { await this.request('card-site-data', 'backups', store => store.put(value, key), {write: true}); }
+  },
+  async cachedFetch(input) {
+    if (typeof caches === 'undefined') return fetch(input, {cache: 'no-cache'});
+    const url = new URL(input, document.baseURI);
+    if (!['http:', 'https:'].includes(url.protocol) || url.origin !== location.origin) {
+      return fetch(input, {cache: 'no-cache'});
+    }
+    url.hash = '';
+    const cache = await caches.open('tcg-public-data-v1').catch(() => null);
+    const cached = await cache?.match(url.href).catch(() => null);
+    const age = Date.now() - Number(cached?.headers.get('X-Tcg-Cached-At'));
+    const freshFor = 15 * 60 * 1000;
+    const offlineFor = 24 * 60 * 60 * 1000;
+    if (cached && age >= 0 && age < freshFor) return cached;
+    const fallback = cached && age >= 0 && age < offlineFor ? cached : null;
+
+    try {
+      const response = await fetch(input, {cache: 'no-cache'});
+      if (fallback && response.status >= 500) return fallback;
+      if (cache && response.status === 200 && response.body && !response.redirected) {
+        const headers = new Headers(response.headers);
+        headers.set('X-Tcg-Cached-At', String(Date.now()));
+        headers.delete('Content-Encoding');
+        headers.delete('Content-Length');
+        const entry = new Response(response.clone().body, {headers});
+        // 初回の表示をキャッシュへの書き込みで待たせない。
+        cache.put(url.href, entry).catch(() => {});
+      }
+      return response;
+    } catch (error) {
+      if (fallback) return fallback;
+      throw error;
+    }
   }
 };
 
@@ -32,6 +65,7 @@ const cardCatalogScript = typeof document === 'undefined' ? null : document.curr
 const cardCatalogImageBase = cardCatalogScript?.dataset.cardFolder
   ? new URL(cardCatalogScript.dataset.cardFolder, cardCatalogScript.src)
   : null;
+const cardListObservers = new WeakMap();
 const cardCatalogProductPath = '../VG商品別フォルダ/';
 const cardCatalogProductBase = cardCatalogImageBase && new URL(cardCatalogProductPath, cardCatalogImageBase);
 const cardCatalogArchivePath = cardCatalogProductPath + encodeURIComponent('登録カード画像');
@@ -174,7 +208,7 @@ const CardCatalog = {
     }
   },
   async fetch(input, options) {
-    const response = await fetch(input, options);
+    const response = await (options ? fetch(input, options) : BrowserData.cachedFetch(input));
     if (!response.ok) return response;
     let raw;
     const index = () => raw ??= response.json();
@@ -193,7 +227,8 @@ const CardCatalog = {
         }
         const base = response.url || new URL(input, document.baseURI);
         async function readPart(part) {
-          const file = await fetch(new URL(part, base), options);
+          // パーツ名は内容のハッシュを含む。管理画面では指定された更新条件を優先する。
+          const file = await fetch(new URL(part, base), options || {cache: 'force-cache'});
           if (!file.ok) throw Error('分割JSONを読み込めませんでした。 ' + part);
           const batch = await file.json();
           if (!Array.isArray(batch)) throw Error('分割JSONの内容が不正です。 ' + part);
@@ -229,5 +264,43 @@ const CardCatalog = {
         return data.field === 'recipes' ? {...data.metadata, recipes: ordered} : resolveImages(ordered);
       }
     };
+  },
+  renderCardList(container, rows, renderCard, batchSize = 60) {
+    cardListObservers.get(container)?.disconnect();
+    cardListObservers.delete(container);
+    if (typeof IntersectionObserver === 'undefined' || document.body.hasAttribute('data-deck-builder')) {
+      batchSize = rows.length;
+    }
+    let shown = 0;
+    function nextBatch() {
+      const fragment = document.createDocumentFragment();
+      const end = Math.min(shown + batchSize, rows.length);
+      for (; shown < end; shown++) fragment.append(renderCard(rows[shown]));
+      return fragment;
+    }
+    container.replaceChildren(nextBatch());
+    if (shown === rows.length) return;
+
+    const end = document.createElement('span');
+    end.className = 'card-list-end';
+    end.setAttribute('aria-hidden', 'true');
+    container.append(end);
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!end.isConnected) {
+        observer.disconnect();
+        if (cardListObservers.get(container) === observer) cardListObservers.delete(container);
+        return;
+      }
+      if (!entry.isIntersecting) return;
+      end.before(nextBatch());
+      observer.unobserve(end);
+      if (shown < rows.length) observer.observe(end);
+      else {
+        end.remove();
+        cardListObservers.delete(container);
+      }
+    }, {rootMargin: '0px 0px 240px'});
+    cardListObservers.set(container, observer);
+    observer.observe(end);
   }
 };
