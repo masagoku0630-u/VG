@@ -145,43 +145,35 @@ document.addEventListener("submit", normalizeEffectInputs, true);
   function bindBackup(options) {
     const exportButton = document.getElementById("exportJsonButton");
     const importInput = document.getElementById("importJsonInput");
-    if (exportButton) exportButton.textContent = "JSONバックアップをダウンロード";
+    if (exportButton) exportButton.textContent = "公開JSONに上書き保存";
     async function exportJson() {
       if (exportButton.disabled) return;
       exportButton.disabled = true;
       let db;
       try {
-        const response = await CardCatalog.fetch(options.sourceUrl || "cards_data.json", { cache: "no-store" });
-        if (!response.ok) throw new Error("現在のJSONを取得できないため、書き出しを中止しました。");
-        const publishedCards = await response.json();
-        if (!Array.isArray(publishedCards) || publishedCards.some(card => !card || typeof card.cardId !== "string" || !card.cardId.trim() || !options.isCard(card))) {
-          throw new Error("現在のJSONのカード形式が不正です。");
-        }
-        if (new Set(publishedCards.map(card => card.cardId)).size !== publishedCards.length) {
-          throw new Error("現在のJSONに重複するカード番号があります。");
-        }
-        db = await options.openDatabase();
-        const localCards = (await readAll(db, options.storeName)).map(normalizeEffectCard);
-        if (localCards.some(card => !card || typeof card.cardId !== "string" || !card.cardId.trim()
-          || (card.catalogDeleted !== true && !options.isCard(card)))) {
-          throw new Error("ブラウザ内のカード形式が不正です。");
-        }
-        await CardCatalog.preferPublishedImages(localCards, publishedCards);
-        const cards = mergeExportCards(publishedCards, localCards).map(VGCardMetadata.normalize);
-        if (!cards.length && !localCards.some(card => card.catalogDeleted === true)) {
-          alert("保存するカードデータがありません。"); return;
-        }
-        await CardCatalog.convertExportImages(cards);
-        const json = '[' + cards.map(card => JSON.stringify(card)).join(',\n') + ']\n';
-        const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
-        const link = document.createElement("a");
-        link.href = url; link.download = options.fileName;
-        document.body.appendChild(link); link.click(); link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        alert("JSONバックアップのダウンロードを開始しました（" + cards.length + "件）。\nダウンロードしたJSONで、元フォルダの同名ファイルを置き換えてください。");
+        const cards = await JsonPublisher.publish("VGカードリスト/" + options.fileName, async publishedCards => {
+          if (!Array.isArray(publishedCards) || publishedCards.some(card => !card || typeof card.cardId !== "string" || !card.cardId.trim() || typeof card.name !== 'string' || !card.name.trim() || !options.isCard(card))) {
+            throw new Error("現在のJSONのカード形式が不正です。");
+          }
+          if (new Set(publishedCards.map(card => card.cardId)).size !== publishedCards.length) {
+            throw new Error("現在のJSONに重複するカード番号があります。");
+          }
+          db = await options.openDatabase();
+          const localCards = (await readAll(db, options.storeName)).map(normalizeEffectCard);
+          if (localCards.some(card => !card || typeof card.cardId !== "string" || !card.cardId.trim()
+            || (card.catalogDeleted !== true && (typeof card.name !== 'string' || !card.name.trim() || !options.isCard(card))))) {
+            throw new Error("ブラウザ内のカード形式が不正です。");
+          }
+          await CardCatalog.preferPublishedImages(localCards, publishedCards);
+          const cards = mergeExportCards(publishedCards, localCards).map(VGCardMetadata.normalize);
+          if (!cards.length) throw Error("カードが0件になるため、上書きを中止しました。");
+          await CardCatalog.convertExportImages(cards);
+          return cards;
+        }, cards => '[' + cards.map(card => JSON.stringify(card)).join(',\n') + ']');
+        alert("公開用JSONを上書きしました（" + cards.length + "件）。表示ページを再読み込みしてください。");
       } catch (error) {
         console.error(error);
-        alert("JSONの書き出しに失敗しました。\n" + (error.message || error));
+        alert("公開JSONを更新できませんでした。\n" + (error.message || error));
       } finally {
         if (db && options.closeDatabase) db.close();
         exportButton.disabled = false;
@@ -294,7 +286,7 @@ deleteCardForm.addEventListener("submit", async event => {
     }
     VGRegistrationCatalog.clearWarning();
     deleteCardIdInput.value = "";
-    deleteCardStatus.textContent = `「${card.name}」を削除しました。配信用JSONにも反映するには、バックアップをダウンロードしてください。`;
+    deleteCardStatus.textContent = `「${card.name}」を削除しました。配信用JSONにも反映するには「公開JSONに上書き保存」を押してください。`;
   } catch (error) {
     deleteCardStatus.textContent = "カードを削除できませんでした。" + error.message;
   } finally {
@@ -2804,7 +2796,6 @@ CardRegistration.bindBackup({
   },
   storeName: STORE_NAME,
   fileName: "cards_data.json", otherFileName: "DM-cards_data.json",
-  sourceUrl: "cards_data.json",
   isCard: card => !("sideA" in card || "civilization" in card || "cardTypes" in card)
     && ("nation" in card || "grade" in card || "clan" in card)
 });

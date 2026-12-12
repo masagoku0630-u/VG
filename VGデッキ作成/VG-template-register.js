@@ -61,10 +61,15 @@
         if (rideErrors.length) throw Error(rideErrors.join('\n'));
         if (row.published) { if (row.regulation === 'Dスタンダード' ? !nations.includes(row.nation) : !VGDeckRules.clans.includes(row.clan)) throw Error('国家またはクランを選択してください'); const errors = VGDeckRules.validate(row, byId, true); if (errors.length) throw Error('公開前に修正してください：\n' + errors.join('\n')); }
       }
-      const id = trigger ? row.name : row.id; if (rows.some(r => (trigger ? r.name : r.id) === id && id !== editing)) throw Error('同じ名前の登録があります。登録済みから選んで編集してください'); const next = rows.filter(r => (trigger ? r.name : r.id) !== editing); next.push(row); await VGTemplateStore.save(type, next); rows = next; choices(); $('existing').value = id; edit(id); $('status').textContent = '保存しました。配布用には全登録をJSONに書き出してください。';
+      const id = trigger ? row.name : row.id; if (rows.some(r => (trigger ? r.name : r.id) === id && id !== editing)) throw Error('同じ名前の登録があります。登録済みから選んで編集してください'); const next = rows.filter(r => (trigger ? r.name : r.id) !== editing); next.push(row); await VGTemplateStore.save(type, next, trigger && editing !== id ? editing : undefined); rows = next; choices(); $('existing').value = id; edit(id); $('status').textContent = '保存しました。公開用JSONへ反映するには上書き保存を押してください。';
     } catch (e) { $('status').textContent = e.message; } finally { $('save').disabled = false; }
   };
-  $('export').onclick = () => { try { VGTemplateStore.download(type, rows); $('status').textContent = '保存済みの全登録を出力しました。未保存の編集は含みません。'; } catch (e) { $('status').textContent = e.message; } };
+  $('export').onclick = async () => {
+    $('export').disabled = true;
+    try { await VGTemplateStore.publish(type, rows); $('status').textContent = '公開用JSONを上書きしました。'; }
+    catch (e) { $('status').textContent = e.message; }
+    finally { $('export').disabled = false; }
+  };
   $('import').onchange = async e => { try { if (!e.target.files[0]) return; const incoming = VGTemplateStore.validate(type, JSON.parse(await e.target.files[0].text())); const map = new Map(rows.map(r => [trigger ? r.name : r.id, r])); incoming.forEach(r => map.set(trigger ? r.name : r.id, r)); const next = [...map.values()]; await VGTemplateStore.save(type, next); rows = next; choices(); edit(''); $('status').textContent = '読み込みました。'; } catch (err) { $('status').textContent = err.message; } finally { e.target.value = ''; } };
   try { const response = await CardCatalog.fetch('../VGカードリスト/cards_data.json', { cache: 'no-store' }); if (!response.ok) throw Error('カードJSONを読み込めません'); cards = await response.json(); byId = new Map(cards.map(c => [c.cardId, c])); for (const c of cards.filter(c => !trigger || c.cardType === 'トリガーユニット')) $('cardOptions').append(new Option(c.name, c.cardId)); rows = await VGTemplateStore.load(type); choices(); edit(''); } catch (e) { $('status').textContent = e.message; $('save').disabled = true; $('export').disabled = true; }
 })();

@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="register.css?v=persona-toggle">
   <meta name="robots" content="noindex,nofollow">
   <script src="../assets/card-catalog.js" data-card-folder="../VGカードリスト/"></script>
+  <script src="../assets/json-publisher.js" data-game="VG"></script>
 </head>
 
 <body>
@@ -743,8 +744,8 @@
     </form>
 
     <!-- JSONエクスポートボタン -->
-    <button id="exportJsonButton">JSONバックアップをダウンロード</button>
-    <p>ダウンロードしたJSONで、元の編集用フォルダの同名ファイルを置き換えてください。置き換え後は表示ページを再読み込みしてください。</p>
+    <button id="exportJsonButton">公開JSONに上書き保存</button>
+    <p>保存済みのカード登録を公開用カードJSONに反映します。上書き後はカードリストを再読み込みしてください。</p>
 
     <!-- JSONインポート用ファイル選択 -->
     <input type="file" id="importJsonInput" accept=".json">

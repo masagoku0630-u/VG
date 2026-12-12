@@ -20,6 +20,12 @@ const MissionData = (() => {
     for (const m of data.missions) { const before = old.get(m.id); if (!m.updatedAt || JSON.stringify(before) !== JSON.stringify(m)) m.updatedAt = new Date().toISOString(); }
     localStorage.setItem(key, JSON.stringify(data));
   }
-  function download(data) { const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })); const a = document.createElement('a'); a.href = url; a.download = 'missions.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
-  return { load, cards, save, download, newId };
+  async function publish(data) {
+    validate(data);
+    return JsonPublisher.publish('VGミッションファイト/missions.json', disk => {
+      const missions = JsonPublisher.merge(validate(disk).missions, data.missions, row => row.id);
+      return validate({...disk, version: 1, missions});
+    });
+  }
+  return { load, cards, save, publish, newId };
 })();

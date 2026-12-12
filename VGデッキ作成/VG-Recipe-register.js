@@ -2,7 +2,7 @@
 (() => {
   const area = document.getElementById('recipeRegistration');
   area.innerHTML = `<h2>再現デッキの情報</h2>
-    <p>登録のたびに保存先を選びます。初期フォルダは「ダウンロード」です。直接保存に対応していないブラウザではJSONをダウンロードします。</p>
+    <p>「登録する」で、保存先フォルダにある公開用レシピJSONを更新します。</p>
     <p>JSONを更新したら、表示ページを再読み込みしてください。</p>
     <div class="deck-toolbar"><label>レシピ選択 <select id="recipeExisting"><option value="">選択してください</option></select></label></div>
     <label>以前のJSONから未登録のカード構成を取り込む <input id="recipeRecover" type="file" accept=".json"></label>
@@ -471,7 +471,7 @@
         });
         recipes = updated;
         populateExisting();
-        return {deck:{...deck,id:saved.recipeId},message:'カード構成のある再現デッキ'+count+'件をまとめてJSONに書き出しました。'+VGRecipeStore.persistenceWarning};
+        return {deck:{...deck,id:saved.recipeId},message:'カード構成のある再現デッキ'+count+'件を公開用JSONに上書きしました。'+VGRecipeStore.persistenceWarning};
       }
     }
   };

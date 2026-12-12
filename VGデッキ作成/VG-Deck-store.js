@@ -1,59 +1,3 @@
-// 保存先を記憶し、2回目以降は同じJSONを直接更新する（保存権限はブラウザが管理）。
-function createVGSaveTarget(targetKey) {
-  let remembered = null;
-  function database() {
-    return new Promise((resolve, reject) => {
-      const request = indexedDB.open("card-site-save-targets", 1);
-      request.onupgradeneeded = () => request.result.createObjectStore("handles");
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-  }
-  const ready = (async () => {
-    let db;
-    try {
-      db = await database();
-      remembered = await new Promise((resolve, reject) => {
-        const request = db.transaction("handles").objectStore("handles").get(targetKey);
-        request.onsuccess = () => resolve(request.result || null);
-        request.onerror = () => reject(request.error);
-      });
-    } catch { /* 記憶機能が使えない場合も通常の保存は可能。 */ }
-    finally { db?.close(); }
-  })();
-  return {
-    async pick(options, selectAgain = false) {
-      await ready;
-      if (remembered && !selectAgain) {
-        const access = { mode: "readwrite" };
-        if (await remembered.queryPermission(access) !== "granted" &&
-            await remembered.requestPermission(access) !== "granted") {
-          throw new Error("保存先への書き込みが許可されませんでした。ブラウザの権限を確認してください。");
-        }
-        try { await remembered.getFile(); return remembered; }
-        catch (error) { if (error.name !== "NotFoundError") throw error; remembered = null; }
-      }
-      return window.showSaveFilePicker(options);
-    },
-    async remember(handle) {
-      remembered = handle;
-      let db;
-      try {
-        db = await database();
-        await new Promise((resolve, reject) => {
-          const tx = db.transaction("handles", "readwrite");
-          tx.objectStore("handles").put(handle, targetKey);
-          tx.oncomplete = resolve;
-          tx.onerror = () => reject(tx.error);
-          tx.onabort = () => reject(tx.error);
-        });
-      } catch { /* 保存済みJSONは維持。このタブでは保存先を引き続き記憶する。 */ }
-      finally { db?.close(); }
-    },
-  };
-}
-const vgdecksSaveTarget = createVGSaveTarget("vg-decks");
-
 const VGDeckStore = (() => {
   const key = "vanguard.savedDecks.v1", fileName = "VG-decks_data.json";
   let bundled = [], fallback = [];
@@ -76,20 +20,8 @@ const VGDeckStore = (() => {
     fallback = validate((await BrowserData.fallback(key)) || []);
     return read();
   }
-  async function writeJson(data) {
-    const json = JSON.stringify(validate(data), null, 2);
-    if ("showSaveFilePicker" in window) {
-      const handle = await vgdecksSaveTarget.pick({ suggestedName: fileName, types: [{description: "デッキJSON", accept: {"application/json": [".json"]}}] });
-      if (handle.name !== fileName) throw new Error(fileName + "という名前で保存してください。カード・レシピのJSONには上書きできません。");
-      const writable = await handle.createWritable();
-      await writable.write(json); await writable.close();
-      await vgdecksSaveTarget.remember(handle);
-      return "JSONを保存しました。";
-    }
-    const url = URL.createObjectURL(new Blob([json], {type:"application/json"}));
-    const link = document.createElement("a"); link.href=url; link.download=fileName; document.body.append(link); link.click(); link.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
-    return "JSONのダウンロードを開始しました。保存したファイルをデッキ作成フォルダに配置してください。";
+  async function publish(data) {
+    return JsonPublisher.publish("VGデッキ作成/" + fileName, disk => validate(merge(validate(disk), validate(data))));
   }
   async function save(deck) {
     const all = read(), now = new Date().toISOString();
@@ -107,11 +39,19 @@ const VGDeckStore = (() => {
       savedAtHistory};
     const index = all.findIndex(d=>d.id===saved.id);
     if(index<0) all.push(saved); else all[index]=saved;
-    const message = await writeJson(all);
+    const updatePublic = await JsonPublisher.useProjectFolder();
+    const published = updatePublic ? await publish(all) : all;
+    const message = updatePublic ? "公開用JSONを上書き保存しました。" : "このブラウザにデッキを保存しました。";
     // JSONへの書き出し完了後、同じブラウザでの画面移動用に控えを残す。
-    bundled=all;
-    try { await BrowserData.save(key,all); }
-    catch { return {deck:structuredClone(saved),message:message+" ブラウザの控えは更新できませんでした。トップでJSONを読み込んでください。"}; }
+    if (updatePublic) bundled=published;
+    try {
+      await BrowserData.save(key,published);
+      fallback = published;
+    }
+    catch (error) {
+      if (!updatePublic) throw error;
+      return {deck:structuredClone(saved),message:message+" ブラウザの控えは更新できませんでした。トップでJSONを読み込んでください。"};
+    }
     return {deck:structuredClone(saved),message};
   }
   async function importFile(file) {
@@ -120,6 +60,6 @@ const VGDeckStore = (() => {
     await BrowserData.save(key,all); bundled=all;
     return all;
   }
-  return {read,load,save,importFile,exportJson:()=>writeJson(read())};
+  return {read,load,save,importFile,exportJson:()=>publish(read())};
 })();
 

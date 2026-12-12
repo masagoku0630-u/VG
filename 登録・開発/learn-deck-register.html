@@ -14,7 +14,9 @@
     .learn-character-preview[hidden] { display: none; }
     .learn-character-profile { margin-block: 1rem; }
   </style>
-</head>
+
+  <script src="../assets/card-catalog.js"></script>
+<script src="../assets/json-publisher.js" data-game="VG"></script></head>
 <body>
   <main>
     <a href="../登録・開発/index.html">登録・開発トップへ戻る</a>
@@ -34,7 +36,7 @@
       <h2 id="saved-title">登録済みデッキ</h2>
       <p id="learn-deck-status" role="status"></p>
       <div class="tools" id="learn-deck-list"></div>
-      <p><button id="learn-deck-export" type="button" disabled>全デッキとキャラをJSONに書き出す</button></p>
+      <p><button id="learn-deck-export" type="button" disabled>公開JSONに上書き保存</button></p>
       <p>ほかのブラウザでも使う場合は、出力した learn-decks.json を「VGミッションファイト」フォルダに置いてください。</p>
     </section>
     <section aria-labelledby="character-title">

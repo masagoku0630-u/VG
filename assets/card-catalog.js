@@ -207,11 +207,51 @@ const CardCatalog = {
       return published;
     }
   },
+  async expandParts(data, readPart) {
+    if (!Array.isArray(data.parts) || !data.parts.length || !Number.isSafeInteger(data.count) || data.count < 0 ||
+        new Set(data.parts).size !== data.parts.length ||
+        data.parts.some(part => typeof part !== 'string' || !/^[\w-]+\.parts\/[^/\\:%?#]+-\d+-[a-f0-9]+\.json$/.test(part)) ||
+        (data.field !== undefined && data.field !== 'recipes')) {
+      throw Error('分割JSONの一覧が不正です。');
+    }
+    const batches = new Array(data.parts.length);
+    let nextPart = 0;
+    let failed = false;
+    async function readParts() {
+      while (!failed && nextPart < data.parts.length) {
+        const i = nextPart++;
+        try {
+          const part = data.parts[i];
+          const batch = await readPart(...part.split('/'));
+          if (!Array.isArray(batch)) throw Error('分割JSONの内容が不正です。 ' + part);
+          batches[i] = batch;
+        } catch (error) {
+          failed = true;
+          throw error;
+        }
+      }
+    }
+    const parallel = Math.min(data.parts.length, data.groupBy === 'set' ? 6 : data.groupBy ? 4 : 1);
+    await Promise.all(Array.from({length: parallel}, readParts));
+    const rows = batches.flat();
+    if (rows.length !== data.count) throw Error('分割JSONの件数が一致しません。');
+    let ordered = rows;
+    if (data.order !== undefined) {
+      if (!Array.isArray(data.order) || data.order.length !== rows.length ||
+          new Set(data.order).size !== rows.length ||
+          data.order.some(i => !Number.isSafeInteger(i) || i < 0 || i >= rows.length)) {
+        throw Error('分割JSONの順序が不正です。');
+      }
+      ordered = data.order.map(i => rows[i]);
+    }
+    return data.field === 'recipes' ? {...data.metadata, recipes: ordered} : ordered;
+  },
   async fetch(input, options) {
     const response = await (options ? fetch(input, options) : BrowserData.cachedFetch(input));
     if (!response.ok) return response;
     let raw;
     const index = () => raw ??= response.json();
+    const expand = this.expandParts;
     const resolveImages = rows => rows.map(card => this.resolveImages(card));
     return {
       ok: true,
@@ -219,49 +259,13 @@ const CardCatalog = {
       async json() {
         const data = await index();
         if (data?.format !== 'card-catalog-parts-v1') return Array.isArray(data) ? resolveImages(data) : data;
-        if (!Array.isArray(data.parts) || !data.parts.length || !Number.isSafeInteger(data.count) || data.count < 0 ||
-            new Set(data.parts).size !== data.parts.length ||
-            data.parts.some(part => typeof part !== 'string' || !/^[\w-]+\.parts\/[^/\\:%?#]+-\d+-[a-f0-9]+\.json$/.test(part)) ||
-            (data.field !== undefined && data.field !== 'recipes')) {
-          throw Error('分割JSONの一覧が不正です。');
-        }
         const base = response.url || new URL(input, document.baseURI);
-        async function readPart(part) {
-          // パーツ名は内容のハッシュを含む。管理画面では指定された更新条件を優先する。
-          const file = await fetch(new URL(part, base), options || {cache: 'force-cache'});
-          if (!file.ok) throw Error('分割JSONを読み込めませんでした。 ' + part);
-          const batch = await file.json();
-          if (!Array.isArray(batch)) throw Error('分割JSONの内容が不正です。 ' + part);
-          return batch;
-        }
-        const batches = new Array(data.parts.length);
-        let nextPart = 0;
-        let failed = false;
-        async function readParts() {
-          while (!failed && nextPart < data.parts.length) {
-            const i = nextPart++;
-            try {
-              batches[i] = await readPart(data.parts[i]);
-            } catch (error) {
-              failed = true;
-              throw error;
-            }
-          }
-        }
-        const parallel = Math.min(data.parts.length, data.groupBy === 'set' ? 6 : data.groupBy ? 4 : 1);
-        await Promise.all(Array.from({length: parallel}, readParts));
-        const rows = batches.flat();
-        if (rows.length !== data.count) throw Error('分割JSONの件数が一致しません。');
-        let ordered = rows;
-        if (data.order !== undefined) {
-          if (!Array.isArray(data.order) || data.order.length !== rows.length ||
-              new Set(data.order).size !== rows.length ||
-              data.order.some(i => !Number.isSafeInteger(i) || i < 0 || i >= rows.length)) {
-            throw Error('分割JSONの順序が不正です。');
-          }
-          ordered = data.order.map(i => rows[i]);
-        }
-        return data.field === 'recipes' ? {...data.metadata, recipes: ordered} : resolveImages(ordered);
+        const expanded = await expand(data, async (directory, name) => {
+          const part = await fetch(new URL(directory + '/' + encodeURIComponent(name), base), options || {cache: 'force-cache'});
+          if (!part.ok) throw Error('分割JSONを読み込めませんでした。 ' + name);
+          return part.json();
+        });
+        return Array.isArray(expanded) ? resolveImages(expanded) : expanded;
       }
     };
   },

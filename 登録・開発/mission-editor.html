@@ -7,7 +7,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>ミッション設定</title>
   <link rel="stylesheet" href="mission-editor.css">
-<meta name="robots" content="noindex,nofollow"><script src="../assets/card-catalog.js" data-card-folder="../VGカードリスト/"></script></head>
+<meta name="robots" content="noindex,nofollow"><script src="../assets/card-catalog.js" data-card-folder="../VGカードリスト/"></script>
+  <script src="../assets/json-publisher.js" data-game="VG"></script></head>
 
 <body><nav aria-label="管理用ナビゲーション" style="padding:12px 20px"><a href="../登録・開発/index.html">登録・開発トップへ</a></nav>
   <main>
@@ -20,9 +21,9 @@
           id="objective"></textarea></label><button>ミッション情報を保存</button></form>
     <p id="status" role="status"></p>
     <div id="sides"></div>
-    <p><a id="placement">開始配置を設定する →</a></p><button id="export">全ミッションのJSONを書き出す</button><label>ミッションJSONを読み込む<input
+    <p><a id="placement">開始配置を設定する →</a></p><button id="export">公開JSONに上書き保存</button><label>ミッションJSONを読み込む<input
         type="file" id="import" accept=".json"></label>
-    <p>カード情報はカードリストと同じ cards_data.json を使用します。デッキ・配置は missions.json から自動で読み込みます。公開する際は書き出したJSONを置き換えてください。</p>
+    <p>カード情報はカードリストと同じ cards_data.json を使用します。デッキ・配置は missions.json から自動で読み込みます。公開用JSONは「公開JSONに上書き保存」で更新できます。</p>
   </main>
   <script src="../VGデッキ作成/VG-Deck-rules.js"></script>
   <script src="mission-data.js"></script>

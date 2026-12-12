@@ -1,5 +1,6 @@
 /* 配布JSON＋このブラウザで登録したテンプレート。カード画像は保存しない。 */
 const VGTemplateStore = (() => {
+  const publishedRows = new Map();
   const base = new URL('.', document.currentScript.src), files = { trial: 'VG-trial-decks.json', trigger: 'VG-trigger-sets.json' };
   const field = type => type === 'trial' ? 'decks' : 'sets', key = type => 'vanguard.templates.' + type + '.v1';
   function validate(type, data) {
@@ -12,7 +13,9 @@ const VGTemplateStore = (() => {
       for (const entries of lists) if (!Array.isArray(entries) || entries.some(e => !e || typeof e.cardNumber !== 'string' || !e.cardNumber.trim() || !Number.isInteger(e.quantity) || e.quantity < 1 || e.quantity > 100)) throw Error('カード番号・枚数を確認してください');
     } return rows;
   }
-  function local(type) { return validate(type, JSON.parse(localStorage.getItem(key(type)) || JSON.stringify({ [field(type)]: [] }))); }
+  function localData(type) {
+    return JSON.parse(localStorage.getItem(key(type)) || JSON.stringify({ [field(type)]: [] }));
+  }
   function hasTrialMain(deck) {
     return Object.keys(deck.main || {}).length > 0;
   }
@@ -45,19 +48,41 @@ const VGTemplateStore = (() => {
     const response = await fetch(new URL(files[type], base), { cache: 'no-store' });
     if (!response.ok) throw Error(files[type] + 'を読み込めません');
     const published = validate(type, await response.json());
-    const legacy = local(type);
+    publishedRows.set(type, published);
+    const saved = localData(type);
+    const legacy = validate(type, saved);
     const stored = type === 'trial' ? await trialDatabase().catch(() => undefined) : undefined;
     const latest = stored ? validate(type, stored) : [];
     const map = new Map();
     for (const row of [...published, ...legacy, ...latest]) map.set(type === 'trial' ? row.id : row.name, row);
+    for (const name of saved.renamedNames || []) map.delete(name);
     return [...map.values()];
   }
-  async function save(type, rows) {
+  async function save(type, rows, renamed) {
     const data = { version: 1, [field(type)]: rows };
     validate(type, data);
     if (type === 'trial') await trialDatabase(data);
-    else localStorage.setItem(key(type), JSON.stringify(data));
+    else {
+      const renamedNames = new Set(localData(type).renamedNames || []);
+      if (renamed) renamedNames.add(renamed);
+      for (const row of rows) renamedNames.delete(row.name);
+      localStorage.setItem(key(type), JSON.stringify({...data, renamedNames: [...renamedNames]}));
+    }
   }
-  function download(type, rows) { validate(type, { [field(type)]: rows }); const url = URL.createObjectURL(new Blob([JSON.stringify({ version: 1, [field(type)]: rows }, null, 2)], { type: 'application/json' })); const a = document.createElement('a'); a.href = url; a.download = files[type]; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
-  return { load, save, download, validate, field, hasTrialMain, isListedTrial };
+  async function publish(type, rows) {
+    const rowKey = row => type === 'trial' ? row.id : row.name;
+    const baseline = new Map((publishedRows.get(type) || []).map(row => [rowKey(row), JSON.stringify(row)]));
+    const data = await JsonPublisher.publish('VGデッキ作成/' + files[type], disk => {
+      const removed = new Set(type === 'trigger' ? localData(type).renamedNames || [] : []);
+      const existing = validate(type, disk).filter(row => !removed.has(rowKey(row)));
+      const changes = rows.filter(row => !(type === 'trial' && row.draft === true) &&
+        baseline.get(rowKey(row)) !== JSON.stringify(row));
+      const next = {...disk, version: 1, [field(type)]: JsonPublisher.merge(existing, changes, rowKey)};
+      validate(type, next);
+      return next;
+    });
+    publishedRows.set(type, [...rows]);
+    return data;
+  }
+  return { load, save, publish, validate, field, hasTrialMain, isListedTrial };
 })();

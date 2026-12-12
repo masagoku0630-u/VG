@@ -22,7 +22,7 @@
     }).catch(error => { catalogPromise = undefined; throw error; });
     return catalogPromise;
   }
-  area.innerHTML = '<h2>構築済みデッキの商品選択</h2><div id="trialCovers" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px"></div><label hidden>商品名 <select id="trialProduct"><option value="">選択してください</option></select></label><p>表紙を選ぶと、収録カードや商品情報から国家・クランを自動で選択します。</p><label>国家 <select id="trialNation"></select></label><label>クラン <select id="trialClan"></select></label><button id="trialOpen" type="button" disabled>この商品のカードで登録する</button><button type="button" id="trialExport">保存済みの全商品をJSONに書き出す</button><label>以前のJSONを取り込む<input id="trialImport" type="file" accept=".json"></label><p id="trialStatus" role="status"></p>';
+  area.innerHTML = '<h2>構築済みデッキの商品選択</h2><div id="trialCovers" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px"></div><label hidden>商品名 <select id="trialProduct"><option value="">選択してください</option></select></label><p>表紙を選ぶと、収録カードや商品情報から国家・クランを自動で選択します。</p><label>国家 <select id="trialNation"></select></label><label>クラン <select id="trialClan"></select></label><button id="trialOpen" type="button" disabled>この商品のカードで登録する</button><button type="button" id="trialExport">公開JSONに上書き保存</button><label>以前のJSONを取り込む<input id="trialImport" type="file" accept=".json"></label><p id="trialStatus" role="status"></p>';
   const nations = VGDeckRules.supportedNations;
   const clans = VGDeckRules.clans;
   $('trialNation').add(new Option('国家を選択', ''));
@@ -101,7 +101,12 @@
     }
     location.href = '../登録・開発/VG-Trial-register.html?' + new URLSearchParams({ deck: id, [isD ? 'nation' : 'clan']: select.value });
   };
-  $('trialExport').onclick = () => VGTemplateStore.download('trial', rows);
+  $('trialExport').onclick = async () => {
+    $('trialExport').disabled = true;
+    try { await VGTemplateStore.publish('trial', rows); $('trialStatus').textContent = '公開用JSONを上書きしました。'; }
+    catch (error) { $('trialStatus').textContent = error.message; }
+    finally { $('trialExport').disabled = false; }
+  };
   $('trialImport').onchange = async e => { try { const file = e.target.files[0]; if (!file) return; const incoming = VGTemplateStore.validate('trial', JSON.parse(await file.text())); const m = new Map(rows.map(r => [r.id, r])); incoming.forEach(r => m.set(r.id, r)); const next = [...m.values()]; await VGTemplateStore.save('trial', next); location.href = '../登録・開発/VG-Trial-register.html'; } catch (error) { $('trialStatus').textContent = error.message; } };
   window.VGRecipeRegistration = {
     requiresExisting: true, cardCatalog: () => catalog, catalogIncludesLocal: true, matchesProduct, filterCard, afterSaved: saved => { location.href = '../登録・開発/VG-Trial-register.html'; }, store: {
@@ -172,10 +177,11 @@
         let browserSaved = true;
         try { await VGTemplateStore.save('trial', next); } catch { browserSaved = false; }
         rows = next;
-        VGTemplateStore.download('trial', rows);
+        if (!draft) await VGTemplateStore.publish('trial', rows);
+        else if (!browserSaved) throw Error('下書きをブラウザに保存できませんでした。');
         const message = browserSaved
-          ? (draft ? 'トライアルデッキの下書きを保存しました。' : 'トライアルデッキを登録しました。')
-          : 'ブラウザに保存できなかったため、全デッキを含むJSONをダウンロードしました。再読み込み後はこのJSONを取り込んでください。';
+          ? (draft ? 'トライアルデッキの下書きを保存しました。' : 'トライアルデッキの公開用JSONを上書きしました。')
+          : '公開用JSONを上書きしました。ブラウザ内の控えは更新できませんでした。';
         return { deck: row, message, browserSaved };
       }
     }

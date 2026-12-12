@@ -83,7 +83,7 @@ const VGRecipeStore = (() => {
     } catch (error) {
       try { await database('put', data); }
       catch (_) {
-        persistenceWarning = 'ブラウザ内には保存できませんでした。書き出したJSONを保管し、再読み込み前に既存のJSONへ反映してください。';
+        persistenceWarning = ' ブラウザ内の控えは更新できませんでした。';
       }
     }
   }
@@ -209,10 +209,6 @@ const VGRecipeStore = (() => {
     if (added) await persist([...current.values()]);
     return added;
   }
-  function staleFile(error) {
-    return ['InvalidStateError','NotReadableError','NotFoundError'].includes(error?.name)
-      || /state had changed since it was read from disk/i.test(error?.message || '');
-  }
   function nextRecipeId(recipe, existing, deleted) {
     const characterRecipes = existing.filter(item => item.character === recipe.character);
     if (characterRecipes.some(item => item.title === recipe.title)) {
@@ -227,79 +223,32 @@ const VGRecipeStore = (() => {
     return prefix + '-' + String(number + 1).padStart(3, '0');
   }
   async function save(recipe, {create = false, gallery} = {}) {
-    if (!publishedIndex) await load();
-    const retryTarget = {};
-    for (let attempt = 0; ; attempt++) {
-      try {
-        return await saveOnce(recipe, retryTarget, create, gallery);
-      } catch (error) {
-        if (!staleFile(error)) throw error;
-        if (attempt === 0 && retryTarget.handle) continue;
-        throw new Error('保存先の最新の状態を取得できませんでした。編集内容は画面に残っています。もう一度「登録する」を押して保存先を選び直してください。');
+    const data = await JsonPublisher.publish('VGデッキ作成/' + fileName, async disk => {
+      if (!publishedIndex) await load();
+      if ((disk.cardResetRevision || null) !== cardResetRevision) {
+        throw Error('保存先のレシピの版が異なります。登録画面の読み込み元と同じ版のフォルダを選んでください。');
       }
-    }
-  }
-  async function saveOnce(recipe, retryTarget, create, gallery) {
-    let handle;
-    if (typeof window.showSaveFilePicker === 'function') {
-      handle = retryTarget.handle || await window.showSaveFilePicker({startIn:'downloads', suggestedName:fileName,
-        types:[{description:'再現デッキJSON', accept:{'application/json':['.json']}}]});
-      retryTarget.handle = handle;
-    }
-    const file = handle && await handle.getFile();
-    let current;
-    try {
-      current = await load();
-    } catch (error) {
-      // 空の保存先には、登録画面を開いたときに検証したレシピから書き出せる。
-      if (!file || file.size !== 0 || !(error.cause instanceof SyntaxError) || !publishedIndex) throw error;
-      current = read();
-    }
-    let combined = current;
-    let media = characterMedia;
-    const deleted = new Set(deletedRecipeIds);
-    if (file?.size) {
-      const disk = await readFile(file);
-      if (disk.format === 'card-catalog-parts-v1') {
-        if (JSON.stringify(disk) !== JSON.stringify(publishedIndex)) {
-          throw new Error('保存先の分割一覧が、登録画面で読み込んだものと異なります。書き出す先を選び直してください。');
-        }
-      } else {
-        if ((disk.cardResetRevision || null) !== cardResetRevision) {
-          throw new Error('保存先のJSONの版が異なります。登録画面と同じ版のファイルを選んでください。');
-        }
-        combined = merge(current, validate(disk).map(currentEpisode));
-        media = mergeMedia(media, disk.characterMedia);
-        for (const id of disk.deletedRecipeIds || []) deleted.add(id);
+      const deleted = new Set([...deletedRecipeIds, ...(disk.deletedRecipeIds || [])]);
+      const combined = merge(read(), validate(disk).map(currentEpisode)).filter(entry => !deleted.has(entry.recipeId));
+      if (create) {
+        const recipeId = nextRecipeId(recipe, combined, deleted);
+        recipe = {...recipe, recipeId, editorDeck:{...recipe.editorDeck, id:recipeId}};
+      } else if (deleted.has(recipe.recipeId)) {
+        throw Error('このレシピは削除されています。ページを再読み込みしてください。');
       }
-    }
-    combined = combined.filter(entry => !deleted.has(entry.recipeId));
-    if (create) {
-      const recipeId = nextRecipeId(recipe, combined, deleted);
-      recipe = {...recipe, recipeId, editorDeck:{...recipe.editorDeck, id:recipeId}};
-    } else if (deleted.has(recipe.recipeId)) {
-      throw new Error('このレシピは削除されています。ページを再読み込みしてください。');
-    }
-    const byId = new Map(combined.map(entry => [entry.recipeId, entry]));
-    byId.set(recipe.recipeId, recipe);
-    const next = sortRecipes([...byId.values()]);
-    if (gallery) media = {...media, [recipe.character]:{...gallery, updatedAt:new Date().toISOString()}};
-    const data = {cardResetRevision, ...(deleted.size ? {deletedRecipeIds:[...deleted]} : {}), recipes:next};
-    if (Object.keys(media).length) data.characterMedia = media;
-    validate(data);
-    const json = JSON.stringify(data, null, 2);
-    if (handle) {
-      const writer = await handle.createWritable();
-      try { await writer.write(json); await writer.close(); }
-      catch (error) { await writer.abort().catch(()=>{}); throw error; }
-    } else {
-      const url = URL.createObjectURL(new Blob([json], {type:'application/json'}));
-      const a = document.createElement('a'); a.href = url; a.download = fileName;
-      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }
-    deletedRecipeIds = deleted;
-    await persist(next, media);
-    return {recipe, recipes:next, count:next.filter(hasCards).length};
+      const byId = new Map(combined.map(entry => [entry.recipeId, entry]));
+      byId.set(recipe.recipeId, recipe);
+      let media = mergeMedia(disk.characterMedia, characterMedia);
+      if (gallery) media = {...media, [recipe.character]:{...gallery, updatedAt:new Date().toISOString()}};
+      const next = {...disk, cardResetRevision, ...(deleted.size ? {deletedRecipeIds:[...deleted]} : {}),
+        recipes:sortRecipes([...byId.values()])};
+      if (Object.keys(media).length) next.characterMedia = media;
+      validate(next);
+      return next;
+    });
+    deletedRecipeIds = new Set(data.deletedRecipeIds);
+    await persist(data.recipes, data.characterMedia || {});
+    return {recipe, recipes:data.recipes, count:data.recipes.filter(hasCards).length};
   }
   return {seriesNames, sortRecipes, load, read, readFile, save, merge, validate, recover, youtubeVideo,
     mediaFor: name => Object.hasOwn(characterMedia, name) ? characterMedia[name] : undefined,

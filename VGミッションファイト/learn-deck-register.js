@@ -30,7 +30,12 @@
     status.textContent = decks.length ? decks.length + '件' : '登録済みデッキはありません。';
     download.disabled = !decks.length && !characters.size;
   }
-  download.onclick = () => LearnDeckStore.download();
+  download.onclick = async () => {
+    download.disabled = true;
+    try { await LearnDeckStore.publish(); status.textContent = '練習用デッキとキャラの公開用JSONを上書きしました。'; }
+    catch (error) { status.textContent = error.message; }
+    finally { download.disabled = false; }
+  };
 
   const characterForm = document.querySelector('#learn-character-editor');
   const fields = document.querySelector('#learn-character-fields');

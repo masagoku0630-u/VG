@@ -22,9 +22,10 @@ const LearnDeckStore = (() => {
     return decks;
   }
 
+  function localDecks() { return validate(JSON.parse(localStorage.getItem(key) || '[]')); }
+
   function read() {
-    const local = validate(JSON.parse(localStorage.getItem(key) || '[]'));
-    return [...new Map([...bundled, ...local].map(deck => [deck.id, deck])).values()];
+    return [...new Map([...bundled, ...localDecks()].map(deck => [deck.id, deck])).values()];
   }
 
   function validateCharacter(character) {
@@ -94,21 +95,20 @@ const LearnDeckStore = (() => {
 
   function save(deck) {
     const saved = { ...deck, id: deck.id || crypto.randomUUID(), ride: {} };
-    const local = new Map(validate(JSON.parse(localStorage.getItem(key) || '[]')).map(item => [item.id, item]));
+    const local = new Map(localDecks().map(item => [item.id, item]));
     local.set(saved.id, saved);
     localStorage.setItem(key, JSON.stringify(validate([...local.values()])));
     return { deck: saved, message: '練習用デッキを登録しました。' };
   }
 
-  function download() {
-    const data = { decks: read(), characters: characters() };
-    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'learn-decks.json';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  async function publish() {
+    return JsonPublisher.publish('VGミッションファイト/learn-decks.json', disk => {
+      const data = Array.isArray(disk) ? {decks: disk} : disk;
+      const decks = JsonPublisher.merge(validate(data?.decks), localDecks(), row => row.id);
+      const roster = JsonPublisher.merge((data.characters || []).map(validateCharacter), localCharacters, row => row.id);
+      return {...data, decks: validate(decks), characters: roster};
+    });
   }
 
-  return { regulations, supports, load, read, save, download, characters, saveCharacter };
+  return { regulations, supports, load, read, save, publish, characters, saveCharacter };
 })();

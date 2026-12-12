@@ -53,7 +53,7 @@
     }; el.append(zone, condition, stepper, positionLabel); group.container.append(el); refresh(group);
   }
   function legacy(state) { if (state.assignments) return state.assignments; const result = []; for (const zone of Object.keys(slots)) if (state.field?.[zone]) result.push({ source: 'main', cardId: state.field[zone], count: 1, zone, condition: state.fieldConditions?.[zone] }); for (const zone of ['hand', 'damage', 'soul', 'drop', 'order']) for (const c of state[zone] || []) result.push({ ...c, source: 'main', zone: zone === 'damage' && c.faceDown ? 'damageDown' : zone }); return result; }
-  function save(download) {
+  function save() {
     try {
       const next = structuredClone(mission); for (const side of ['player', 'opponent']) {
         const state = next[side];
@@ -78,10 +78,17 @@
           } if (total !== group.total) throw Error((side === 'player' ? '自分' : '相手') + 'の「' + group.name + '」を登録枚数の' + group.total + '枚すべて配置してください（現在' + total + '枚）');
         } state.remainingDeck = state.remainingMain;
       }
-      next.placementNeedsReview = false; const updated = { ...data, missions: data.missions.map(m => m.id === id ? next : m) }; MissionData.save(updated); data = updated; mission = next; if (download) MissionData.download(data); $('actionStatus').textContent = download ? '開始配置を保存し、missions.jsonを書き出しました。' : '開始配置を保存しました。'; return true;
+      next.placementNeedsReview = false; const updated = { ...data, missions: data.missions.map(m => m.id === id ? next : m) }; MissionData.save(updated); data = updated; mission = next; $('actionStatus').textContent = '開始配置を保存しました。'; return true;
     } catch (e) { $('actionStatus').textContent = '保存できませんでした：' + e.message; return false; }
   }
-  $('save').onclick = () => save(true); $('preview').onclick = () => { if (save(false)) location.href = 'VG-mission.html?mission=' + encodeURIComponent(id); };
+  $('save').onclick = async () => {
+    if (!save()) return;
+    $('save').disabled = true;
+    try { await MissionData.publish(data); $('actionStatus').textContent = '開始配置を公開用JSONに上書きしました。'; }
+    catch (e) { $('actionStatus').textContent = e.message; }
+    finally { $('save').disabled = false; }
+  };
+  $('preview').onclick = () => { if (save()) location.href = 'VG-mission.html?mission=' + encodeURIComponent(id); };
   (async () => {
     try {
       data = await MissionData.load(); mission = data.missions.find(m => m.id === id); if (!mission) throw Error('ミッションを選択してください'); cards = new Map((await MissionData.cards()).map(c => [c.cardId, c])); for (const side of ['player', 'opponent']) {

@@ -1,5 +1,17 @@
 (async () => {
+  const termKey = row => row.name;
   const $ = id => document.getElementById(id); let rows = [], editing = '';
+ const removedKey = 'tcg.publish.vg.removedTerms';
+ function saveTerms(next) {
+  const removed = new Set(JSON.parse(localStorage.getItem(removedKey) || '[]'));
+  const keys = new Set(next.map(termKey));
+  for (const row of rows) {
+   if (!keys.has(termKey(row))) removed.add(termKey(row));
+  }
+  for (const key of keys) removed.delete(key);
+  AbilityTerms.save(next);
+  localStorage.setItem(removedKey, JSON.stringify([...removed]));
+ }
   const message = e => $('status').textContent = e.message || e;
   const labels = { deck: '山札', hand: '手札', soul: 'ソウル', drop: 'ドロップ', bind: 'バインド', damage: 'ダメージ' };
   function select(label, key, values, value, box) { const el = document.createElement('label'); el.textContent = label; const input = document.createElement('select'); input.dataset.key = key; for (const [v, text] of Object.entries(values)) { const o = new Option(text, v); input.add(o); } input.value = value; el.append(input); box.append(el); }
@@ -25,10 +37,29 @@
   }
   $('editor').addEventListener('input', describe); $('editor').addEventListener('change', describe);
   $('saved').onchange = () => edit(rows.find(t => t.name === $('saved').value)); $('new').onclick = () => edit(); $('add').onclick = () => { add(); describe(); };
-  $('editor').onsubmit = e => { e.preventDefault(); try { const t = draft(); const next = rows.filter(t => t.name !== editing); next.push(t); AbilityTerms.save(next); rows = next; edit(t); message('保存しました'); } catch (e) { message(e); } };
-  $('delete').onclick = () => { if (!editing || !confirm('この用語を削除しますか？')) return; try { const next = rows.filter(t => t.name !== editing); AbilityTerms.save(next); rows = next; edit(); } catch (e) { message(e); } };
+  $('editor').onsubmit = e => { e.preventDefault(); try { const t = draft(); const next = rows.filter(t => t.name !== editing); next.push(t); saveTerms(next); rows = next; edit(t); message('保存しました'); } catch (e) { message(e); } };
+  $('delete').onclick = () => { if (!editing || !confirm('この用語を削除しますか？')) return; try { const next = rows.filter(t => t.name !== editing); saveTerms(next); rows = next; edit(); } catch (e) { message(e); } };
   $('test').onclick = () => { try { const t = draft(), preview = rows.filter(r => r.name !== editing); preview.push(t); AbilityTerms.validate(preview); $('result').textContent = AbilityTerms.parse($('sample').value, preview).map(m => m.term.name + '：' + (m.error || m.amount + '枚／' + m.term.steps.length + '処理')).join('\n') || '一致する用語がありません'; } catch (e) { $('result').textContent = e.message; } };
-  $('export').onclick = () => { const url = URL.createObjectURL(new Blob([JSON.stringify(rows, null, 2)], { type: 'application/json' })); const a = document.createElement('a'); a.href = url; a.download = 'ability-terms.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
-  $('import').onchange = async () => { try { const next = AbilityTerms.validate(JSON.parse(await $('import').files[0].text())); if (!confirm('登録済みの用語一覧を置き換えますか？')) return; AbilityTerms.save(next); rows = next; edit(); message('読み込みました'); } catch (e) { message(e); } finally { $('import').value = ''; } };
+  $('export').onclick = async () => {
+   $('export').disabled = true;
+   try {
+    const published = await JsonPublisher.publish('VGミッションファイト/ability-terms.json', disk => {
+     const removed = new Set(JSON.parse(localStorage.getItem(removedKey) || '[]'));
+     const existing = AbilityTerms.validate(disk).filter(row => !removed.has(termKey(row)));
+     return AbilityTerms.validate(JsonPublisher.merge(existing, rows, termKey));
+    });
+    rows = published;
+    refresh();
+    try {
+     AbilityTerms.save(published);
+     localStorage.removeItem(removedKey);
+     message('用語の公開用JSONを上書きしました。');
+    } catch {
+     message('公開用JSONを上書きしました。ブラウザ内の控えは更新できませんでした。');
+    }
+   } catch (error) { message(error); }
+   finally { $('export').disabled = false; }
+ };
+ $('import').onchange = async () => { try { const next = AbilityTerms.validate(JSON.parse(await $('import').files[0].text())); if (!confirm('登録済みの用語一覧を置き換えますか？')) return; saveTerms(next); rows = next; edit(); message('読み込みました'); } catch (e) { message(e); } finally { $('import').value = ''; } };
   try { rows = await AbilityTerms.load(); edit(); } catch (e) { message(e); edit(); }
 })();
