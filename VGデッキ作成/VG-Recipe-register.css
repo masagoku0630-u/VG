@@ -43,8 +43,15 @@
   white-space: nowrap;
   font-size: min(1em, calc(100cqi / var(--product-code-width)));
 }
-.trial-product-title {
+.trial-product-title,
+.trial-product-title > span {
   display: block;
-  white-space: pre-line;
+}
+.trial-product-title > span {
   overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.trial-product-title > .trial-product-short-line {
+  white-space: nowrap;
+  font-size: min(1em, calc(100cqi / var(--trial-line-width)));
 }

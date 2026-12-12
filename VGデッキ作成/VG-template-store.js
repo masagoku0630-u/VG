@@ -54,7 +54,11 @@ const VGTemplateStore = (() => {
     const stored = type === 'trial' ? await trialDatabase().catch(() => undefined) : undefined;
     const latest = stored ? validate(type, stored) : [];
     const map = new Map();
-    for (const row of [...published, ...legacy, ...latest]) map.set(type === 'trial' ? row.id : row.name, row);
+    for (const row of [...published, ...legacy, ...latest]) {
+      const name = type === 'trial' && row.id.startsWith('DZ-SS22:') && typeof row.name === 'string'
+        ? row.name.replace(/(「26人の先導者」)\s+\/\s+/, '$1 ') : row.name;
+      map.set(type === 'trial' ? row.id : row.name, name === row.name ? row : {...row, name});
+    }
     for (const name of saved.renamedNames || []) map.delete(name);
     return [...map.values()];
   }

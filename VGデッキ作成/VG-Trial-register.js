@@ -122,7 +122,7 @@
         ]);
         for (const product of all) productInfo.set(product.productCode.replace(/^VG-/, ''), product);
         products = all.filter(p => p.category === 'deck').map(p => { const id = p.productCode.replace(/^VG-/, ''); return { id, name: p.title.replace(/\s+/g, ' ').trim(), cover: VGProducts.url(p.image), regulation: p.regulation === 'D' ? 'Dスタンダード' : p.regulation === 'V' ? 'Vスタンダード' : 'Pスタンダード', nation: '', clan: '', ride: {}, main: {}, g: {}, published: false }; });
-        products = products.flatMap(p => groups[p.id] ? groups[p.id].map(c => ({ ...p, ...c, productCode: p.id, id: p.id + ':' + c.character, name: p.name + ' / ' + c.character })) : p);
+        products = products.flatMap(p => groups[p.id] ? groups[p.id].map(c => ({ ...p, ...c, productCode: p.id, id: p.id + ':' + c.character, name: p.name + ' ' + c.character })) : p);
         const map = new Map(saved.map(r => [r.id, r])); rows = [...new Map([...products.map(p => ({ ...p, ...map.get(p.id), name: p.name })), ...saved.filter(r => !products.some(p => p.id === r.id))].map(r => [r.id, r])).values()]; for (const p of products) $('trialProduct').add(new Option(p.name, p.id)); const titles = new Map(all.map(p => [p.productCode.replace(/^VG-/, ''), p.title]));
         for (const p of selectedId ? [] : products) {
           const button = document.createElement('button');
@@ -146,7 +146,18 @@
           }
           const name = document.createElement('span');
           name.className = 'trial-product-title';
-          name.textContent = title.slice(number?.length || 0).trim() + (p.character ? ' / ' + p.character : '');
+          const lines = title.slice(number?.length || 0).split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+          if (p.character) lines.push(p.character);
+          for (const line of lines) {
+            const row = document.createElement('span');
+            row.textContent = line;
+            const units = Array.from(line).reduce((width, char) => width + (/[\x20-\x7e]/.test(char) ? .72 : 1), .2);
+            if (units <= 12) {
+              row.className = 'trial-product-short-line';
+              row.style.setProperty('--trial-line-width', units);
+            }
+            name.append(row);
+          }
           label.append(name);
           button.append(img, label);
           button.onclick = () => {

@@ -1,5 +1,5 @@
 .deck-editor { max-width: 1200px; margin: 35px auto; padding: 0 0 60px; }
-.deck-editor h1 { font-size: 28px; margin-bottom: 12px; }
+.deck-editor h1 { font-size: clamp(17px, 5.25vw, 28px); margin-bottom: 12px; text-wrap: balance; }
 .deck-toolbar, .deck-tabs { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 18px 0; }
 .deck-editor button, .deck-editor input { font: inherit; }
 .deck-editor select { font: inherit; max-width: 100%; padding: 10px; border: 1px solid #aab8c8; border-radius: 6px; background: white; color: #172c47; }

@@ -48,7 +48,8 @@ body { margin: 0; background: #f5f6f8; color: #192b49; font-family: sans-serif; 
 .visual-guides strong { font-size: clamp(17px, 2.3vw, 23px); line-height: 1.6; overflow-wrap: anywhere; }
 .term-group { margin-top: 36px; }
 .term-group > h3 { text-align: left; border-left: 4px solid #192b49; padding-left: 12px; font-size: 22px; }
-.term-group .terms-grid strong { font-size: clamp(17px, 2.3vw, 23px); line-height: 1.6; overflow-wrap: anywhere; }
+.term-group .terms-grid button { container-type: inline-size; }
+.term-group .terms-grid strong { font-size: min(clamp(17px, 2.3vw, 23px), max(12px, 9.8cqi)); line-height: 1.6; overflow-wrap: anywhere; text-wrap: balance; }
 .terms-grid span { color: #606b7c; font-size: 14px; }
 .rules-source { text-align: center; margin-top: 36px; font-size: 13px; }
 .rules-source a { color: #52627b; text-underline-offset: 4px; }

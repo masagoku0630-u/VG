@@ -1434,7 +1434,8 @@ body:has(.character-popup-overlay) {
   }
 
   .page-title {
-    font-size: 28px;
+    font-size: clamp(18px, 6.8vw, 28px);
+    text-wrap: balance;
   }
 
   .creation-method-section {
@@ -1668,6 +1669,11 @@ body:has(.character-popup-overlay) {
 .trial-deck-title {
   font-size: 1rem;
   line-height: 1.45;
+  text-wrap: balance;
+}
+.trial-deck-character {
+  display: block;
+  white-space: nowrap;
 }
 .trial-deck-affiliation {
   margin-top: auto;
@@ -1708,7 +1714,7 @@ body:has(.character-popup-overlay) {
   .trial-deck-card { border-radius: 9px; }
   .trial-deck-info { gap: 4px; padding: 9px 29px 10px 8px; }
   .trial-deck-code { font-size: .7rem; }
-  .trial-deck-title { font-size: clamp(.78rem, 3.55vw, .875rem); }
+  .trial-deck-title { font-size: clamp(.78rem, 3.35vw, .875rem); }
   .trial-deck-affiliation { font-size: clamp(.7rem, 3.2vw, .75rem); }
   .trial-deck-arrow {
     right: 5px;

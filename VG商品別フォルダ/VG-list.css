@@ -374,7 +374,12 @@
 
 .product-title-line {
   display: block;
-  font-size: clamp(12px, calc((var(--card-width) - var(--info-padding-inline) * 2 - 4px) / var(--title-length)), 1em);
+  font-size: clamp(var(--title-min-size, 12px), calc((var(--card-width) - var(--info-padding-inline) * 2 - 4px) / var(--title-length)), 1em);
+  text-wrap: balance;
+}
+
+.product-title-short-line {
+  --title-min-size: 10px;
 }
 
 .product-title-line[hidden] {

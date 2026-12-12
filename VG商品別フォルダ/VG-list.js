@@ -101,7 +101,9 @@ function layoutProductTitle(title) {
   for (const item of lines) {
     if (!item.textContent.trim()) continue;
     item.className = "product-title-line";
-    item.style.setProperty("--title-length", textWidthInEm(item.textContent.replace(/\s+/g, " ")));
+    const length = textWidthInEm(item.textContent.replace(/\s+/g, " "));
+    item.style.setProperty("--title-length", length);
+    item.classList.toggle("product-title-short-line", length <= 12);
     if (item.childElementCount === 1 && item.firstElementChild.classList.contains("product-number-hidden")) {
       item.hidden = true;
     }
