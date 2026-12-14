@@ -11,7 +11,12 @@ const VGTemplateStore = (() => {
       if (type === 'trial' && (!r.name || !r.regulation || !r.ride || Object.values(r.ride).some(id => typeof id !== 'string'))) throw Error('デッキ名・レギュレーション・ライドラインを確認してください');
       if (type === 'trigger' && (!r.cardsByNation || typeof r.cardsByNation !== 'object')) throw Error('国家別の設定がありません');
       for (const entries of lists) if (!Array.isArray(entries) || entries.some(e => !e || typeof e.cardNumber !== 'string' || !e.cardNumber.trim() || !Number.isInteger(e.quantity) || e.quantity < 1 || e.quantity > 100)) throw Error('カード番号・枚数を確認してください');
-    } return rows;
+    }
+    if (type !== 'trial') return rows;
+    return rows.map(row => {
+      const cover = CardCatalog.productImageReference(row.cover);
+      return cover && cover !== row.cover ? {...row, cover} : row;
+    });
   }
   function localData(type) {
     return JSON.parse(localStorage.getItem(key(type)) || JSON.stringify({ [field(type)]: [] }));
@@ -63,8 +68,8 @@ const VGTemplateStore = (() => {
     return [...map.values()];
   }
   async function save(type, rows, renamed) {
-    const data = { version: 1, [field(type)]: rows };
-    validate(type, data);
+    const list = field(type);
+    const data = { version: 1, [list]: validate(type, {[list]: rows}) };
     if (type === 'trial') await trialDatabase(data);
     else {
       const renamedNames = new Set(localData(type).renamedNames || []);
@@ -74,18 +79,20 @@ const VGTemplateStore = (() => {
     }
   }
   async function publish(type, rows) {
+    const list = field(type);
+    const registered = validate(type, {[list]: rows});
     const rowKey = row => type === 'trial' ? row.id : row.name;
     const baseline = new Map((publishedRows.get(type) || []).map(row => [rowKey(row), JSON.stringify(row)]));
     const data = await JsonPublisher.publish('VGデッキ作成/' + files[type], disk => {
       const removed = new Set(type === 'trigger' ? localData(type).renamedNames || [] : []);
       const existing = validate(type, disk).filter(row => !removed.has(rowKey(row)));
-      const changes = rows.filter(row => !(type === 'trial' && row.draft === true) &&
+      const changes = registered.filter(row => !(type === 'trial' && row.draft === true) &&
         baseline.get(rowKey(row)) !== JSON.stringify(row));
-      const next = {...disk, version: 1, [field(type)]: JsonPublisher.merge(existing, changes, rowKey)};
+      const next = {...disk, version: 1, [list]: JsonPublisher.merge(existing, changes, rowKey)};
       validate(type, next);
       return next;
     });
-    publishedRows.set(type, [...rows]);
+    publishedRows.set(type, registered);
     return data;
   }
   return { load, save, publish, validate, field, hasTrialMain, isListedTrial };

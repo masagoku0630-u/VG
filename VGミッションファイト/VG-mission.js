@@ -1667,7 +1667,7 @@
         location.replace(learnReturn);
         return;
       }
-      learnReturn = '../VG-admin.html';
+      learnReturn = '../登録・開発/index.html';
       for (const link of document.querySelectorAll('#return, #learn-return')) {
         link.href = learnReturn;
         link.textContent = '登録・開発トップに戻る';

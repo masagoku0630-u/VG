@@ -121,7 +121,12 @@
           selectedId ? loadCatalog() : undefined,
         ]);
         for (const product of all) productInfo.set(product.productCode.replace(/^VG-/, ''), product);
-        products = all.filter(p => p.category === 'deck').map(p => { const id = p.productCode.replace(/^VG-/, ''); return { id, name: p.title.replace(/\s+/g, ' ').trim(), cover: VGProducts.url(p.image), regulation: p.regulation === 'D' ? 'Dスタンダード' : p.regulation === 'V' ? 'Vスタンダード' : 'Pスタンダード', nation: '', clan: '', ride: {}, main: {}, g: {}, published: false }; });
+        products = all.filter(p => p.category === 'deck').map(p => {
+          const id = p.productCode.replace(/^VG-/, '');
+          const image = VGProducts.url(p.image);
+          const cover = CardCatalog.productImageReference(image) || image;
+          return {id, name: p.title.replace(/\s+/g, ' ').trim(), cover, regulation: p.regulation === 'D' ? 'Dスタンダード' : p.regulation === 'V' ? 'Vスタンダード' : 'Pスタンダード', nation: '', clan: '', ride: {}, main: {}, g: {}, published: false};
+        });
         products = products.flatMap(p => groups[p.id] ? groups[p.id].map(c => ({ ...p, ...c, productCode: p.id, id: p.id + ':' + c.character, name: p.name + ' ' + c.character })) : p);
         const map = new Map(saved.map(r => [r.id, r])); rows = [...new Map([...products.map(p => ({ ...p, ...map.get(p.id), name: p.name })), ...saved.filter(r => !products.some(p => p.id === r.id))].map(r => [r.id, r])).values()]; for (const p of products) $('trialProduct').add(new Option(p.name, p.id)); const titles = new Map(all.map(p => [p.productCode.replace(/^VG-/, ''), p.title]));
         for (const p of selectedId ? [] : products) {
@@ -131,7 +136,7 @@
           const img = new Image();
           img.loading = 'lazy';
           img.decoding = 'async';
-          img.src = p.cover;
+          img.src = VGProducts.url(p.cover);
           img.alt = '';
           const label = document.createElement('span');
           label.className = 'trial-product-label';

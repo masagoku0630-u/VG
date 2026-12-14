@@ -66,23 +66,36 @@ const cardCatalogImageBase = cardCatalogScript?.dataset.cardFolder
   ? new URL(cardCatalogScript.dataset.cardFolder, cardCatalogScript.src)
   : null;
 const cardListObservers = new WeakMap();
-const cardCatalogProductPath = '../VG商品別フォルダ/';
+const cardCatalogProductFolder = 'VG商品別フォルダ';
+const cardCatalogProductPath = '../' + cardCatalogProductFolder + '/';
 const cardCatalogProductBase = cardCatalogImageBase && new URL(cardCatalogProductPath, cardCatalogImageBase);
 const cardCatalogArchivePath = cardCatalogProductPath + encodeURIComponent('登録カード画像');
 const cardCatalogImageHashes = new WeakMap();
 
 const CardCatalog = {
+  productImageReference(source) {
+    if (!cardCatalogProductBase || typeof source !== 'string' || !source) return;
+    try {
+      const url = new URL(source, cardCatalogImageBase);
+      if (url.search || url.hash || url.username || url.password || !/\.(?:webp|png|jpe?g|avif|gif)$/i.test(url.pathname)) return;
+      let relative;
+      if (url.origin === cardCatalogProductBase.origin && url.pathname.startsWith(cardCatalogProductBase.pathname)) {
+        relative = url.pathname.slice(cardCatalogProductBase.pathname.length);
+      } else if (['http:', 'https:'].includes(url.protocol) && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
+        // 以前のプレビューで保存されたURLも、現在のプロジェクトの商品フォルダから読む。
+        const segments = url.pathname.split('/').slice(1);
+        if (['VG', 'ヴァンガード'].includes(decodeURIComponent(segments[0]))) segments.shift();
+        if (decodeURIComponent(segments.shift()) === cardCatalogProductFolder) relative = segments.join('/');
+      }
+      if (relative && relative.split('/').every(segment => segment && !/[\/\\\x00]/.test(decodeURIComponent(segment)))) {
+        return cardCatalogProductPath + relative;
+      }
+    } catch { /* 既存の外部URLや埋め込み画像はそのまま使う。 */ }
+  },
   imageReference(source) {
     if (typeof source !== 'string' || source.startsWith('data:')) return;
-    if (cardCatalogProductBase && (source.startsWith(cardCatalogProductPath) || source.includes(cardCatalogProductBase.href))) {
-      try {
-        const url = new URL(source, cardCatalogImageBase);
-        if (url.href.startsWith(cardCatalogProductBase.href) && !url.search && !url.hash && /\.webp$/i.test(url.pathname)) {
-          return cardCatalogProductPath + url.pathname.slice(cardCatalogProductBase.pathname.length);
-        }
-      } catch { /* 引き続き旧形式の参照を確認する。 */ }
-    }
-    return source.match(/(?:^|\/)((?:DM-)?cards_data\.images\/[a-f0-9]{64}\.webp)$/)?.[1];
+    return this.productImageReference(source) ||
+      source.match(/(?:^|\/)((?:DM-)?cards_data\.images\/[a-f0-9]{64}\.webp)$/)?.[1];
   },
   resolveImages(card) {
     if (!cardCatalogImageBase) return card;
