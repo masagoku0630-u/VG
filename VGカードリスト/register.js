@@ -158,7 +158,7 @@ document.addEventListener("submit", normalizeEffectInputs, true);
           if (new Set(publishedCards.map(card => card.cardId)).size !== publishedCards.length) {
             throw new Error("現在のJSONに重複するカード番号があります。");
           }
-          db = await options.openDatabase();
+          db ??= await options.openDatabase();
           const localCards = (await readAll(db, options.storeName)).map(normalizeEffectCard);
           if (localCards.some(card => !card || typeof card.cardId !== "string" || !card.cardId.trim()
             || (card.catalogDeleted !== true && (typeof card.name !== 'string' || !card.name.trim() || !options.isCard(card))))) {
@@ -210,7 +210,7 @@ document.addEventListener("submit", normalizeEffectInputs, true);
         continue;
       }
       const previous = merged.get(card.cardId);
-      const next = normalizeEffectCard(card);
+      const next = CardCatalog.mergeVanguardOrderSubtype(normalizeEffectCard(card), previous);
       if (next.relatedCards == null && previous?.relatedCards != null) next.relatedCards = previous.relatedCards;
       for (const field of ['personaRideIcon', 'imaginaryGift', 'regulations']) {
         if (next[field] === undefined && previous?.[field] !== undefined) next[field] = previous[field];
@@ -820,6 +820,7 @@ const DISABLE_FIELDS_CARD_TYPES = [
   "ブリッツオーダー",
   "セットオーダー",
   "ライドデッキクレスト",
+  "クレスト",
   "マーカー",
   "トークン",
   "トークンセットオーダー",
@@ -1093,15 +1094,15 @@ const cardTypeSelect =
     "cardType"
   );
 const orderSubtypeSelect = document.getElementById("orderSubtype");
+for (const subtype of VGCardMetadata.orderSubtypes) {
+  orderSubtypeSelect.add(new Option(subtype, subtype));
+}
 function updateOrderSubtype(card) {
-  const isOrder = ["ノーマルオーダー", "ブリッツオーダー", "セットオーダー"].includes(cardTypeSelect.value);
+  const isOrder = VGCardMetadata.isOrderCardType(cardTypeSelect.value);
   document.getElementById("orderSubtypeField").hidden = !isOrder;
   orderSubtypeSelect.disabled = !isOrder;
   if (!isOrder) orderSubtypeSelect.value = "";
-  else if (card) {
-    const legacySubtype = [card.orderType, card.race, card.cardType].flat().join(" ").match(/福音|災厄/)?.[0];
-    orderSubtypeSelect.value = card.orderSubtype ?? legacySubtype ?? "";
-  }
+  else if (card) orderSubtypeSelect.value = card.orderSubtype ?? "";
 }
 
 
@@ -1232,6 +1233,7 @@ function loadCardToForm(card, forCopy = false) {
     registrationRelations.load(card);
     setOverwriteTarget(card);
   }
+  card = VGCardMetadata.normalizeOrderSubtype(card);
   loadRegistrationMetadata(card);
 
 
@@ -1277,10 +1279,7 @@ function loadCardToForm(card, forCopy = false) {
   // カードの種類
   // ========================================
 
-  const loadedCardType = [...cardTypeSelect.options].find(option => option.value && (
-    card.cardType === option.value ||
-    (option.value.endsWith("オーダー") && card.cardType?.startsWith(option.value) && /福音|災厄/.test(card.cardType))
-  ))?.value || "";
+  const loadedCardType = [...cardTypeSelect.options].find(option => option.value === card.cardType)?.value || "";
   cardTypeSelect.value = loadedCardType;
   updateOrderSubtype(card);
 

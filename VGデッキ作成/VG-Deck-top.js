@@ -1637,6 +1637,8 @@ function openDeckCardDetailPopup(card) {
     "カードの種類",
     card.cardType
   );
+  const { race, orderSubtype } = VGCardMetadata.normalizeOrderSubtype(card);
+  addDetail("オーダーの種類", orderSubtype);
 
 
   // ========================================
@@ -1700,7 +1702,7 @@ function openDeckCardDetailPopup(card) {
 
   addDetail(
     "種族・種類",
-    card.race
+    race
   );
 
 

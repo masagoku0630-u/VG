@@ -202,6 +202,14 @@ const CardCatalog = {
     }
     return local;
   },
+  mergeVanguardOrderSubtype(card, published) {
+    const normalized = VGCardMetadata.normalizeOrderSubtype(card);
+    if (!normalized.orderSubtype && published?.orderSubtype &&
+      published.name === normalized.name && published.cardType === normalized.cardType) {
+      return { ...normalized, orderSubtype: published.orderSubtype };
+    }
+    return normalized;
+  },
   async withLocal(published, database) {
     try {
       const local = await BrowserData.request(database, 'cards', store => store.getAll(), {keyPath: 'cardId'});
@@ -209,8 +217,10 @@ const CardCatalog = {
       for (const card of await this.preferPublishedImages(local, published)) {
         if (card.catalogDeleted === true) byId.delete(card.cardId);
         else {
-          const normalized = database === 'VanguardCardDB' && typeof VGCardMetadata !== 'undefined'
-            ? VGCardMetadata.normalizeNation(card) : card;
+          let normalized = card;
+          if (database === 'VanguardCardDB' && typeof VGCardMetadata !== 'undefined') {
+            normalized = VGCardMetadata.normalizeNation(this.mergeVanguardOrderSubtype(card, byId.get(card.cardId)));
+          }
           byId.set(card.cardId, this.resolveImages(normalized));
         }
       }

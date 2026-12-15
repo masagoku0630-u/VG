@@ -874,10 +874,22 @@ function openCardModal(
 
   const display = value => (Array.isArray(value) ? value : [value])
     .map(item => String(item ?? '').trim()).filter(item => item && item !== 'なし').join(' / ');
+  const { cardType, race, orderSubtype } = VGCardMetadata.normalizeOrderSubtype(card);
+  const cardTypeRow = document.getElementById('modalCardType')?.closest('p');
+  if (orderSubtype && cardTypeRow && !document.getElementById('modalOrderSubtype')) {
+    const row = document.createElement('p');
+    const label = document.createElement('strong');
+    const value = document.createElement('span');
+    label.textContent = 'オーダーの種類：';
+    value.id = 'modalOrderSubtype';
+    row.append(label, value);
+    cardTypeRow.after(row);
+  }
   for (const [id, value] of Object.entries({
-    modalCardId: VGCardMetadata.number(card), modalGrade: card.grade, modalCardType: card.cardType,
+    modalCardId: VGCardMetadata.number(card), modalGrade: card.grade, modalCardType: cardType,
+    modalOrderSubtype: orderSubtype,
     modalTriggerType: card.triggerType, modalPower: card.power, modalShield: card.shield,
-    modalNation: card.nation, modalClan: card.clan, modalRace: card.race, modalRarity: card.rarity
+    modalNation: card.nation, modalClan: card.clan, modalRace: race, modalRarity: card.rarity
   })) {
     const field = document.getElementById(id);
     if (!field) continue;
@@ -2184,6 +2196,7 @@ function filterCards() {
           }
                     ${card.clan || ""}
                     ${card.race || ""}
+                    ${VGCardMetadata.normalizeOrderSubtype(card).orderSubtype || ""}
                     ${card.rarity || ""}
                     ${card.cardType || ""}
                     ${card.triggerType || ""}

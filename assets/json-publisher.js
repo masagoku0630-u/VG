@@ -3,6 +3,7 @@ const JsonPublisher = (() => {
   const game = script.dataset.game;
   const root = new URL('../', script.src);
   const storageKey = root.href;
+  const workspaceKey = 'shared-workspace';
   const database = 'tcg-publish-folders';
   const access = {mode: 'readwrite'};
   const localEndpoint = new URL('/__publish-json', root);
@@ -10,29 +11,52 @@ const JsonPublisher = (() => {
   const localPreview = isLocal && root.pathname === '/' + game + '/'
     ? fetch(localEndpoint, {cache: 'no-store'}).then(response => response.headers.get('X-TCG-JSON-Publish') === '1').catch(() => false)
     : Promise.resolve(false);
-  let folder;
+  let selection;
+  let showFolder;
   let destination;
-  const ready = typeof window.showDirectoryPicker === 'function'
-    ? BrowserData.request(database, 'folders', store => store.get(storageKey))
-      .then(saved => { folder = saved; }).catch(() => {})
-    : Promise.resolve();
+  const isMissing = error => ['NotFoundError', 'TypeMismatchError'].includes(error.name);
+
+  async function rememberedFolder() {
+    if (typeof window.showDirectoryPicker !== 'function') return;
+    const [workspace, saved] = await Promise.all([workspaceKey, storageKey].map(key =>
+      BrowserData.request(database, 'folders', store => store.get(key)).catch(() => undefined)));
+    // 以前のタイトル別設定はフォルダハンドルだけを保存していた。
+    const project = saved && (saved.handle ? saved : {handle: saved, selectedAt: 0});
+    return [workspace, project, selection].reduce((latest, entry) =>
+      entry && (!latest || entry.selectedAt > latest.selectedAt) ? entry : latest, undefined);
+  }
+
+  async function isWorkspace(handle) {
+    try {
+      const project = await handle.getDirectoryHandle(game);
+      await project.getDirectoryHandle(game + 'カードリスト');
+      return true;
+    } catch (error) {
+      if (!isMissing(error)) throw error;
+      return false;
+    }
+  }
 
   async function pickFolder(selectAgain = false) {
     if (typeof window.showDirectoryPicker !== 'function') {
       throw Error('公開JSONの直接保存にはPCのEdgeまたはChromeを使用してください。');
     }
-    await ready;
-    if (!selectAgain && folder) {
-      if (await folder.queryPermission(access) === 'granted' ||
-          await folder.requestPermission(access) === 'granted') return folder;
-      throw Error('書き込み権限がありません。「保存先フォルダを選ぶ」から設定してください。');
+    const saved = selectAgain ? undefined : await rememberedFolder();
+    if (saved) {
+      if (await saved.handle.queryPermission(access) === 'granted' ||
+          await saved.handle.requestPermission(access) === 'granted') return saved;
+      throw Error('書き込み権限がありません。「保存先を変更」から設定してください。');
     }
-    return window.showDirectoryPicker({id: 'tcg-publish-' + game.toLowerCase(), ...access});
+    const handle = await window.showDirectoryPicker({id: 'tcg-publish-workspace', ...access});
+    return {handle, shared: await isWorkspace(handle), selectedAt: Date.now(), newSelection: true};
   }
 
-  async function remember(selected) {
-    folder = selected;
-    await BrowserData.request(database, 'folders', store => store.put(selected, storageKey), {write: true}).catch(() => {});
+  async function remember({handle, shared, selectedAt}) {
+    const entry = {handle, shared, selectedAt};
+    selection = entry;
+    await BrowserData.request(database, 'folders', store =>
+      store.put(entry, shared ? workspaceKey : storageKey), {write: true}).catch(() => {});
+    showFolder?.(selection);
   }
 
   async function readJSON(file, name = file.name) {
@@ -84,21 +108,15 @@ const JsonPublisher = (() => {
     return data;
   }
 
-  async function findFile(selected, directory, name) {
-    const missing = error => ['NotFoundError', 'TypeMismatchError'].includes(error.name);
+  async function findFile({handle: selected, shared}, directory, name) {
     try {
-      let parent = selected;
-      if (selected.name !== directory) {
-        try { parent = await selected.getDirectoryHandle(directory); }
-        catch (error) {
-          if (!missing(error)) throw error;
-          parent = await (await selected.getDirectoryHandle(game)).getDirectoryHandle(directory);
-        }
-      }
-      return {parent, handle: await parent.getFileHandle(name)};
+      const workspace = shared ?? await isWorkspace(selected);
+      const project = workspace ? await selected.getDirectoryHandle(game) : selected;
+      const parent = project.name === directory ? project : await project.getDirectoryHandle(directory);
+      return {parent, handle: await parent.getFileHandle(name), shared: workspace};
     } catch (error) {
-      if (!missing(error)) throw error;
-      throw Error(name + ' が見つかりません。「保存先フォルダを選ぶ」で「' + game + '」または「' + directory + '」を選んでください。');
+      if (!isMissing(error)) throw error;
+      throw Error(game + '/' + directory + '/' + name + ' が見つかりません。VG・DMなどが入っている共通フォルダを選んでください。');
     }
   }
 
@@ -109,7 +127,28 @@ const JsonPublisher = (() => {
       if (error.name === 'AbortError') throw Error('公開JSONの保存をキャンセルしました。');
       throw error;
     }
-    const {parent, handle} = await findFile(selected, ...parts);
+    const {parent, handle, shared} = await findFile(selected, ...parts);
+    let data;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        data = await writeWithFolder(parent, handle, prepare, format);
+        break;
+      } catch (error) {
+        if (!['InvalidStateError', 'NotReadableError', 'NoModificationAllowedError'].includes(error.name)) throw error;
+        if (attempt === 2) {
+          throw Error('保存先のファイルが更新中か、別のアプリで使用されています。元のJSONを保護したまま保存を中止しました。', {cause: error});
+        }
+        await new Promise(resolve => setTimeout(resolve, 150 * (attempt + 1)));
+      }
+    }
+    if (selected.newSelection || (shared && !selected.shared)) {
+      await remember({...selected, shared, selectedAt: selected.selectedAt || Date.now()});
+    }
+    else showFolder?.(selected);
+    return data;
+  }
+
+  async function writeWithFolder(parent, handle, prepare, format) {
     const file = await handle.getFile();
     const raw = await readJSON(file);
     const {data, json} = await preparePublication(raw, async (directory, name) => {
@@ -123,14 +162,13 @@ const JsonPublisher = (() => {
       await writer.write(json);
       const latest = await handle.getFile();
       if (file.lastModified !== latest.lastModified || file.size !== latest.size) {
-        throw Error('処理中に保存先が更新されました。もう一度保存してください。');
+        throw new DOMException('処理中に保存先が更新されました。', 'InvalidStateError');
       }
       await writer.close();
     } catch (error) {
       await writer.abort().catch(() => {});
       throw error;
     }
-    await remember(selected);
     return data;
   }
 
@@ -159,14 +197,17 @@ const JsonPublisher = (() => {
     const choose = document.createElement('button');
     const status = document.createElement('span');
     choose.type = 'button';
-    choose.textContent = '保存先フォルダを選ぶ';
     status.setAttribute('role', 'status');
+    showFolder = selected => {
+      choose.textContent = selected ? '保存先を変更' : '保存先フォルダを選ぶ';
+      status.textContent = selected
+        ? ' ' + selected.handle.name + (selected.shared ? ' を共通の保存先に設定済み。 ' : ' を ' + game + ' で使用中。 ')
+        : ' 初回に VG・DM などが入っている共通フォルダ（GitHub）を選んでください。 ';
+    };
     choose.onclick = async () => {
       choose.disabled = true;
       try {
-        const selected = await pickFolder(true);
-        await remember(selected);
-        status.textContent = ' 選択中のフォルダ：' + selected.name;
+        await remember(await pickFolder(true));
       } catch (error) {
         if (error.name !== 'AbortError') status.textContent = ' ' + error.message;
       } finally {
@@ -179,16 +220,15 @@ const JsonPublisher = (() => {
       destination.textContent ||= '公開JSONの上書き先　' + game + ' プロジェクト内の公開用ファイル';
       settings.append(destination);
     } else {
-      settings.append(choose, status, ' 初回は「' + game + '」のプロジェクトフォルダを選んでください。 ', destination);
+      showFolder(await rememberedFolder());
+      settings.append(choose, status, destination);
     }
     mount.prepend(settings);
   });
 
   async function useProjectFolder() {
     if (await localPreview) return true;
-    if (typeof window.showDirectoryPicker !== 'function') return false;
-    await ready;
-    return !!folder || isLocal;
+    return !!(await rememberedFolder()) || (isLocal && typeof window.showDirectoryPicker === 'function');
   }
 
   return {publish, merge, useProjectFolder};
