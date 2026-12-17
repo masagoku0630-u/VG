@@ -26,6 +26,26 @@ const VGCardMetadata = (() => {
     if (card.cardType === baseType && card.orderSubtype === orderSubtype && card.race === race) return card;
     return { ...card, cardType: baseType, race, orderSubtype };
   }
+  function isMagicOrder(card) {
+    const order = card && normalizeOrderSubtype(card);
+    return order?.cardType === 'セットオーダー' && order.orderSubtype === '魔法';
+  }
+  function fillOrderSubtypes(cards) {
+    const normalized = cards.map(normalizeOrderSubtype);
+    const known = new Map();
+    const key = ({name, cardType, grade}) => JSON.stringify([name, cardType, String(grade ?? '')]);
+    for (const card of normalized) {
+      if (!isOrderCardType(card.cardType) || !card.name || !card.orderSubtype) continue;
+      const id = key(card);
+      if (!known.has(id)) known.set(id, card.orderSubtype);
+      else if (known.get(id) !== card.orderSubtype) known.set(id, '');
+    }
+    return normalized.map(card => {
+      if (!isOrderCardType(card.cardType) || card.orderSubtype) return card;
+      const orderSubtype = known.get(key(card));
+      return orderSubtype ? { ...card, orderSubtype } : card;
+    });
+  }
   const number = card => card.cardNumber || card.cardId || '';
   const isDNumber = value => /^D(?:Z)?(?:[-/]|$)/i.test(String(value).trim());
   const isVNumber = value => /^V/i.test(String(value).trim());
@@ -71,6 +91,57 @@ const VGCardMetadata = (() => {
   }
   const hidesTrigger = (format, type) => ((format === 'D' || format === 'V') && type === 'スタンド')
     || (format === 'V' && type === 'オーバー');
-  return { number, isDNumber, isVNumber, markerGift, regulations, allowsPersonaIcon, defaultPersonaIcon, personaIcon, gift, normalizeNation, normalize, hidesTrigger, isOrderCardType, orderSubtypes, normalizeOrderSubtype };
+  const listNations = ['ケテルサンクチュアリ', 'ドラゴンエンパイア', 'ダークステイツ', 'ブラントゲート', 'ストイケイア', 'リリカルモナステリオ'];
+  const listClans = ['ロイヤルパラディン', 'オラクルシンクタンク', 'エンジェルフェザー', 'シャドウパラディン',
+    'ゴールドパラディン', 'ジェネシス', 'かげろう', 'ぬばたま', 'たちかぜ', 'むらくも', 'なるかみ', 'ノヴァグラップラー',
+    'ディメンジョンポリス', 'リンクジョーカー', 'スパイクブラザーズ', 'ダークイレギュラーズ', 'ペイルムーン',
+    'ギアクロニクル', 'グランブルー', 'バミューダ△', 'アクアフォース', 'メガコロニー', 'グレートネイチャー', 'ネオネクタール', 'クレイエレメンタル'];
+  const legacyNations = ['ユナイテッドサンクチュアリ', 'ドラゴンエンパイア（Pスタンダード）', 'ダークゾーン', 'ズー', 'メガラニカ', 'スターゲート'];
+  const array = value => Array.isArray(value) ? value : [value];
+  const usesClan = format => format === 'V' || format === 'legacy';
+  const searchText = value => String(value ?? '').normalize('NFKC').toLowerCase();
+  function matchesListRegulation(card, format) {
+    if (!format) return true;
+    const formats = regulations(card);
+    if (format === 'D' || format === 'V') return formats.includes(format);
+    if (format !== 'legacy') return true;
+    const nations = array(card.nation);
+    const registered = value => array(value).some(item => item && !['', 'なし'].includes(String(item).trim()));
+    return !formats.includes('D') && !formats.includes('V') &&
+      !nations.some(nation => listNations.includes(nation) || nation === '無国家') &&
+      (nations.some(nation => legacyNations.includes(nation)) || (registered(card.clan) && !registered(card.nation)));
+  }
+  function gradeAllowsFilter(grades, kind, value) {
+    const selected = Array.from(grades,String);
+    if (!selected.length) return true;
+    if (kind === 'cardType') {
+      if (['ライドデッキクレスト','マーカー','エネルギー'].includes(value)) return false;
+      if (value === 'トリガーユニット') return selected.includes('0') || selected.includes('3');
+      if (value === 'Gユニット') return selected.includes('4');
+    }
+    if (kind === 'triggerType') return selected.includes('0') || (selected.includes('3') && value === 'ヒール');
+    return true;
+  }
+  function matchesListFilters(card, {keyword='', nameOnly=false, format='', grades=[], affiliations=[], cardTypes=[], triggers=[]}) {
+    if (!matchesListRegulation(card, format)) return false;
+    if (grades.length && !grades.includes(String(card.grade).trim())) return false;
+    if (cardTypes.length && !cardTypes.includes(card.cardType)) return false;
+    if (triggers.length && !triggers.includes(card.triggerType)) return false;
+    if (affiliations.length) {
+      const clans = usesClan(format);
+      const nations = array(card.nation);
+      const searchNations = Array.isArray(card.searchNation) ? card.searchNation : [];
+      const values = clans ? array(card.clan) : [...nations,...searchNations];
+      const nationless = !clans && nations.includes('無国家');
+      if (!nationless && !values.some(value=>affiliations.includes(value))) return false;
+    }
+    if (!keyword) return true;
+    const fields = [card.name,card.furigana];
+    if (!nameOnly) fields.push(number(card),card.cardId,card.effect,card.grade,card.power,card.shield,card.nation,
+      card.clan,card.race,normalizeOrderSubtype(card).orderSubtype,card.rarity,card.cardType,card.triggerType);
+    return searchText(fields.flat().join(' ')).includes(keyword);
+  }
+  return { number, isDNumber, isVNumber, markerGift, regulations, allowsPersonaIcon, defaultPersonaIcon, personaIcon, gift, normalizeNation, normalize, hidesTrigger, isOrderCardType, orderSubtypes, normalizeOrderSubtype, isMagicOrder, fillOrderSubtypes,
+    listNations, listClans, usesClan, searchText, gradeAllowsFilter, matchesListFilters };
 })();
 if (typeof module !== 'undefined') module.exports = VGCardMetadata;

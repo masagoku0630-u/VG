@@ -211,6 +211,8 @@ const CardCatalog = {
     return normalized;
   },
   async withLocal(published, database) {
+    const metadata = database === 'VanguardCardDB' && typeof VGCardMetadata !== 'undefined' ? VGCardMetadata : null;
+    let cards = published;
     try {
       const local = await BrowserData.request(database, 'cards', store => store.getAll(), {keyPath: 'cardId'});
       const byId = new Map(published.map(card => [card.cardId, card]));
@@ -218,17 +220,17 @@ const CardCatalog = {
         if (card.catalogDeleted === true) byId.delete(card.cardId);
         else {
           let normalized = card;
-          if (database === 'VanguardCardDB' && typeof VGCardMetadata !== 'undefined') {
-            normalized = VGCardMetadata.normalizeNation(this.mergeVanguardOrderSubtype(card, byId.get(card.cardId)));
+          if (metadata) {
+            normalized = metadata.normalizeNation(this.mergeVanguardOrderSubtype(card, byId.get(card.cardId)));
           }
           byId.set(card.cardId, this.resolveImages(normalized));
         }
       }
-      return [...byId.values()];
+      cards = [...byId.values()];
     } catch (error) {
       console.warn('ブラウザ内の登録カードを読み込めませんでした。', error);
-      return published;
     }
+    return metadata ? metadata.fillOrderSubtypes(cards) : cards;
   },
   async expandParts(data, readPart) {
     if (!Array.isArray(data.parts) || !data.parts.length || !Number.isSafeInteger(data.count) || data.count < 0 ||

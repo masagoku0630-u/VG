@@ -3,15 +3,79 @@ body{font-family:system-ui,sans-serif;background:#eef2f7;color:#172a47;margin:0}
 
 [hidden]{display:none!important}
 
+#ability-preview{width:min(1240px, calc(100% - 24px));max-height:calc(100dvh - 24px);box-sizing:border-box;padding:12px;color:#172a47;background:#f7faff;border:1px solid #95a7c2;border-radius:12px}
+#ability-preview::backdrop{background:#0b162acc}
+#ability-preview header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#ability-preview h2{font-size:clamp(16px, 3vw, 22px);margin:0}
+#ability-preview details{margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}
+#ability-preview details p{margin:0 12px 8px}
+#ability-preview-board iframe{display:block;width:100%;height:clamp(520px, 68dvh, 760px);border:0;border-radius:8px;background:#031009}
+#ability-preview-status{margin:8px 0}
+#ability-preview-changes{display:flex;flex-wrap:wrap;gap:4px 28px;margin:6px 0;padding-left:24px}
+
 #card-workbench{margin-bottom:32px}#ability-card-results{display:grid;grid-template-columns:repeat(auto-fill,minmax(125px,1fr));gap:8px;max-height:440px;overflow:auto}#ability-card-results button{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:13px}#ability-card-results img{width:90px;height:132px;object-fit:contain}#ability-card-results small{font-weight:bold;color:#294c7d}.ability-line{border-top:1px solid #bbb;margin-top:20px;padding-top:8px;overflow-wrap:anywhere}.ability-line table{width:100%;border-collapse:collapse}.ability-line th,.ability-line td{border:1px solid #c3ccdc;text-align:left;padding:8px}.ability-line button{padding:3px;margin:2px;background:#e7f2ff}button:disabled{opacity:.5;cursor:default}@media(max-width:500px){main{padding:12px}.quick{padding:12px}}
 
 /* 淡い背景のボタンに .quick の白文字が残らないよう、文字色を明示する。 */
 #card-workbench button{color:#172a47;background:#edf3fb}
 #card-workbench #ability-card-results button{background:#fff;color:#172a47}
+#card-workbench #ability-card-results button[aria-pressed="true"],
+#card-workbench .ability-filter-buttons button[aria-pressed="true"]{background:#e3eefb;border-color:#336ba5}
+.ability-name-only{display:flex;align-items:center;gap:.5rem}
+.ability-name-only input[type="checkbox"]{width:auto;margin:0}
+#ability-card-filters fieldset{min-inline-size:0;margin:8px 0;padding:8px 10px;border-radius:6px}
+.ability-filter-buttons{display:flex;flex-wrap:wrap;gap:6px}
+#card-workbench .ability-filter-buttons button{margin:0;min-height:36px;padding:6px 10px}
+#ability-block-notes{min-height:7rem}
+.ability-input-example{background:#f1f5fa;border-left:3px solid #336ba5;padding:10px 12px;font-size:.9rem}
+.ability-input-example p{margin:.35rem 0 0;line-height:1.6}
 #card-workbench .ability-line button{background:#e7f2ff;color:#172a47;text-decoration:underline;text-underline-offset:3px}
-#card-workbench #vocab-save,#card-workbench #ability-review:not(:disabled){background:#172a47;color:#fff}
+#card-workbench #vocab-save{background:#172a47;color:#fff}
 #card-workbench button:disabled{opacity:1;background:#e3e7ed;color:#525d6b;border-color:#b8c0cc}
 input,select,textarea{background:#fff;color:#172a47}
 .registration-help{padding:16px;background:#edf5ff;border-left:4px solid #336ba5;line-height:1.8}.registration-help ol{padding-left:24px}.registration-help li{margin:6px 0}.status-help{line-height:1.8;padding:12px;background:#f2f5f9}.vocab-help{line-height:1.8}
 
-.ability-blockers{border:2px solid #b76b20;border-radius:8px;background:#fff6e8;color:#522b10;padding:16px;margin:16px 0;line-height:1.8}.ability-blockers section{border-top:1px solid #d7b58c;margin-top:14px;padding-top:8px}.ability-blockers pre{background:#fff;padding:12px;border:1px solid #dec6a8;overflow-wrap:anywhere;font:inherit}.ability-blockers.is-ready{border-color:#3a7d58;background:#edf8f1;color:#1c5131}
+.ability-blockers{border:1px solid #b76b20;border-radius:8px;background:#fff6e8;color:#522b10;padding:10px 12px;margin:12px 0;line-height:1.6}.ability-blockers.is-ready{border-color:#3a7d58;background:#edf8f1;color:#1c5131}
+
+#ability-block-editor {
+  margin-top: 20px;
+  border-top: 1px solid #b9c8dc;
+  overflow-wrap: anywhere;
+}
+#ability-block-list {
+  display: grid;
+  gap: 8px;
+}
+#card-workbench #ability-block-list button {
+  margin: 0;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#card-workbench #ability-block-list button[aria-pressed="true"] {
+  background: #e3eefb;
+  border-color: #336ba5;
+  box-shadow: inset 3px 0 #336ba5;
+}
+#ability-block-list small {
+  display: block;
+  margin-top: 4px;
+  font-weight: bold;
+}
+#ability-block-list small.is-ready {color:#23643f}
+#ability-block-list small.needs-processing {color:#975011}
+#ability-parts pre {padding:10px;background:#f3f6fa;overflow-wrap:anywhere}
+#card-workbench #ability-block-save {
+  background: #172a47;
+  color: #fff;
+}
+#ability-input-plan, #ability-block-match {
+  font-size: .92rem;
+}
+#ability-similar details, #ability-ai-result:not(:empty) {
+  background: #f3f6fa;
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+#ability-similar p, #ability-ai-result p {
+  white-space: pre-wrap;
+}

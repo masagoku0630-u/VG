@@ -46,19 +46,68 @@ const AbilityVocabulary = (() => {
   }
   for(const m of masked.matchAll(/【([^】]+)】/g)){
     const term=m[1];
-    if(/^(起|自|永|コスト|ターン\d+回|\d+)$/.test(term)||/[()]/.test(term))continue;
+    if(/^(起|自|永|コスト|ターン\d+回|\d+)$/.test(term)||/[()]/.test(term)||
+        term.split('/').every(zone => /^(?:(?:中央後列|前列|後列)の)?R$|^[VG]$/u.test(zone.trim())))continue;
     add(term,m.index);
   }
   return [...found.values()].sort((a,b)=>a.index-b.index);
  }
 
  function normalize(text){return split(text).map(s=>s.entry?s.entry.canonical:s.text).join('').replace(/したとき/g,'した時');}
- function reviews(){try{return JSON.parse(localStorage.getItem(reviewKey)||'{}');}catch{return {};}}
+ let reviewSignatures = new Map();
  const signature=card=>JSON.stringify([card.effect||'',all()]);
- function mark(card){const r=reviews();r[card.cardId]=signature(card);localStorage.setItem(reviewKey,JSON.stringify(r));}
- function reviewed(card){return reviews()[card.cardId]===signature(card);}
- function exportData(){return {version:1,terms:saved(),reviews:reviews()};}
- function importData(data){if(data.version!==1||!data.reviews||typeof data.reviews!=='object'||Array.isArray(data.reviews)||Object.values(data.reviews).some(v=>typeof v!=='string'))throw Error('登録データの形式が違います');validate(data.terms);localStorage.setItem(key,JSON.stringify(data.terms));localStorage.setItem(reviewKey,JSON.stringify(data.reviews));}
- return {all,save,split,candidates,setKnownTerms,normalize,mark,reviewed,exportData,importData,validate};
+ const reviewStorage = (operation, write = false) =>
+  BrowserData.request('vanguard.abilityReviews','cards',operation,{write,keyPath:'cardId'});
+ function readReviewEntries(reviews) {
+  if (!reviews || typeof reviews !== 'object' || Array.isArray(reviews) ||
+    Object.values(reviews).some(value=>typeof value !== 'string')) throw Error('能力の確認記録の形式が違います。');
+  return Object.entries(reviews);
+ }
+ async function loadReviews() {
+  const raw = localStorage.getItem(reviewKey);
+  const legacy = raw === null ? [] : readReviewEntries(JSON.parse(raw));
+  if (legacy.length) {
+   await reviewStorage(store=>{
+    const request = store.getAllKeys();
+    request.onsuccess = () => {
+     const stored = new Set(request.result);
+     for (const [cardId, signature] of legacy) {
+      if (!stored.has(cardId)) store.put({cardId,signature});
+     }
+    };
+    return request;
+   },true);
+  }
+  const records = await reviewStorage(store=>store.getAll());
+  reviewSignatures = new Map(records.map(({cardId,signature})=>[cardId,signature]));
+  // 読み込み中に別のタブで更新された場合は、新しい記録を次回の移行に残す。
+  if (raw !== null && localStorage.getItem(reviewKey) === raw) localStorage.removeItem(reviewKey);
+ }
+ async function mark(card) {
+  const entry = {cardId:card.cardId,signature:signature(card)};
+  await reviewStorage(store=>store.put(entry),true);
+  reviewSignatures.set(entry.cardId,entry.signature);
+ }
+ function reviewed(card) {
+  const savedSignature = reviewSignatures.get(card.cardId);
+  return savedSignature !== undefined && savedSignature === signature(card);
+ }
+ async function exportData() {
+  await loadReviews();
+  return {version:1,terms:saved(),reviews:Object.fromEntries(reviewSignatures)};
+ }
+ async function importData(data) {
+  if (data.version !== 1) throw Error('登録データの形式が違います。');
+  const entries = readReviewEntries(data.reviews);
+  validate(data.terms);
+  localStorage.setItem(key,JSON.stringify(data.terms));
+  await reviewStorage(store=>{
+   let request = store.clear();
+   for (const [cardId,signature] of entries) request = store.put({cardId,signature});
+   return request;
+  },true);
+  reviewSignatures = new Map(entries);
+ }
+ return {all,save,split,candidates,setKnownTerms,normalize,loadReviews,mark,reviewed,exportData,importData,validate};
 })();
 if(typeof module!=='undefined')module.exports=AbilityVocabulary;

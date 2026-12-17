@@ -165,7 +165,7 @@ document.addEventListener("submit", normalizeEffectInputs, true);
             throw new Error("ブラウザ内のカード形式が不正です。");
           }
           await CardCatalog.preferPublishedImages(localCards, publishedCards);
-          const cards = mergeExportCards(publishedCards, localCards).map(VGCardMetadata.normalize);
+          const cards = VGCardMetadata.fillOrderSubtypes(mergeExportCards(publishedCards, localCards)).map(VGCardMetadata.normalize);
           if (!cards.length) throw Error("カードが0件になるため、上書きを中止しました。");
           await CardCatalog.convertExportImages(cards);
           return cards;

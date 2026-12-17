@@ -60,6 +60,14 @@ const LearnFight = (() => {
       "../VGデッキ作成/キャラクター画像/御薬袋ミレイ/御薬袋ミレイ.webp",
       "../VGデッキ作成/キャラクター画像/御薬袋ミレイ/場面写/ミレイ.webp"
     ],
+    "狐芝ライカ": [
+      "../VGデッキ作成/キャラクター画像/狐芝ライカ/狐芝ライカ(Divinez).webp",
+      "../VGデッキ作成/キャラクター画像/狐芝ライカ/場面写/ライカ(Divinez).webp"
+    ],
+    "大倉メグミ": [
+      "../VGデッキ作成/キャラクター画像/大倉メグミ/大倉メグミ(デラックス編).webp",
+      "../VGデッキ作成/キャラクター画像/大倉メグミ/場面写/メグミ.webp"
+    ],
     "ギィ": [
       "../VGデッキ作成/キャラクター画像/ギィ/ギィ.webp",
       "../VGデッキ作成/キャラクター画像/ギィ/場面写/ギィ.webp"
@@ -75,6 +83,14 @@ const LearnFight = (() => {
     "明星エリカ": [
       "../VGデッキ作成/キャラクター画像/明星エリカ/明星エリカ.webp",
       "../VGデッキ作成/キャラクター画像/明星エリカ/場面写/エリカ.webp"
+    ],
+    "廻間ミチル": [
+      "../VGデッキ作成/キャラクター画像/廻間ミチル/廻間ミチル(Divinez).webp",
+      "../VGデッキ作成/キャラクター画像/廻間ミチル/場面写/ミチル.webp"
+    ],
+    "近導ユウユ": [
+      "../VGデッキ作成/キャラクター画像/近導ユウユ/近導ユウユ(Divinez).webp",
+      "../VGデッキ作成/キャラクター画像/近導ユウユ/場面写/ユウユ.webp"
     ],
     "美夜呼ルカ": [
       "../VGデッキ作成/キャラクター画像/美夜呼ルカ/美夜呼ルカ.webp",
@@ -125,6 +141,13 @@ const LearnFight = (() => {
       "../VGデッキ作成/キャラクター画像/ガブエリウス/場面写/ガブエリウス(幻影).webp"
     ]
   };
+  function intro() {
+    const {speaker, lines} = learnSetupDialogue;
+    return {
+      actors: [{name:speaker, image:portraits[speaker][0]}],
+      lines: lines.map(text => ({speaker, text}))
+    };
+  }
   const tipFields = { start: 'ターン開始', ride: 'ライド', main: 'メイン', battle: 'バトル', end: 'エンド', first: '先攻初ターン' };
   async function coach(m, key) {
     const field=tipFields[key] || key;
@@ -175,9 +198,104 @@ const LearnFight = (() => {
       mainDeck: Object.entries(deck.main).map(([cardNumber, quantity]) => ({ cardNumber, quantity }))
     };
   }
+  function opponentGroups(opponents, format) {
+    const groups = new Map();
+    for (const deck of opponents) {
+      const { character: name, opponentCharacter } = deck.recipe;
+      const key = opponentCharacter ? 'character:' + opponentCharacter.id : 'name:' + name;
+      if (!groups.has(key)) {
+        const image = format.registeredDecks
+          ? opponentCharacter?.profiles[format.label]?.image
+          : portraits[name]?.[0];
+        groups.set(key, { name, image, decks: [] });
+      }
+      groups.get(key).decks.push(deck);
+    }
+    return [...groups.values()];
+  }
+  function showOpponents(setup, opponents, onSelect) {
+    const field = setup.querySelector('#learn-character-field');
+    const rail = field.querySelector('#learn-character-rail');
+    const navigation = field.querySelector('.learn-character-navigation');
+    const previous = field.querySelector('#learn-character-prev');
+    const next = field.querySelector('#learn-character-next');
+
+    field.hidden = opponents.length === 0;
+    rail.replaceChildren(...opponents.map(({name, image, decks}, index) => {
+      const card = document.createElement('label');
+      card.className = 'learn-character-card';
+      const input = document.createElement('input');
+      input.type = 'radio';
+      input.name = 'learn-character';
+      input.value = String(index);
+      input.checked = index === 0;
+      input.onchange = () => {
+        onSelect(decks);
+        card.scrollIntoView({block: 'nearest', inline: 'nearest'});
+      };
+
+      const art = document.createElement('span');
+      art.className = 'learn-character-art';
+      if (image) {
+        const portrait = document.createElement('img');
+        portrait.alt = '';
+        portrait.decoding = 'async';
+        if (index > 3) portrait.loading = 'lazy';
+        portrait.onerror = () => portrait.remove();
+        portrait.src = image;
+        art.append(portrait);
+      }
+      const caption = document.createElement('span');
+      caption.className = 'learn-character-name';
+      caption.textContent = name;
+      card.append(input, art, caption);
+      return card;
+    }));
+    onSelect(opponents[0]?.decks || []);
+    if (field.hidden) return;
+
+    function updateNavigation() {
+      const end = rail.scrollWidth - rail.clientWidth;
+      navigation.hidden = end <= 1;
+      previous.disabled = rail.scrollLeft <= 1;
+      next.disabled = rail.scrollLeft >= end - 1;
+    }
+    function scroll(direction) {
+      const [first, second] = rail.children;
+      if (!second) return;
+      const step = second.getBoundingClientRect().left - first.getBoundingClientRect().left;
+      const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+      rail.scrollBy({left: direction * step, behavior});
+    }
+    previous.onclick = () => scroll(-1);
+    next.onclick = () => scroll(1);
+    rail.addEventListener('scroll', updateNavigation, {passive: true});
+    const resize = new ResizeObserver(updateNavigation);
+    resize.observe(rail);
+    setup.addEventListener('close', () => resize.disconnect(), {once: true});
+    updateNavigation();
+  }
+  function showDeckChoices(list, decks, displayName) {
+    list.closest('fieldset').hidden = decks.length === 0;
+    list.replaceChildren(...decks.map(({recipe}, index) => {
+      const choice = document.createElement('label');
+      choice.className = 'learn-deck-choice';
+      const input = document.createElement('input');
+      input.type = 'radio';
+      input.name = list.id;
+      input.value = recipe.recipeId;
+      input.checked = index === 0;
+      choice.append(input, displayName(recipe));
+      return choice;
+    }));
+    list.scrollTop = 0;
+  }
   async function choose(decks, cards, format = LearnFormats.get('D')) {
     const setup = document.querySelector('#learn-setup'), player = document.querySelector('#learn-player'),
-      enemy = document.querySelector('#learn-enemy'), character = document.querySelector('#learn-character');
+      enemy = document.querySelector('#learn-enemy');
+    const ownStep = setup.querySelector('#learn-player-step'), opponentStep = setup.querySelector('#learn-opponent-step');
+    const next = setup.querySelector('#learn-next'), start = setup.querySelector('#learn-start'),
+      back = setup.querySelector('#learn-back'), status = setup.querySelector('#learn-status');
     const customDecks = format.registeredDecks;
     const characters = customDecks ? new Map(LearnDeckStore.characters().map(item => [item.id, item])) : null;
     const recipes = customDecks ? decks.map(deck => asRecipe(deck, characters)) : decks;
@@ -188,24 +306,41 @@ const LearnFight = (() => {
     if (customDecks) {
       document.querySelector('#learn-player-label').textContent = '自分のデッキ';
       document.querySelector('#learn-enemy-label').textContent = '相手のデッキ';
-      document.querySelector('#learn-character-field').hidden = true;
-      character.disabled = true;
     }
-    player.replaceChildren(...prepared.map(({ recipe: r }) => new Option(customDecks ? r.title : r.character + ' ／ ' + r.title, r.recipeId)));
-    character.replaceChildren(...[...new Set(opponents.map(({ recipe }) => recipe.character))].map(name => new Option(name, name)));
-    function update() {
-      enemy.replaceChildren(...opponents.filter(({ recipe }) => customDecks || recipe.character === character.value)
-        .map(({ recipe: r }) => new Option(customDecks ? r.character + ' ／ ' + r.title : r.title, r.recipeId)));
-      document.querySelector('#learn-start').disabled = !player.value || !enemy.value;
-      document.querySelector('#learn-status').textContent = enemy.value ? '' : customDecks
-        ? `${format.label}で使える練習用デッキがありません。グレード0のノーマルユニットを含むデッキを登録してください。`
-        : `${format.label}で対戦できるカード構成の再現デッキがありません。`;
+    const checkedDeck = list => list.querySelector('input:checked')?.value;
+    function updateStep() {
+      const pickingOpponent = !opponentStep.hidden;
+      next.hidden = pickingOpponent;
+      back.hidden = start.hidden = !pickingOpponent;
+      next.disabled = !checkedDeck(player);
+      start.disabled = !pickingOpponent || next.disabled || !checkedDeck(enemy);
+      if (pickingOpponent ? checkedDeck(enemy) : checkedDeck(player)) status.textContent = '';
+      else if (customDecks) status.textContent = `${format.label}で使える練習用デッキがありません。グレード0のノーマルユニットを含むデッキを登録してください。`;
+      else status.textContent = pickingOpponent
+        ? '対戦相手に設定できる再現デッキがありません。'
+        : `${format.label}で使える再現デッキがありません。`;
     }
-    character.onchange = update;
-    update();
+    function showStep(pickingOpponent) {
+      ownStep.hidden = pickingOpponent;
+      opponentStep.hidden = !pickingOpponent;
+      updateStep();
+      const heading = setup.querySelector(pickingOpponent ? '#learn-character-heading' : '#learn-player-label');
+      const fallback = pickingOpponent ? back : setup.querySelector('#learn-return');
+      (heading.closest('[hidden]') ? fallback : heading).focus({preventScroll:true});
+      setup.scrollTop = 0;
+    }
+    next.onclick = () => showStep(true);
+    back.onclick = () => showStep(false);
+    showDeckChoices(player, prepared, recipe => customDecks ? recipe.title : recipe.character + ' ／ ' + recipe.title);
+    showOpponents(setup, opponentGroups(opponents, format), decks => {
+      showDeckChoices(enemy, decks, recipe => customDecks ? recipe.character + ' ／ ' + recipe.title : recipe.title);
+    });
+    showStep(false);
     await new Promise(resolve => setup.addEventListener('close', resolve, { once: true }));
-    const own = prepared.find(({ recipe }) => recipe.recipeId === player.value);
-    const foe = opponents.find(({ recipe }) => recipe.recipeId === enemy.value);
+    const ownId = checkedDeck(player);
+    const foeId = checkedDeck(enemy);
+    const own = prepared.find(({ recipe }) => recipe.recipeId === ownId);
+    const foe = opponents.find(({ recipe }) => recipe.recipeId === foeId);
     const name = foe.recipe.character;
     const opponentCharacter = foe.recipe.opponentCharacter;
     const profile = opponentCharacter?.profiles[format.label];
@@ -230,8 +365,9 @@ const LearnFight = (() => {
       choiceDialogue: opponentCharacter ? {
         question: dialogue.再挑戦の確認, retry: dialogue.再挑戦する時, leave: dialogue.ルール紹介へ戻る時
       } : undefined,
-      abilities: document.querySelector('#learn-mode').value === 'on', player: own.board, opponent: foe.board
+      abilities: setup.querySelector('#learn-mode').value === 'on',
+      player: own.board, opponent: foe.board
     };
   }
-  return { choose, coach, prepare };
+  return { intro, choose, coach, prepare };
 })();
