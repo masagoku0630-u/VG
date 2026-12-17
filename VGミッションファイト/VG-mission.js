@@ -94,7 +94,7 @@
   }
   function details(card, buttons = []) {
     const unsupported=battle?.skills?.diagnostics(card.cardId)||[];
-    const extra=unsupported.length?[button('能力の解釈状況',()=>show('共通解釈の対象外',unsupported.map(x=>x.reason+'：'+x.rest).join('\n\n')+'\n\nこの部分は共通処理では実行しません。専用処理があるカードはそちらを使用します。'))]:[];
+    const extra=unsupported.length?[button('能力の解釈状況',()=>show('共通解釈の対象外',unsupported.map(x=>x.message || x.reason+'：'+x.rest).join('\n\n')+'\n\nこの部分は共通処理では実行しません。専用処理があるカードはそちらを使用します。'))]:[];
     if (battle?.state.abilities) {
       const notes = AbilityBlocks.split(card.effect).flatMap(text => {
         const registration = abilityBlocks.get(text);
@@ -1493,7 +1493,8 @@
           if (event === 'attack') await presentAttack(ctx);
           if (event === 'battleEnd') {
             if (animation) { await animation.next(); animation=null; }
-            await presentAttackEnd(false);
+            const boostAbility=ctx.boostSlot && battle.skills?.available('boostEnd',{...ctx,slot:ctx.boostSlot}).length;
+            await presentAttackEnd(!!boostAbility);
           }
           await skillEvent(event,ctx);
         },
@@ -2030,6 +2031,15 @@
             state.player.rested.add(slot);
             await presentAttack(ctx);
             if (program.event === 'battleEnd') await presentAttackEnd(true);
+          }
+          if (program.event === 'boostEnd') {
+            const attackerSlot = setup.boostedAttacker;
+            state.player.rested.add(attackerSlot);
+            state.player.rested.add(slot);
+            await presentAttack({...ctx,slot:attackerSlot,attackerId:state.player.field[attackerSlot]});
+            await animateUnitOrientation('player',slot,true);
+            await presentAttackEnd(true);
+            ctx = {...ctx,boostId:id,attackerId:state.player.field[attackerSlot]};
           }
           before = MissionAbilityPreview.snapshot(battle);
           const rule = skills.available(program.event, ctx).find(candidate =>

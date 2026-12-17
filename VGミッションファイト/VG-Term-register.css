@@ -26,6 +26,9 @@ body{font-family:system-ui,sans-serif;background:#eef2f7;color:#172a47;margin:0}
 .ability-filter-buttons{display:flex;flex-wrap:wrap;gap:6px}
 #card-workbench .ability-filter-buttons button{margin:0;min-height:36px;padding:6px 10px}
 #ability-block-notes{min-height:7rem}
+#ability-timing-settings{padding:0 12px 10px;border:1px solid #b9c8dc;border-radius:8px;background:#f7faff}
+#ability-timing-settings label{margin:8px 0}
+#ability-timing-event{width:100%}
 .ability-input-example{background:#f1f5fa;border-left:3px solid #336ba5;padding:10px 12px;font-size:.9rem}
 .ability-input-example p{margin:.35rem 0 0;line-height:1.6}
 #card-workbench .ability-line button{background:#e7f2ff;color:#172a47;text-decoration:underline;text-underline-offset:3px}
@@ -64,6 +67,10 @@ input,select,textarea{background:#fff;color:#172a47}
 #ability-block-list small.is-ready {color:#23643f}
 #ability-block-list small.needs-processing {color:#975011}
 #ability-parts pre {padding:10px;background:#f3f6fa;overflow-wrap:anywhere}
+.ability-diagnostic{margin:10px 0;padding:12px 14px;border:1px solid #c47b35;border-left:4px solid #b76b20;border-radius:6px;background:#fff7e9;color:#522b10;overflow-wrap:anywhere}
+.ability-diagnostic p{margin:6px 0;line-height:1.55}
+.ability-diagnostic pre{margin:6px 0;padding:8px 10px;background:white;border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+.ability-diagnostic strong{display:block}
 #card-workbench #ability-block-save {
   background: #172a47;
   color: #fff;

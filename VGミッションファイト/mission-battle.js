@@ -69,6 +69,10 @@ const MissionBattle = (() => {
               if (step.turn !== 'both' && ((state[state.turn] === who) !== (step.turn !== '相手'))) return false;
               const condition = program.condition;
               if (!condition) return true;
+              if (condition.kind === 'enemyGrade') {
+                const enemy=who===state.player?state.opponent:state.player;
+                return skills.grade(enemy,'vanguard') >= condition.min;
+              }
               return condition.kind === 'ownVanguard' && skills.grade(who, 'vanguard') >= condition.min &&
                 skills.names(who.field.vanguard).some(name => name.includes(condition.name.replace(/\s/g, '')));
             },
@@ -87,8 +91,6 @@ const MissionBattle = (() => {
         let applies;
         let match;
         if (!condition) applies = () => true;
-        else if ((match = /^相手のヴァンガードがグレード(\d+)以上なら、$/.exec(condition)))
-          applies = who => Number(card(who === state.player ? state.opponent : state.player, 'vanguard')?.grade) >= Number(match[1]);
         else if ((match = /^あなたのソウルに「([^」]+)」があるなら、$/.exec(condition)))
           applies = who => who.soul.some(id => cards.get(id)?.name === match[1]);
         else if (condition === 'このターンにあなたがオーダーをプレイしているなら、')
@@ -152,6 +154,8 @@ const MissionBattle = (() => {
       if(!player.field[slot]||!opponent.field[targetSlot])return;
       const attacker = card(player, slot);
       const support = boost && booster(slot);
+      const supportId = support ? player.field[support] : null;
+      if (support) {abilityContext.boostSlot=support;abilityContext.boostId=supportId;}
       let strength = power(player, slot);
       if (support) strength += power(player, support);
       player.rested.add(slot);
@@ -347,6 +351,9 @@ const MissionBattle = (() => {
 
       state.log = log;
       if(!state.result)await view.skill?.('battleEnd',abilityContext);
+      if(!state.result && support && player.field[support]===supportId) {
+        await view.skill?.('boostEnd',{...abilityContext,slot:support});
+      }
       return { checks, guardians, guardIndices, guardSources, declared, guarded, defendingSide: 'opponent', blocked, support };
     }
     const rearSlots = [...front, ...back].filter(s => s !== 'vanguard');
@@ -479,7 +486,7 @@ const MissionBattle = (() => {
       if (state.lastPersona) who.persona += 10000;
       delete who.turnPower.vanguard;
       delete who.critical.vanguard;
-      state.ridden = who.field.vanguard ? {side: state.turn, id: who.field.vanguard} : null;
+      state.ridden = who.field.vanguard ? {side: state.turn, id: who.field.vanguard,toId:source[index]} : null;
       who.soul.push(who.field.vanguard); who.field.vanguard = source.splice(index, 1)[0];
       const gift = mission.learnRules?.imaginaryGifts && metadata?.gift(next);
       if (gift) who.gifts.push({ type: gift, cardId: giftMarkers.get(gift) });

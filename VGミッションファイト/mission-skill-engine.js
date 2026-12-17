@@ -55,7 +55,7 @@ const MissionSkillEngine = (() => {
       const enemy = state[other(side)];
       function add(rule) {
         rule = {side, event, targetSlot: ctx.targetSlot, battleEndEffects: ctx.battleEndEffects,
-          attackerId:ctx.attackerId,targetGrade:ctx.targetGrade,...rule};
+          attackerId:ctx.attackerId,targetGrade:ctx.targetGrade,boostId:ctx.boostId,...rule};
         if (!used(who, rule)) result.push(rule);
       }
       if (event === 'battleEnd') {
@@ -73,9 +73,14 @@ const MissionSkillEngine = (() => {
         const suppressCalledAuto = !!order && suppressesCalledAuto(id);
         for (const program of compiled) {
           if (!program.ok || program.event !== event || !compiler.matchesZone(program.zones, scope)) continue;
+          if (event === 'boostEnd' && (ctx.slot !== slot || ctx.boostId !== id)) continue;
           if (program.triggerZone && !compiler.matchesZone([program.triggerZone], scope)) continue;
           if (program.targetV && ctx.targetSlot !== 'vanguard') continue;
           if (program.rideFrom && name(ctx.rideFrom) !== norm(program.rideFrom)) continue;
+          if (program.rideTo) {
+            const target=state.ridden?.toId || who.field.vanguard;
+            if (!compiler.matchesRideTarget(program.rideTo,names(target),card(target).grade)) continue;
+          }
           if (order?.lostSkills?.has(program.text)) continue;
           if (program.steps.some(step => step.op === 'restOrder') && !canRestOrder(who, orderIndex)) continue;
           const c = program.condition;
@@ -154,7 +159,7 @@ const MissionSkillEngine = (() => {
       state.skillMotions = [];
       const side = rule.side, original = state[side];
       const current = rule.event === 'normalOrder' ? normalOrderRule(rule.normalIndex) : available(rule.event, {side, slot: rule.slot, targetSlot: rule.targetSlot, rideFrom: rule.rideFrom,
-        battleEndEffects: rule.battleEndEffects,attackerId:rule.attackerId,targetGrade:rule.targetGrade})
+        battleEndEffects: rule.battleEndEffects,attackerId:rule.attackerId,targetGrade:rule.targetGrade,boostId:rule.boostId})
         .find(candidate => candidate.id === rule.id && candidate.kind === rule.kind && candidate.text === rule.text &&
           candidate.ridden === rule.ridden && candidate.pendingEffect === rule.pendingEffect);
       if (!current || current.id !== rule.id || current.side !== side) return false;
@@ -255,7 +260,7 @@ const MissionSkillEngine = (() => {
       if (next && state[next.side].field[next.slot] === next.sourceId) { const who = state[next.side]; who.skillModifiers ??= {}; (who.skillModifiers[next.slot] ??= []).push({ drive: next.drive, duration: 'turn', owner: next.side }); }
       return next?.side || (ended === 'player' ? 'opponent' : 'player');
     }
-    function diagnostics(id) { return programs(card(id).effect).filter(p => !p.ok).map(p => ({ text: p.text, reason: p.reason, rest: p.rest })); }
+    function diagnostics(id) { return programs(card(id).effect).filter(p => !p.ok).map(p => ({ text: p.text, reason: p.reason, rest: p.rest, message:compiler.failureMessage(p) })); }
     return { names, persona, onRide, granted, available, normalOrderRule, run, resetSlot, grade, bonus, drive, canAttackRear, endTurn, diagnostics, programs, suppressesCalledAuto };
   }
   return { create };

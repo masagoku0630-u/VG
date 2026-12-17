@@ -11,14 +11,16 @@ const MissionAbilityPreview = (() => {
   const actions = {
     main: 'メインフェイズで能力を使う', enter: 'ユニットを登場させる',
     attack: 'アタックする', battleStart: 'アタックフェイズを始める', battleEnd: 'バトルを終了する',
+    boostEnd: 'ブーストしたバトルを終了する',
     turnEnd: 'ターンを終了する', continuous: '永続能力を適用する'
   };
   const back = 'mission-card-back.webp';
   const gradeOf = card => Number(card?.grade) || 0;
-  const phaseFor = {ridden: 'ride', attack: 'battle', battleStart: 'battle', battleEnd: 'battle', turnEnd: 'end'};
+  const phaseFor = {ridden: 'ride', attack: 'battle', battleStart: 'battle', battleEnd: 'battle', boostEnd:'battle', turnEnd: 'end'};
   const entry = (cardId, count = 1) => ({cardId, count});
   const actingSlots = program => slots.filter(slot => MissionTextCompiler.matchesZone(program.zones, slot) &&
     (!program.triggerZone || MissionTextCompiler.matchesZone([program.triggerZone], slot)) &&
+    (program.event !== 'boostEnd' || slot.startsWith('back')) &&
     (program.event !== 'enter' || slot !== 'order'));
 
   function create({card, registration, examples}, slot, turn) {
@@ -26,7 +28,7 @@ const MissionAbilityPreview = (() => {
     const registrations = new Map([[text, registration]]);
     const tested = {...card, effect: text, image: card.image || back, cardType: card.cardType || 'ノーマルユニット'};
     const [program] = MissionTextCompiler.compile(text, registrations);
-    if (!program?.ok) throw Error(program?.reason || 'この能力を解釈できません。');
+    if (!program?.ok) throw Error(MissionTextCompiler.failureMessage(program) || 'この能力を解釈できません。');
     const choices = actingSlots(program);
     if (!choices.length) throw Error('この発動場所の盤面を用意できません。');
     slot = choices.includes(slot) ? slot : choices[0];
@@ -59,7 +61,7 @@ const MissionAbilityPreview = (() => {
     const player = {field: {vanguard: unit(Math.max(3, grade))}, hand: [entry(unit(1), 2)],
       drop: [], soul: [], gauge: [], damage: [], order: [], energy: 0, remainingMain: []};
     const opponent = {field: {vanguard: unit(3)}, remainingMain: [entry(unit(1), 12)]};
-    let drawCount = 0, openDamage = 0, downDamage = 0, damageToSelectByGrade = false;
+    let drawCount = 0, lookCount=0, openDamage = 0, downDamage = 0, damageToSelectByGrade = false;
     function meetCondition(condition) {
       if (condition?.kind === 'ownVanguard') {
         const reference = examples.find(sample => sample.cardType === 'ノーマルユニット' && gradeOf(sample) >= condition.min &&
@@ -93,6 +95,7 @@ const MissionAbilityPreview = (() => {
         }
         if (op === 'cc') downDamage += count;
         if (op === 'draw' || op === 'sc') drawCount += count;
+        if (op === 'lookTopDiscard') lookCount=Math.max(lookCount,step.look);
         if (op === 'placeOrder') {
           drawCount += step.drawIfHand || 0;
           for (const zone of step.sources) {
@@ -126,7 +129,7 @@ const MissionAbilityPreview = (() => {
     if ((program.condition?.min ?? 0) > 50) throw Error('確認用の盤面に置ける枚数を超えています。');
     meetCondition(program.condition);
     seed(program.steps);
-    if (drawCount > 100) {
+    if (drawCount > 100 || lookCount>50) {
       throw Error('確認用の盤面に置ける枚数を超えています。');
     }
     downDamage = Math.min(downDamage, 5);
@@ -135,7 +138,14 @@ const MissionAbilityPreview = (() => {
     const generator = examples.find(sample => sample.name === 'エネルギージェネレーター');
     if (player.energy && generator) player.generator = [entry(generator.cardId)];
     player.damage.push(entry(unit(1), openDamage), {...entry(unit(1), downDamage), faceDown: true});
-    player.remainingMain.unshift({...entry(unit(1), Math.max(12, drawCount + 2)), positions: [1, 2, 3, 4]});
+    if (lookCount) {
+      const examplesForDeck=examples.filter(sample=>/ユニット/.test(sample.cardType||'') && sample.cardId!==tested.cardId);
+      for(let index=0;index<lookCount;index++) {
+        const id=examplesForDeck.length?examplesForDeck[index%examplesForDeck.length].cardId:unit(index%4);
+        player.remainingMain.unshift({...entry(id),positions:[index+1]});
+      }
+      player.remainingMain.push(entry(unit(1),Math.max(12,drawCount+2)));
+    } else player.remainingMain.unshift({...entry(unit(1), Math.max(12, drawCount + 2)), positions: [1, 2, 3, 4]});
 
     const phase = program.event === 'enter' && slot === 'vanguard' ? 'ride' : phaseFor[program.event] || 'main';
     if (program.event === 'enter') {
@@ -144,10 +154,21 @@ const MissionAbilityPreview = (() => {
       else delete player.field[slot];
     } else if (slot === 'order') player.order.push(entry(tested.cardId));
     else player.field[slot] = tested.cardId;
-    if (program.event === 'ridden') player.hand.unshift(entry(unit(grade + 1)));
+    const boostedAttacker = program.event==='boostEnd' ? {backLeft:'frontLeft',backCenter:'vanguard',backRight:'frontRight'}[slot] : null;
+    if (boostedAttacker && !player.field[boostedAttacker]) player.field[boostedAttacker]=unit(2);
+    let rideTarget;
+    if (program.event === 'ridden') {
+      const target=program.rideTo;
+      const reference=target && examples.find(sample=>sample.cardType==='ノーマルユニット' && gradeOf(sample)>=grade && gradeOf(sample)<=grade+1 &&
+        MissionTextCompiler.matchesRideTarget(target,sample.name,sample.grade));
+      const targetGrade=target?.grade===null || target?.grade===undefined ? grade+1 : target.gradeMode==='atLeast' ? Math.max(grade+1,target.grade) : target.grade;
+      if(!reference && (targetGrade<grade || targetGrade>grade+1)) throw Error('指定されたライド先を通常のライドで再現できません。');
+      rideTarget=reference?.cardId || unit(targetGrade,target?.name||undefined);
+      player.hand.unshift(entry(rideTarget));
+    }
 
-    return {cards, registrations, program, choices, slot, phase, turn,
-      action: program.event === 'ridden' ? tested.name + 'にライドする' : actions[program.event],
+    return {cards, registrations, program, choices, slot, phase, turn, boostedAttacker,
+      action: program.event === 'ridden' ? cards.get(rideTarget).name + 'にライドする' : actions[program.event],
       mission: {title: '能力の処理を確認', abilities: true, player, opponent}};
   }
 

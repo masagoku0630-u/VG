@@ -115,6 +115,22 @@ const MissionTextRuntime=(()=>{
      shuffleDeck();
      continue;
     }
+    if(s.op==='lookTopDiscard'){
+     const choices=own.deck.slice(0,s.look).map((id,index)=>option(id,index,'deck'));
+     const selected=[];
+     while(selected.length<s.count && selected.length<choices.length){
+      const opts=choices.filter(choice=>!selected.includes(choice));
+      if(s.optional)opts.push({label:'選択を終える（'+selected.length+'枚）',done:true});
+      const choice=await pick('山札の上から'+choices.length+'枚：ドロップに置くカード（'+selected.length+'/'+s.count+'枚）',opts,s.optional);
+      if(!choice||choice.done){if(!s.optional)return false;break;}
+      selected.push(choice);
+     }
+     if(!s.optional && selected.length<s.count)return false;
+     for(const choice of [...selected].sort((a,b)=>b.index-a.index))own.deck.splice(choice.index,1);
+     for(const choice of selected){motions.push({side,id:choice.id,from:'deck',to:'drop',pileIndex:own.drop.length});own.drop.push(choice.id);}
+     shuffleDeck();
+     continue;
+    }
     if(s.op==='unitPower'){
      const options=Object.entries(own.field).filter(([slot,id])=>id&&!own.locked.has(slot)&&/ユニット/.test(card(id).cardType||''))
        .map(([slot,id])=>option(id,null,'field',{slot}));
@@ -124,6 +140,7 @@ const MissionTextRuntime=(()=>{
      continue;
     }
     if(s.op==='cost'){
+     if(s.retireSelf && (!rear.includes(rule.slot)||own.field[rule.slot]!==rule.id||own.locked.has(rule.slot)))return false;
      if(s.zone==='energy'){
       if((own.energy||0)<s.count)return false;
       own.energy-=s.count;
@@ -132,8 +149,10 @@ const MissionTextRuntime=(()=>{
       for(let i=0;i<s.count;i++){const x=await pick('裏向きにするダメージ '+(i+1)+'/'+s.count,own.damage.map((id,index)=>option(id,index,'damage')).filter(o=>!own.damageDown.has(o.index)));if(!x)return false;own.damageDown.add(x.index);}
      }else{
       if(own[s.zone].length<s.count)return false;
-      for(let i=0;i<s.count;i++){const x=await pick('ドロップに置くカード '+(i+1)+'/'+s.count,own[s.zone].map((id,index)=>option(id,index,s.zone)));if(!x)return false;motions.push({side,id:x.id,from:s.zone,index:x.index,to:'drop'});own.drop.push(...own[s.zone].splice(x.index,1));}
-     }continue;
+      for(let i=0;i<s.count;i++){const x=await pick('ドロップに置くカード '+(i+1)+'/'+s.count,own[s.zone].map((id,index)=>option(id,index,s.zone)));if(!x)return false;motions.push({side,id:x.id,from:s.zone,index:x.index,to:'drop',pileIndex:own.drop.length});own.drop.push(...own[s.zone].splice(x.index,1));}
+     }
+     if(s.retireSelf)retire(own,[rule.slot]);
+     continue;
     }
     if(s.op==='externalCall'){
      const norm=value=>String(value||'').normalize('NFKC').replace(/\s/g,'');

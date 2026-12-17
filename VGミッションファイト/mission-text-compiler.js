@@ -7,25 +7,65 @@ const MissionTextCompiler = (() => {
   const vocabulary = typeof AbilityVocabulary !== 'undefined' ? AbilityVocabulary : typeof require === 'function' ? require('./ability-vocabulary.js') : null;
   const blocks = typeof AbilityBlocks !== 'undefined' ? AbilityBlocks : require('./ability-blocks.js');
   const normalize = text => (vocabulary ? vocabulary.normalize(text) : String(text || '').normalize('NFKC')).replace(/[ \t]*\r?\n[ \t]*/g, '').trim();
+  const plain = text => String(text || '').normalize('NFKC').replace(/[ \t]*\r?\n[ \t]*/g, '').trim();
   const rows = { 前列: 'front', 後列: 'back', 中央後列: 'backCenter' };
   const circleNames = { V: 'ヴァンガードサークル', R: 'リアガードサークル', G: 'ガーディアンサークル', order: 'オーダーゾーン' };
   const sourceNames = { 山札: 'deck', 手札: 'hand', ドロップ: 'drop', ソウル: 'soul' };
   const timings = [
     ['このユニットがヴァンガードにアタックした時、','attack','targetV'],
+    ['このユニットがヴァンガードにアタックしたバトル終了時、','battleEnd','targetV'],
     ['このユニットがアタックしたバトル終了時、','battleEnd'],
+    ['このユニットがブーストしたバトル終了時、','boostEnd'],
     ['このユニットがアタックした時、','attack'],
     ['あなたのバトルフェイズ開始時、','battleStart'],
     ['バトルフェイズ開始時、','battleStart'],
     ['このユニットが登場した時、','enter'],
+    ['このユニットがライドされた時、','ridden'],
     ['あなたのターン終了時、','turnEnd']
+  ];
+  const timingChoices = [
+    ['このユニットが登場した時','登場した時（原文のサークル）'],
+    ['このユニットが(V)に登場した時','ヴァンガードに登場した時'],
+    ['このユニットが(R)に登場した時','リアガードに登場した時'],
+    ['このユニットがライドされた時','このユニットがライドされた時'],
+    ['あなたのバトルフェイズ開始時','自分のバトルフェイズ開始時'],
+    ['このユニットがアタックした時','アタックした時'],
+    ['このユニットがヴァンガードにアタックした時','ヴァンガードにアタックした時'],
+    ['このユニットがアタックしたバトル終了時','アタックしたバトル終了時'],
+    ['このユニットがヴァンガードにアタックしたバトル終了時','ヴァンガードにアタックしたバトル終了時'],
+    ['このユニットがブーストしたバトル終了時','ブーストしたバトル終了時'],
+    ['あなたのターン終了時','自分のターン終了時']
   ];
   const entryTiming = /^このユニットが((?:(?:中央後列|前列|後列)の)?\([VRG]\))に登場した時、/u;
   const rideTiming = /^このユニットが「([^」]+)」からライドして登場した時、/u;
   const riddenDraw = /^このユニットがライドされた時、あなたが後攻なら、?(\d+)枚引く。$/u;
+  const qualifiedRidden = /^このユニットが、?(?:「([^」]+)」(を含む)?(?:の)?(?:グレード(\d+)(以上)?)?(?:の?(?:ユニット|カード))?|グレード(\d+)(以上)?(?:の?(?:ユニット|カード))?)にライドされた時(?:、|$)/u;
   const gradedBattleEnd = /^このユニットがグレード(\d+)以上にアタックしたバトル終了時、相手のダメージゾーンが(\d+)枚以上で、このターンにこのユニットが(\d+)回以上アタックしているなら、/u;
   const divineReminder = /\(ディヴァインスキルはあなたの他のカードも含めてファイト中合計1回だけ使える\)$/u;
   const turnPrefix = /^(あなた|自分|相手)のターン中、/u;
   const ownVanguardGate = /^あなたのヴァンガードが「([^」]+)」を含むグレード(\d+)以上なら、/u;
+  const enemyGradeGate = /^相手のヴァンガードがグレード(\d+)以上なら、/u;
+  function readRideTarget(phrase) {
+    const value=plain(phrase),m=qualifiedRidden.exec(value);
+    if (!m || m[0]!==value) return null;
+    const grade=m[3]??m[5];
+    return {name:m[1]||'',nameMode:m[2]?'contains':'exact',grade:grade===undefined?null:Number(grade),gradeMode:(m[4]||m[6])?'atLeast':'exact'};
+  }
+  function formatRideTiming({name='',nameMode='contains',grade=null,gradeMode='exact'}={}) {
+    const cardName=String(name).trim().replace(/^「|」$/gu,'');
+    const gradeText=grade===null || grade==='' ? '' : 'グレード'+grade+(gradeMode==='atLeast'?'以上':'');
+    if (!cardName && !gradeText) return 'このユニットがライドされた時';
+    const nameText=cardName?'「'+cardName+'」'+(nameMode==='contains'?'を含む':gradeText?'の':''):'';
+    const unitText=cardName && nameMode==='contains' && !gradeText?'ユニット':'';
+    return 'このユニットが'+nameText+gradeText+unitText+'にライドされた時';
+  }
+  function matchesRideTarget(target,names,grade) {
+    if (!target) return true;
+    const norm=value=>String(value||'').normalize('NFKC').replace(/[\s“”"「」]/g,'');
+    const list=Array.isArray(names)?names:[names];
+    const nameMatches=!target.name || list.some(value=>target.nameMode==='contains'?norm(value).includes(norm(target.name)):norm(value)===norm(target.name));
+    return nameMatches && (target.grade===null || (target.gradeMode==='atLeast'?Number(grade)>=target.grade:Number(grade)===target.grade));
+  }
   function readCircle(text) {
     if (text.trim() === 'オーダーゾーン') return {circle: 'order'};
     const match = /^(?:(中央後列|前列|後列)の[ \t]*)?(?:\(([VRG])\)|([VRG]))$/u.exec(text.trim());
@@ -53,6 +93,10 @@ const MissionTextCompiler = (() => {
     const circle = boardCircles[slot] || (/^(?:front|back)/u.test(slot) ? 'R' : null);
     return zones.some(zone => zone.circle === circle && matchesRow(zone.row, slot));
   }
+  function effectiveSlots(rule) {
+    return ['vanguard','frontLeft','frontRight','backLeft','backCenter','backRight','guardian','order']
+      .filter(slot=>matchesZone(rule.zones,slot) && (!rule.triggerZone || matchesZone([rule.triggerZone],slot)));
+  }
   function sequence(source) {
     let rest=source; const steps=[];
     const take=(re,build)=>{const m=re.exec(rest);if(!m)return false;steps.push(build(m));rest=rest.slice(m[0].length);return true;};
@@ -60,10 +104,11 @@ const MissionTextCompiler = (() => {
       // 条件に続く文全体は同じ分岐。未対応の条件を読み飛ばさない。
       const condition=/^(相手のヴァンガードがグレード(\d+)以上|あなたの時刻印ゲージが(\d+)枚以上)なら、(?:さらに)?/.exec(rest);
       if(condition){const nested=sequence(rest.slice(condition[0].length));return {steps:[...steps,{op:'if',condition:condition[2]?{kind:'enemyGrade',min:+condition[2]}:{kind:'gauge',min:+condition[3]},steps:nested.steps}],rest:nested.rest};}
-      if(take(/^【コスト】\[【(カウンターブラスト|ソウルブラスト|エネルギーブラスト)】\((\d+)\)\]することで、/,m=>({op:'cost',zone:({'カウンターブラスト':'damage','ソウルブラスト':'soul','エネルギーブラスト':'energy'})[m[1]],count:+m[2]})))continue;
+      if(take(/^【コスト】\[【(カウンターブラスト|ソウルブラスト|エネルギーブラスト)】\((\d+)\)([,、]このユニットを退却させる)?\](?:する)?ことで、/,m=>({op:'cost',zone:({'カウンターブラスト':'damage','ソウルブラスト':'soul','エネルギーブラスト':'energy'})[m[1]],count:+m[2],...(m[3]?{retireSelf:true}:{})})))continue;
       if(take(/^【コスト】\[手札から(\d+)枚捨てる\]ことで、/,m=>({op:'cost',zone:'hand',count:+m[1]})))continue;
       if(take(/^【コスト】\[このカードを【レスト】させる\]ことで、/,()=>({op:'restOrder'})))continue;
       if(take(/^あなたの山札から(福音)カードを(\d+)枚(まで)?探し、公開して手札に加え、山札をシャッフルする。/u,m=>({op:'searchOrder',subtype:m[1],count:+m[2],optional:!!m[3]})))continue;
+      if(take(/^あなたの山札を上から(\d+)枚見て、(\d+)枚(まで)?選び、(?:捨て|ドロップに置き)、山札をシャッフルする。/u,m=>({op:'lookTopDiscard',look:+m[1],count:+m[2],optional:!!m[3]})))continue;
       if(take(/^あなたの、?((?:山札|手札|ドロップ|ソウル)(?:か(?:山札|手札|ドロップ|ソウル))*)から、?(それぞれ別名の)?(魔法カード|セットオーダー(?:カード)?)を(?:合計)?(\d+)枚(まで)?(?:選び|探し)、オーダーゾーンに置く。(?:山札から探したなら、山札をシャッフルする。)?(?:手札から(?:1枚以上)?置いたなら、(\d+)枚引く。)?/u,m=>({
         op:'placeOrder',sources:m[1].split('か').map(source=>sourceNames[source]),distinctNames:!!m[2],
         magicOnly:m[3]==='魔法カード',count:+m[4],optional:!!m[5],drawIfHand:Number(m[6]||0)
@@ -110,7 +155,7 @@ const MissionTextCompiler = (() => {
       自: '【自】' + (timing ? '「' + timing + '」' : 'テキストで指定されたタイミング') + 'に発動します。コストや選択がある場合は、使うか選べます。',
       永: '【永】' + (period === '相手' ? '相手のターン中' : period ? '自分のターン中' : '自分・相手のターン中') + '、条件を満たしている間に適用されます。'
     };
-    const zones = head?.zones?.length ? head.zones : rideTiming.test(body) || riddenDraw.test(body)
+    const zones = head?.zones?.length ? head.zones : rideTiming.test(body) || riddenDraw.test(body) || qualifiedRidden.test(body)
       ? [readCircle('V')] : [readCircle(entryTiming.exec(body)?.[1] || '')].filter(Boolean);
     const zoneText = zones.map(zone => (zone.label ? zone.label + 'の' : '') + circleNames[zone.circle]).join('、');
     return descriptions[kind] + (zoneText ? ' 有効な場所は' + zoneText + 'です。' : '') +
@@ -119,11 +164,11 @@ const MissionTextCompiler = (() => {
   function compileLine(text) {
     const line=normalize(text);
     const head=readHeader(line);
-    const fail=(reason,rest=line)=>({ok:false,text,reason,rest});
+    const fail=(reason,rest=line,stage)=>({ok:false,text,reason,rest,...(stage?{stage}:{})});
     if(!head?.zones)return fail('発動形式が未対応');
     let {body,zones} = head, event = head.kind === '起' ? 'main' : head.kind === '永' ? 'continuous' : null;
     if (head.divine) body = body.replace(divineReminder,'');
-    let condition = null, triggerZone = null, targetV = false, rideFrom = null;
+    let condition = null, triggerZone = null, targetV = false, rideFrom = null, rideTo = null;
     if(event==='continuous'){
       if(!zones.length || head.once || head.divine)return fail('発動形式が未対応');
       if(zones.some(zone=>zone.circle==='order') && body==='このカードの能力でユニットをコールする際、そのコールではコールされたユニットの【自】能力は発動しない。') {
@@ -132,13 +177,15 @@ const MissionTextCompiler = (() => {
       const period = turnPrefix.exec(body);
       let statsBody = period ? body.slice(period[0].length) : body;
       const gate = ownVanguardGate.exec(statsBody);
+      const enemyGate = enemyGradeGate.exec(statsBody);
       if (gate) statsBody = statsBody.slice(gate[0].length);
+      else if (enemyGate) statsBody = statsBody.slice(enemyGate[0].length);
       const stat = /^このユニットの(パワー|シールド)([+-]\d+)(?:\/シールド([+-]\d+))?。(?:\(相手ターンも有効\))?$/.exec(statsBody);
       if (stat) return {ok:true,text,event,zones,
-        condition:gate ? {kind:'ownVanguard',name:gate[1],min:+gate[2]} : null,
+        condition:gate ? {kind:'ownVanguard',name:gate[1],min:+gate[2]} : enemyGate ? {kind:'enemyGrade',min:+enemyGate[1]} : null,
         steps:[{op:'continuousStats',turn:period?.[1]||'both',stat:stat[1],amount:+stat[2],shield:stat[3]===undefined?null:+stat[3]}]};
       const m=/^あなたのターン中、あなたの時刻印ゲージの「([^」]+)」1枚につき、あなたの前列のリアガードすべてのパワー([+-]\d+)。$/.exec(body);
-      if(!m)return fail('永続能力の条件・処理が未対応',body);
+      if(!m)return fail('永続能力の条件・処理が未対応',statsBody,'continuous');
       return {ok:true,text,event,zones,steps:[{op:'gaugeAura',name:m[1],amount:+m[2]}]};
     }
     if(head.kind==='自'){
@@ -149,8 +196,11 @@ const MissionTextCompiler = (() => {
       }
       const entry = entryTiming.exec(body);
       const ride = rideTiming.exec(body);
+      const ridden = qualifiedRidden.exec(body);
       const gradedAttack = gradedBattleEnd.exec(body);
-      if (entry || ride) {
+      if (ridden) {
+        event='ridden';rideTo=readRideTarget(ridden[0]);body=body.slice(ridden[0].length);
+      } else if (entry || ride) {
         triggerZone = readCircle(entry ? entry[1] : 'V');
         if (!triggerZone || triggerZone.circle === 'G') return fail('発動タイミングが未対応',body);
         if (!zones.length) zones = [triggerZone];
@@ -170,7 +220,16 @@ const MissionTextCompiler = (() => {
         targetV = timing[2] === 'targetV';
       }
     }
+    if (event === 'ridden') {
+      if (!zones.length) zones=[readCircle('V')];
+      if (zones.some(zone=>zone.circle!=='V'))return fail('ライドされたユニットの有効範囲が未対応');
+      const second = /^あなたが後攻なら、?/.exec(body);
+      if (second) {condition={kind:'wentSecond'};body=body.slice(second[0].length);}
+    }
     if(!zones.length || zones.some(zone=>zone.circle==='G'))return fail('発動形式が未対応');
+    if(triggerZone && !['vanguard','frontLeft','backLeft','backCenter'].some(slot=>matchesZone(zones,slot)&&matchesZone([triggerZone],slot)))
+      return fail('発動するサークルが原文の設定と一致しません');
+    if(event==='boostEnd' && zones.some(zone=>zone.circle!=='R'))return fail('ブーストするユニットの有効範囲が未対応');
     // 発動条件はコスト支払いより前に判定。
     const gate=/^(あなたの時刻印ゲージが(\d+)枚以上|相手のヴァンガードがグレード(\d+)以上)なら、/.exec(body);
     if(!condition&&gate){condition=gate[2]?{kind:'gauge',min:+gate[2]}:{kind:'enemyGrade',min:+gate[3]};body=body.slice(gate[0].length);}
@@ -179,9 +238,11 @@ const MissionTextCompiler = (() => {
       condition = {kind:'ownVanguard',name:vanguardGate[1],min:+vanguardGate[2]};
       body = body.slice(vanguardGate[0].length);
     }
-    const parsed=sequence(body);if(parsed.rest||!parsed.steps.length)return fail('この部分の解釈が未対応',parsed.rest||body);
+    const parsed=sequence(body);if(parsed.rest||!parsed.steps.length)return fail('この部分の解釈が未対応',parsed.rest||body,'effect');
     const hasStep = (steps, op) => steps.some(step => step.op === op || (step.steps && hasStep(step.steps, op)));
     const includesOrder = zones.some(zone => zone.circle === 'order');
+    if (event==='ridden' && ['stats','standSelf'].some(op=>hasStep(parsed.steps,op))) return fail('ライドされたカード自身への処理が未対応',body);
+    if (parsed.steps.some(step=>step.retireSelf) && zones.some(zone=>zone.circle!=='R')) return fail('退却するユニットの有効範囲が未対応',body);
     if (hasStep(parsed.steps,'atBattleEnd') && (event !== 'attack' || includesOrder)) {
       return fail('バトル終了時の処理にはアタック時の能力が必要です',body);
     }
@@ -189,14 +250,80 @@ const MissionTextCompiler = (() => {
     if (parsed.steps.some(step => ['restOrder','loseOrderSkill'].includes(step.op)) && zones.some(zone => zone.circle !== 'order')) return fail('発動形式が未対応');
     // 追加ターンの修飾を単独で実行しない。
     if(parsed.steps.some((s,i)=>s.op==='extraOptions'&&parsed.steps[i-1]?.op!=='extraTurn'))return fail('追加ターンの参照先がありません',body);
-    return {ok:true,text,event,zones,triggerZone,targetV,rideFrom,condition,once:head.once,divine:head.divine,steps:parsed.steps};
+    return {ok:true,text,event,zones,triggerZone,targetV,rideFrom,...(rideTo?{rideTo}:{}),condition,once:head.once,divine:head.divine,steps:parsed.steps};
   }
-  function compileReplacement(execution, source) {
+  function timingPhrase(text) {
+    const header = readHeader(plain(text));
+    return header?.kind === '自' ? /^(.*?(?:時|とき))[,、]/u.exec(header.body)?.[1] || '' : '';
+  }
+  function preserveRideTarget(timing) {
+    const target=timing?.canonical==='このユニットがライドされた時' && readRideTarget(timing.phrase);
+    return target?{...timing,canonical:formatRideTiming(target)}:timing;
+  }
+  function mappedTiming(text, timing) {
+    timing=preserveRideTarget(timing);
+    if (!timing || (!timingChoices.some(([phrase])=>phrase===timing.canonical) && !readRideTarget(timing.canonical))) return null;
+    const original = plain(text), header = readHeader(original);
+    const phrase = plain(timing.phrase).replace(/[,、]$/u,'');
+    if (!phrase || header?.kind!=='自' || !/[,、]/u.test(header.body.charAt(phrase.length)) || !header.body.startsWith(phrase)) return null;
+    const prefix = original.slice(0, original.length - header.body.length);
+    return prefix + timing.canonical + '、' + header.body.slice(phrase.length+1);
+  }
+  function timingRule(text,timing) {
+    timing=preserveRideTarget(timing);
+    const mapped = mappedTiming(text,timing);
+    if (!mapped) return {ok:false,reason:'原文の発動部分と一致する文章を入力してください。'};
+    const header = readHeader(mapped);
+    return compileLine(mapped.slice(0,mapped.length-header.body.length)+timing.canonical+'、1枚引く。');
+  }
+  function configuredTiming(text, registrations) {
+    const direct = registrations?.get(text)?.timing;
+    if (direct) return preserveRideTarget(direct);
+    if (compileLine(text).reason!=='発動タイミングが未対応') return null;
+    const phrase = timingPhrase(text);
+    if (!phrase) return null;
+    const choices = new Map();
+    for (const row of registrations?.values() || []) {
+      const timing = preserveRideTarget(row.timing);
+      if (timing?.phrase === phrase && timingRule(text,timing).ok) choices.set(timing.canonical,timing);
+    }
+    return choices.size===1 ? choices.values().next().value : null;
+  }
+  function compileSource(text,timing) {
+    if (!timing) return compileLine(text);
+    const mapped = mappedTiming(text,timing);
+    if (!mapped) return {ok:false,text,reason:'登録した発動部分が原文に一致しません。',rest:text};
+    return {...compileLine(mapped),text,timingMapped:true};
+  }
+  function compileReplacement(execution, source, timing) {
     if (!execution || blocks.split(execution).length !== 1) return null;
+    timing=preserveRideTarget(timing);
+    if (timing) {
+      const mapped = mappedTiming(source,timing);
+      if (!mapped) return {ok:false,text:execution,reason:'登録した発動部分が原文に一致しません。'};
+      const header = readHeader(mapped);
+      const prefix = mapped.slice(0,mapped.length-header.body.length);
+      const expected = timingRule(source,timing);
+      if (!expected.ok) return expected;
+      const full = mappedTiming(execution,timing) || (!readHeader(plain(execution)) && mappedTiming(prefix+plain(execution),timing));
+      let rule = compileReplacement(full || execution,mapped);
+      if (!full && !rule?.ok && !readHeader(plain(execution))) {
+        // 発動タイミングを設定済みの場合、処理内容は動作・条件から書き始められる。
+        rule = compileReplacement(timing.canonical+'、'+plain(execution),mapped);
+      }
+      if (!rule?.ok) return rule || {ok:false,text:execution,reason:'処理内容を解釈できません。',rest:execution};
+      const sameTiming = ['event','rideFrom','rideTo','once','divine'].every(key=>
+        JSON.stringify(rule[key]??null)===JSON.stringify(expected[key]??null)) && !!rule.targetV===!!expected.targetV &&
+        JSON.stringify(effectiveSlots(rule))===JSON.stringify(effectiveSlots(expected));
+      return sameTiming ? rule : {ok:false,text:execution,reason:'登録した発動タイミングと処理内容が一致しません。',rest:timingPhrase(rule.text)||execution,expectedTiming:timing.canonical};
+    }
     const direct = compileLine(execution);
+    const originalRide=source && qualifiedRidden.exec(readHeader(plain(source))?.body||'');
+    if (direct.ok && originalRide && JSON.stringify(readRideTarget(originalRide[0]))!==JSON.stringify(direct.rideTo))
+      return {ok:false,text:execution,reason:'原文のライド先条件を保持してください。'};
     if (direct.ok || !source || readHeader(normalize(execution))) return direct;
     // 処理内容の欄では、選択した原文の【自】【起】【永】・サークル・回数制限を引き継げる。
-    const original = String(source).normalize('NFKC').replace(/[ \t]*\r?\n[ \t]*/g, '').trim();
+    const original = plain(source);
     const header = readHeader(original);
     if (!header?.zones) return direct;
     const prefix = original.slice(0, original.length - header.body.length);
@@ -205,13 +332,21 @@ const MissionTextCompiler = (() => {
     if (!inferred.ok) return inferred;
     // 原文で判定できる発動条件が短い入力で失われる場合は、原文の処理を優先する。
     const originalRule = compileLine(source);
-    const activation = rule => [rule.event,rule.zones,rule.triggerZone,rule.targetV,rule.rideFrom,rule.condition,
+    const activation = rule => [rule.event,effectiveSlots(rule),rule.targetV,rule.rideFrom,rule.rideTo,rule.condition,
       rule.event === 'continuous' ? rule.steps[0]?.turn : null];
     if (originalRule.ok && JSON.stringify(activation(originalRule)) !== JSON.stringify(activation(inferred))) return direct;
     return inferred;
   }
   function compareSummary(input, source) {
     const text = normalize(input).replace(/\s/g, '').replace(/−/g, '-');
+    const boostDraw = /^このユニットがブーストしたバトル終了時、?(?:SB|ソウルブラスト)(?:\((\d+)\)|(\d+))する(?:ことと|と)、?(?:自身|このユニット)を退却させることで、?(?:山札の上から|山札から)?(\d+)枚引く[。.]?$/iu.exec(text);
+    if (boostDraw) {
+      const rule = compileLine(source);
+      if (!rule.ok || rule.event !== 'boostEnd' || rule.steps.length !== 2) return false;
+      const [cost, draw] = rule.steps;
+      return cost.op==='cost' && cost.zone==='soul' && cost.retireSelf && cost.count===Number(boostDraw[1] ?? boostDraw[2]) &&
+        draw.op==='draw' && draw.count===Number(boostDraw[3]);
+    }
     const continuousSummary = /^リアガードサークルかガーディアンサークルにこの(?:カード|ユニット)がある時、?(?:あなたの)?ヴァンガードが(?:「([^」]+)」|([^「」]+?))を含むグレード(\d+)以上なら、?このユニットのパワー([+-]\d+)\/シールド([+-]\d+)[。.]?\(?相手ターンも有効\)?[。.]?$/u.exec(text);
     if (continuousSummary) {
       const [, quotedName, name, grade, power, shield] = continuousSummary;
@@ -258,15 +393,73 @@ const MissionTextCompiler = (() => {
   function compile(effect, registrations) {
     return blocks.split(effect).map(text => {
       const entry = registrations?.get(text);
-      const rule = compileReplacement(entry?.execution, text);
-      if (rule?.ok) return {...rule, text, registered: true};
-      const original = compileLine(text);
-      if (original.ok || !entry?.notes || entry.notes === text) return original;
+      const timing = configuredTiming(text,registrations);
+      const rule = compileReplacement(entry?.execution, text,timing);
+      if (rule?.ok) return {...rule, text, registered: true,timingMapped:!!timing};
+      const original = compileSource(text,timing);
+      if (original.ok || !entry) return original;
       // 旧形式で保存したメモも、現在のコンパイラーで解釈できる場合はそのまま反映する。
-      const notes = compileReplacement(entry.notes, text);
-      return notes?.ok ? {...notes, text, registered:true} : original;
+      const notes = entry.notes && entry.notes!==text ? compileReplacement(entry.notes, text,timing) : null;
+      if (notes?.ok) return {...notes, text, registered:true,timingMapped:!!timing};
+      const attempts=[];
+      if (rule && entry.execution!==text && entry.execution!==entry.notes) attempts.push({label:'保存した実行文',result:rule});
+      if (notes) attempts.push({label:'保存した処理内容',result:notes});
+      return attempts.length ? {...original,attempts} : original;
     });
   }
-  return {compileLine,compileReplacement,compareSummary,describeActivation,compile,compileNormalOrder,readHeader,matchesZone,matchesRow};
+
+  function firstSentence(text) {
+    const endings={'【':'】','[':']','(' : ')','「':'」','『':'』','《':'》'};
+    const stack=[];
+    for (let i=0;i<text.length;i++) {
+      const char=text[i];
+      if (endings[char]) stack.push(endings[char]);
+      else if (stack.at(-1)===char) stack.pop();
+      else if (!stack.length && char==='。') return text.slice(0,i+1);
+    }
+    return text;
+  }
+  function diagnose(result) {
+    if (!result || result.ok) return null;
+    const reason=result.reason || '能力文を解釈できません。';
+    const rest=String(result.rest ?? result.text ?? '').trim();
+    let fragment=firstSentence(rest),category='処理内容',detail='この動作・対象・枚数の組み合わせを実行する処理が未対応です。';
+    if (/発動形式|サークル|有効範囲|能力ブロック|ライドされたユニット/.test(reason) && !reason.includes('発動タイミング')) {
+      category='発動形式・サークル';
+      const header=plain(result.text).match(/^(?:【[^】]+】\s*(?:-\s*)?)+\s*:?/u)?.[0];
+      fragment=header || fragment;
+      detail='この能力の見出し、発動場所、または回数制限を判定できません。';
+    } else if (/発動タイミング|発動部分|ライド先/.test(reason)) {
+      category='発動タイミング';
+      fragment=timingPhrase(result.text) || /^(.*?(?:時|とき))[,、]/u.exec(rest)?.[1] || fragment;
+      detail=reason.includes('ライド先') ? 'ライド先のカード名・グレードの条件を原文に合わせてください。' :
+        result.expectedTiming ? '登録した発動タイミング「'+result.expectedTiming+'」と一致する処理内容を入力してください。' :
+        'この発動タイミングを判定できません。発動タイミングの登録で対応する項目を選んでください。';
+    } else if (/コスト/.test(reason) || /^【コスト】/u.test(rest)) {
+      category='コスト';
+      const cost=/^【コスト】\[[\s\S]*?\](?:する)?ことで、?/u.exec(rest);
+      fragment=cost?.[0] || fragment;
+      detail='コストの内容・組み合わせ・支払い方を判定できません。';
+    } else {
+      const condition=/^(.*?(?:なら|の場合|限り)(?:ば)?)(?:、|(?=[^。]))/u.exec(fragment) || /^(.*?間)、/u.exec(fragment);
+      if (condition && !/選び、|コールし、|退却させ、|引き、|捨て、/u.test(condition[1])) {
+        category='発動条件・適用条件';fragment=condition[1];
+        detail='この条件を判定する処理が未対応です。';
+      } else if (result.stage==='continuous') {
+        category='永続能力の処理';detail='指定された永続効果を計算・適用する処理が未対応です。';
+      } else if (!rest) {
+        detail='発動後に実行する処理内容が見つかりません。';
+      }
+    }
+    const terms=(vocabulary?.candidates(fragment) || []).map(entry=>entry.term);
+    return {category,fragment,detail,terms,reason};
+  }
+  function failureMessage(result) {
+    const issue=diagnose(result);
+    if (!issue) return '';
+    return issue.reason.replace(/。$/u,'')+(issue.fragment?'　該当箇所「'+issue.fragment+'」':'')+'。'+
+      (issue.terms.length?' 未登録の用語候補：'+issue.terms.join('、')+'。':'');
+  }
+  return {compileLine,compileReplacement,compileSource,timingPhrase,mappedTiming,timingRule,configuredTiming,timingChoices,readRideTarget,formatRideTiming,matchesRideTarget,compareSummary,describeActivation,compile,compileNormalOrder,readHeader,matchesZone,matchesRow,diagnose,failureMessage};
 })();
 if(typeof module!=='undefined')module.exports=MissionTextCompiler;

@@ -74,7 +74,7 @@ const MissionAbilities = (() => {
       who[rule.from].splice(index, 1);
       if (rule.from === 'deck') for (let i = who.deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[who.deck[i], who.deck[j]] = [who.deck[j], who.deck[i]]; }
       if (rule.kind === 'set') { who.order.push({ cardId: id, rested: false }); return true; }
-      if (rule.kind === 'ride') state.ridden = who.field[slot] ? {side: state.turn, id: who.field[slot]} : null;
+      if (rule.kind === 'ride') state.ridden = who.field[slot] ? {side: state.turn, id: who.field[slot],toId:id} : null;
       if (who.field[slot]) who[rule.kind === 'ride' ? 'soul' : 'drop'].push(who.field[slot]);
       who.field[slot] = id;
     } else if (rule.kind === 'lock') { who.locked.add(slot); who.rested.delete(slot); }
