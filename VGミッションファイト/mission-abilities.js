@@ -29,7 +29,7 @@ const MissionAbilities = (() => {
   }
   function save(list) { localStorage.setItem(key, JSON.stringify(validate(list))); }
   function bonus(list, id, kind) { return list.filter(r => r.cardId === id && r.kind === kind).reduce((n, r) => n + r.amount, 0); }
-  function options(state, cards, rule, entered) {
+  function options(state, cards, rule, entered, skills) {
     const own = state[state.turn], enemy = state[state.turn === 'player' ? 'opponent' : 'player'];
     const onEntry = rule.trigger === 'enter';
     if (state.result || onEntry !== Boolean(entered) || (!onEntry && state.phase !== 'main')) return [];
@@ -42,19 +42,21 @@ const MissionAbilities = (() => {
       own[rule.from].forEach((id, index) => {
         const card = cards.get(id);
         if (!gradeOK(id)) return;
+        if(rule.kind==='ride'&&skills&&!skills.allowsRide(own,id))return;
         if (!(rule.kind === 'set' ? card?.cardType?.includes('セットオーダー') : card?.cardType?.includes('ユニット'))) return;
         const places = rule.kind === 'call' ? Object.keys(slots).filter(s => s !== 'vanguard' && !own.locked.has(s)) : [rule.kind === 'ride' ? 'vanguard' : 'order'];
         for (const slot of places) choices.push({ index, id, slot });
       });
     } else if (['retire', 'bind', 'lock'].includes(rule.kind)) {
       const who = rule.target === 'enemy' ? enemy : own;
-      for (const [slot, id] of Object.entries(who.field)) if (slot !== 'vanguard' && !who.locked.has(slot) && gradeOK(id)) choices.push({ slot, id });
+      for (const [slot, id] of Object.entries(who.field)) if (slot !== 'vanguard' && !who.locked.has(slot) && gradeOK(id) &&
+        !(who===enemy&&skills?.protectedRear(who,slot)) && !(rule.kind==='bind'&&skills&&!skills.canBind(id))) choices.push({ slot, id });
     }
     if (rule.optional && !['power', 'shield'].includes(rule.kind)) choices.push({ skip: true });
     return sources.flatMap(source => choices.map(choice => ({ ...choice, source })));
   }
-  function apply(state, cards, rule, choice, entered, damageIndex) {
-    if (!options(state, cards, rule, entered).some(c => c.source === choice.source && c.skip === choice.skip && c.id === choice.id && c.slot === choice.slot && c.index === choice.index)) return false;
+  function apply(state, cards, rule, choice, entered, damageIndex,skills) {
+    if (!options(state, cards, rule, entered,skills).some(c => c.source === choice.source && c.skip === choice.skip && c.id === choice.id && c.slot === choice.slot && c.index === choice.index)) return false;
     const own = state[state.turn], who = !movement(rule.kind) && rule.target === 'enemy' ? state[state.turn === 'player' ? 'opponent' : 'player'] : own;
     if (state.turn === 'player' && typeof MissionLearning !== 'undefined') {
       if (rule.cb && !choice.skip && (!Number.isInteger(damageIndex) || damageIndex < 0 || damageIndex >= own.damage.length || own.damageDown.has(damageIndex))) return false;
@@ -74,7 +76,7 @@ const MissionAbilities = (() => {
       who[rule.from].splice(index, 1);
       if (rule.from === 'deck') for (let i = who.deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[who.deck[i], who.deck[j]] = [who.deck[j], who.deck[i]]; }
       if (rule.kind === 'set') { who.order.push({ cardId: id, rested: false }); return true; }
-      if (rule.kind === 'ride') state.ridden = who.field[slot] ? {side: state.turn, id: who.field[slot],toId:id} : null;
+      if (rule.kind === 'ride') state.ridden = who.field[slot] ? {side: state.turn, id: who.field[slot],toId:id,soulIndex:who.soul.length} : null;
       if (who.field[slot]) who[rule.kind === 'ride' ? 'soul' : 'drop'].push(who.field[slot]);
       who.field[slot] = id;
     } else if (rule.kind === 'lock') { who.locked.add(slot); who.rested.delete(slot); }

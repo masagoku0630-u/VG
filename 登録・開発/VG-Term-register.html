@@ -6,13 +6,35 @@
   <base href="../VGミッションファイト/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>カード別・能力処理設定</title>
-  <link rel="stylesheet" href="VG-Term-register.css?v=ability-diagnostics">
+  <link rel="stylesheet" href="VG-Term-register.css?v=ai-vocabulary-table">
 <meta name="robots" content="noindex,nofollow"><script src="../assets/card-catalog.js" data-card-folder="../VGカードリスト/"></script>
   <script src="../assets/json-publisher.js" data-game="VG"></script></head>
 
 <body><nav aria-label="管理用ナビゲーション" style="padding:12px 20px"><a href="../登録・開発/index.html">登録・開発トップへ</a></nav>
   <main>
     <h1>カード別・能力処理設定</h1>
+    <section id="ai-vocab-editor" class="quick" aria-labelledby="ai-vocab-heading">
+      <h2 id="ai-vocab-heading">AIに用語を登録する</h2>
+      <div class="ai-vocab-layout">
+        <form id="ai-vocab-form">
+          <label>用語<input id="ai-vocab-term" list="ai-vocab-options" required></label>
+          <datalist id="ai-vocab-options"></datalist>
+          <label>意味・処理<textarea id="ai-vocab-meaning" rows="3" required placeholder="例：ソウルから指定枚数のカードをドロップに置く。"></textarea></label>
+          <button type="submit" id="ai-vocab-save">AIに用語を登録</button>
+          <p id="ai-vocab-status" role="status"></p>
+          <p>登録した意味は能力解釈で自動参照されます。</p>
+        </form>
+        <div>
+          <h3 id="ai-vocab-count">AIが参照する用語一覧</h3>
+          <div id="ai-vocab-table-wrap" tabindex="0" role="region" aria-labelledby="ai-vocab-count">
+            <table id="ai-vocab-table">
+              <thead><tr><th scope="col">用語</th><th scope="col">意味・処理</th></tr></thead>
+              <tbody id="ai-vocab-list"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
     <section class="quick" id="card-workbench">
       <h2>カードを選ぶ</h2>
       <label>キーワード検索<input id="ability-card-search" type="search" placeholder="カード名・番号・効果・種族など"></label>
@@ -60,6 +82,7 @@
           <button type="button" id="ability-block-copy-source">原文を入力</button>
           <p id="ability-input-plan" role="status"></p>
           <div id="ability-draft-diagnostic" hidden aria-live="polite"></div>
+          <div id="ability-clarifications" hidden></div>
           <div id="ability-draft-legacy" hidden>
             <pre id="ability-draft-legacy-text"></pre>
             <button type="button" id="ability-draft-edit-legacy">登録済みの実行文を入力</button>
@@ -68,7 +91,7 @@
           <button type="submit" id="ability-block-save">この能力を保存</button>
           <button type="button" id="ability-block-preview" hidden>盤面で処理を確認</button>
           <button type="button" id="ability-block-delete" hidden>登録を削除</button>
-          <p class="vocab-help">自動処理未対応の文章は、ブラウザ内蔵AIで変換を試みます。基本用語・発動タイミング・登録済みの能力を自動で参照します。</p>
+          <p class="vocab-help">自動処理未対応の文章は、ブラウザ内蔵AIで変換を試みます。基本ルールと登録済みの用語辞書を読み込んでから、発動タイミング・登録済みの能力を参照します。</p>
           <p id="ability-block-status" role="status"></p>
         </form>
         <div id="ability-parts"></div>
@@ -128,8 +151,8 @@
     <p>登録した用語は「公開JSONに上書き保存」で公開用ファイルに反映できます。</p>
     <p id="status" role="status"></p></details><a href="../VG-rule.html">ルール紹介に戻る</a>
   </main>
-  <script src="ability-vocabulary-data.js"></script>
-  <script src="ability-vocabulary.js?v=basic-terms"></script>
+  <script src="ability-vocabulary-data.js?v=kakugetsu-marker"></script>
+  <script src="ability-vocabulary.js?v=ai-vocabulary-register"></script>
   <script src="ability-terms.js"></script>
   <dialog id="ability-preview" aria-labelledby="ability-preview-title">
     <header><h2 id="ability-preview-title">盤面で処理を確認</h2><form method="dialog"><button>登録画面に戻る</button></form></header>
@@ -143,12 +166,12 @@
     <p id="ability-preview-status" role="status"></p>
     <ul id="ability-preview-changes" hidden></ul>
   </dialog>
-  <script src="ability-blocks.js?v=timing-registration"></script>
-  <script src="mission-text-compiler.js?v=ability-diagnostics"></script>
-  <script src="../VGカードリスト/card-metadata.js"></script>
+  <script src="ability-blocks.js?v=ability-clarifications"></script>
+  <script src="mission-text-compiler.js?v=phantom-barrier"></script>
+  <script src="../VGカードリスト/card-metadata.js?v=kakugetsu-marker"></script>
   <script src="../VGカードリスト/card-sort.js"></script>
   <script src="VG-Term-register.js"></script>
-  <script src="ability-card-register.js?v=basic-terms"></script>
+  <script src="ability-card-register.js?v=phantom-barrier"></script>
 </body>
 
 </html>

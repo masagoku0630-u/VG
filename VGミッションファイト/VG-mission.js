@@ -98,7 +98,7 @@
     if (battle?.state.abilities) {
       const notes = AbilityBlocks.split(card.effect).flatMap(text => {
         const registration = abilityBlocks.get(text);
-        return registration ? [text + '\n' + registration.notes] : [];
+        return registration ? [[text,registration.notes,...(registration.clarifications||[]).map(item=>item.fragment+' → '+item.explanation)].filter(Boolean).join('\n')] : [];
       });
       if (notes.length) extra.unshift(button('登録した能力処理', () => show('登録した能力処理',notes.join('\n\n'),null)));
     }
@@ -530,7 +530,7 @@
             const back=slot.startsWith('back');
             who.hand.forEach((id,index)=>{
               const card=cards.get(id);
-              if(!battle.canCall(index) || (back && Number(card.grade)>1))return;
+              if(!battle.canCall(index) || (back && Number(card.grade)>1 && !battle.skills.gainsBoostIntercept(who,id)))return;
               if(mission?.learn && !state.tutorialGuardDone && Number(card.shield)>0)return;
               const old=cards.get(who.field[slot]);
               const prior=Math.min(0.8,(Number(card.power)||0)/20000)-(old?0.7:0)
@@ -690,7 +690,7 @@
     return finishPlacement();
   }
   function availableRules() {
-    return customRules.filter(rule=>MissionAbilities.options(battle.state,cards,rule).length);
+    return customRules.filter(rule=>MissionAbilities.options(battle.state,cards,rule,undefined,battle.skills).length);
   }
   const abilityButton=document.querySelector('#custom-ability');
   const termButton=document.querySelector('#term-action');
@@ -794,7 +794,7 @@
   }
   async function resolveRegistered(rule,entered,aiChain=[]) {
     const state=battle.state,own=state[state.turn],human=state.turn==='player';
-    let choices=MissionAbilities.options(state,cards,rule,entered);
+    let choices=MissionAbilities.options(state,cards,rule,entered,battle.skills);
     if(!choices.length)return;
     if(human && entered && (!choices.some(choice=>!choice.skip) ||
       !await confirmCardAction(cards.get(rule.cardId),'能力を使う')))return;
@@ -845,7 +845,7 @@
         orderIndex:to==='order'?own.order.length:undefined});
       if(rule.from==='deck')motions.push({side:state.turn,shuffle:true});
     }
-    if(!MissionAbilities.apply(state,cards,rule,choice,entered,cost))return;
+    if(!MissionAbilities.apply(state,cards,rule,choice,entered,cost,battle.skills))return;
     await animateSkillMotions(motions);render();
     if(!choice.skip && rule.kind==='ride') await riddenAbilities(state.turn);
     if(!choice.skip && ['ride','call'].includes(rule.kind)) await entryAbilities(choice.slot,[...aiChain,rule.id]);
@@ -868,12 +868,12 @@
       await resolveRegistered(rule,slot,aiChain);
     }
   }
-  async function pickCallCircle(options) {
-    const picker=document.createElement('dialog');picker.className='ability-target-picker';picker.setAttribute('aria-label','コール先のサークルを選択');
-    const guide=document.createElement('div');guide.append(document.createTextNode('光っているサークルを選んでコール'));picker.append(guide);
+  async function pickCallCircle(options, title='コール先のサークルを選択') {
+    const picker=document.createElement('dialog');picker.className='ability-target-picker';picker.setAttribute('aria-label',title);
+    const guide=document.createElement('div');guide.append(document.createTextNode(title+'（光っているサークル）'));picker.append(guide);
     let selected=null;
     guide.append(button('キャンセル',()=>picker.close()));
-    const targets=options.map(option=>{const target=button('',()=>{selected=option;picker.close();});target.className='call-slot ability-target-hit';target.style.borderRadius='50%';target.style.transform='translate(-50%,-50%)';target.setAttribute('aria-label',MissionAbilities.slots[option.slot]+'にコール');picker.append(target);return {option,target};});
+    const targets=options.map(option=>{const target=button('',()=>{selected=option;picker.close();});target.className='call-slot ability-target-hit';target.style.borderRadius='50%';target.style.transform='translate(-50%,-50%)';target.setAttribute('aria-label',MissionAbilities.slots[option.slot]+'を選択');picker.append(target);return {option,target};});
     const layout=()=>{const rect=field.getBoundingClientRect();for(const {option,target} of targets){const [x,y]=positions[option.slot],d=option.side==='opponent'?-1:1;Object.assign(target.style,{left:rect.left+rect.width*(680+d*(x-480))/1360+'px',top:rect.top+rect.height*(481+d*(y-45))/962+'px',width:rect.width*.116+'px',height:rect.width*.116+'px'});}};
     board.append(picker);window.addEventListener('resize',layout);window.addEventListener('scroll',layout,true);
     try{picker.showModal();layout();targets[0]?.target.focus();await new Promise(resolve=>picker.addEventListener('close',resolve,{once:true}));return selected;}
@@ -985,7 +985,7 @@
     if(!options.length)return null;
     if(side==='opponent')return MissionLearning.action(battle.state,cards,'abilityCost',options.map((o,i)=>({key:(o.id||o.slot||o.label)+'|'+(o.zone||''),value:o,prior:.5-i*.001})));
     if(options.every(o=>o.zone==='field'))return pickFieldUnit(title,options[0].side,options);
-    if(options.every(o=>o.slot&&!o.id))return pickCallCircle(options);
+    if(options.every(o=>o.slot&&!o.id))return pickCallCircle(options,title);
     const multipleSources = new Set(options.filter(option=>option.id).map(option=>option.zone)).size > 1;
     const zoneNames = {...MissionAbilities.zones, soul:'ソウル', damage:'ダメージ', field:'盤面'};
     return pickAbilityOption(title,'',options.map(option=>({
@@ -1023,8 +1023,9 @@
   async function skillEvent(event,ctx){
     if(!battle.skills||battle.state.abilities===false)return;
     const seen=new Set();
-    while(true){const rule=battle.skills.available(event,ctx).find(r=>!seen.has(r.slot+'|'+r.kind+'|'+r.text));if(!rule)break;seen.add(rule.slot+'|'+rule.kind+'|'+rule.text);
-      if(await useTriggeredAbility(rule))await executeSkill(rule);
+    while(true){const rule=battle.skills.available(event,ctx).find(r=>!seen.has(r.slot+'|'+r.kind+'|'+r.text));if(!rule)break;
+      const changed=await useTriggeredAbility(rule)&&await executeSkill(rule);
+      if(!changed||!['drop','damage'].includes(rule.sourceZone))seen.add(rule.slot+'|'+rule.kind+'|'+rule.text);
     }
     if(event==='battleEnd')battle.state[ctx.side].rasPending=false;
   }
@@ -1049,7 +1050,7 @@
   async function selectCardAbility(rules) {
     if (rules.length === 1) return rules[0];
     return pickAbilityOption('使用する能力','',rules.map(rule=>({
-      label:rule.title || MissionAbilities.labels[rule.kind],value:rule
+      label:(rule.sourceZone==='damage'?'ダメージ'+(rule.sourceIndex+1)+'枚目：':rule.sourceZone==='drop'&&rule.event!=='normalOrder'?'ドロップ：':'')+(rule.title || MissionAbilities.labels[rule.kind]),value:rule
     })));
   }
 
@@ -1747,7 +1748,7 @@
     handAction.hidden = true;
     selected = null; selectedBooster = null; inspected = null; inspectButton.disabled = true;
     renderGenerators();
-    field.querySelectorAll('.unit, .board-pile, .call-slot').forEach(el=>el.remove()); hand.replaceChildren();
+    field.querySelectorAll('.unit, .board-pile, .call-slot, .kakugetsu-marker').forEach(el=>el.remove()); hand.replaceChildren();
     const state = battle.state;
     const phaseHeader=document.querySelector('.phase');
     phaseHeader.dataset.turn=state.turnNumber?state.turn:'setup';
@@ -1811,7 +1812,19 @@
       renderPile(data.drop,'drop',direction);renderPile(data.bind||[],'bind',direction);renderPile(data.removed||[],'removed',direction);renderPile(data.gauge||[],'gauge',direction);
       for (const [slot,[x,y]] of Object.entries(positions)) {
         if (slot==='vanguard' && openingStage==='waiting') continue;
-        const card = cards.get(data.field[slot]); if (!card) continue;
+        const card = cards.get(data.field[slot]);
+        const marker = (data.markers?.[slot] || []).map(id=>cards.get(id)).find(VGCardMetadata.isKakugetsuOrder);
+        if (marker) {
+          const markerButton = button('',()=>details(marker));
+          markerButton.className='kakugetsu-marker'+(direction<0?' opponent-marker':'');
+          markerButton.setAttribute('aria-label','赫月マーカー：'+marker.name);
+          markerButton.style.left=((680+direction*(x-480))/1360*100+direction*(card?3:0))+'%';
+          markerButton.style.top=(481+direction*(y-45))/962*100+'%';
+          const markerImage=new Image();markerImage.src=marker.image||backImage;markerImage.alt=marker.name;
+          const markerLabel=document.createElement('span');markerLabel.textContent='赫月';
+          markerButton.append(markerImage,markerLabel);field.append(markerButton);
+        }
+        if (!card) continue;
         const el = button('', async () => {
           if (selectForDetails(el,card)) return;
           if (handSelection) {
@@ -1876,7 +1889,7 @@
         }
         el.append(img,power);
         const isVanguard = slot === 'vanguard';
-        const beneath = cards.get(isVanguard ? data.soul.at(-1) : data.markers?.[slot]?.at(-1));
+        const beneath = cards.get(isVanguard ? data.soul.at(-1) : data.markers?.[slot]?.filter(id=>!VGCardMetadata.isKakugetsuOrder(cards.get(id))).at(-1));
         if (beneath) {
           const under = new Image();
           under.className = isVanguard ? 'soul-under' : 'marker-under';
@@ -2017,7 +2030,7 @@
           if (shieldBefore !== null) movements.push('シールド ' + shieldBefore + ' → ' + battle.shield(id,state.player));
           if (slot === 'order' && skills.suppressesCalledAuto(id)) movements.push('このカードの能力でコールしたユニットの【自】能力は発動しません。');
         } else {
-          let ctx = {side: 'player', slot: slot === 'order' ? 'order:0' : slot, targetSlot: 'vanguard', battleEndEffects: [],
+          let ctx = {side: 'player', slot: ['order','drop','damage'].includes(slot) ? slot+':0' : slot, targetSlot: 'vanguard', battleEndEffects: [],
             attackerId:state.player.field[slot],targetGrade:skills.grade(state.opponent,'vanguard')};
           if (program.event === 'enter' || program.event === 'ridden') {
             const entering = state.player.hand[0];
@@ -2042,7 +2055,7 @@
             ctx = {...ctx,boostId:id,attackerId:state.player.field[attackerSlot]};
           }
           before = MissionAbilityPreview.snapshot(battle);
-          const rule = skills.available(program.event, ctx).find(candidate =>
+          const rule = program.event==='normalOrder'?skills.normalOrderRule(0,slot):skills.available(program.event, ctx).find(candidate =>
             candidate.id === id && candidate.kind === 'program' && candidate.text === program.text);
           if (!rule) message = 'この盤面では能力が発動しませんでした。';
           else {
@@ -2052,15 +2065,27 @@
               for (const motion of motions) {
                 if (motion.stand) continue;
                 if (motion.shuffle) movements.push('山札をシャッフル');
-                else movements.push(cards.get(motion.id).name + '　' + labels[motion.from] + ' → ' + labels[motion.to]);
+                else movements.push(cards.get(motion.id).name + '　' + labels[motion.from] + ' → ' + (motion.marker?'赫月マーカー（'+labels[motion.to]+'）':labels[motion.to]));
               }
             })) message = '能力の処理が中断されました。対象とコストを確認できます。';
           }
           if (program.event === 'attack') {
+            if(program.steps.some(step=>step.duration==='battle') && state.player.field[slot]===id) {
+              const previous=before.sides[0].stats[slot]?.power;
+              const current=battle.power(state.player,slot);
+              if(previous!==undefined && previous!==current)movements.push('そのバトル中の'+cards.get(id).name+'のパワー '+previous+' → '+current);
+            }
             await presentAttackEnd(true);
             for (const pending of skills.available('battleEnd',ctx).filter(candidate=>candidate.pendingEffect)) {
-              if (await executeSkill(pending)) movements.push('バトル終了時の処理を解決しました。');
+              if (await executeSkill(pending,motions=>{
+                for (const motion of motions) {
+                  if(motion.stand)continue;
+                  if(motion.shuffle)movements.push('山札をシャッフル');
+                  else movements.push(cards.get(motion.id).name+'　'+labels[motion.from]+' → '+labels[motion.to]);
+                }
+              })) movements.push('バトル終了時の処理を解決しました。');
             }
+            skills.endBattle();render();
           }
         }
         const changes = MissionAbilityPreview.changes(before, MissionAbilityPreview.snapshot(battle));
@@ -2069,6 +2094,7 @@
       } catch (error) {
         report(error.message);
       } finally {
+        skills.endBattle();
         state.ridden = null;
         field.querySelector('.attack-arrow')?.remove();
         board.inert = wasInert;

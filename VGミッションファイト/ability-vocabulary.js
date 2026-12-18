@@ -1,6 +1,6 @@
 /* カード間で共有する用語・意味。長い一致を優先し、置換は一度だけ行う。 */
 const AbilityVocabulary = (() => {
- const key='vanguard.abilityVocabulary.v1', reviewKey='vanguard.abilityReviews.v1';
+ const key='vanguard.abilityVocabulary.v1', aiKey='vanguard.aiVocabulary.v1', reviewKey='vanguard.abilityReviews.v1';
  const norm=s=>String(s||'').normalize('NFKC');
  const defaults=[
  ['エネルギーブラスト','指定した数のエネルギーを消費する'],
@@ -25,6 +25,25 @@ const AbilityVocabulary = (() => {
  function saved(){try{return validate(JSON.parse(localStorage.getItem(key)||'[]'));}catch(e){if(typeof localStorage!=='undefined')console.warn('用語辞書の読み込みに失敗',e);return [];}}
  function all(){const m=new Map();for(const r of [...defaults,...validate(code),...saved()])m.set(norm(r.term),r);return [...m.values()];}
  function save(row){const rows=saved().filter(r=>norm(r.term)!==norm(row.term));rows.push(row);localStorage.setItem(key,JSON.stringify(validate(rows)));}
+ function validateAI(rows){
+  if(!Array.isArray(rows)||rows.length>2000)throw Error('AI用語一覧の形式を確認してください');
+  const used=new Set();
+  return rows.map(row=>{
+   if(typeof row?.term!=='string'||!row.term.trim()||typeof row.meaning!=='string'||!row.meaning.trim()||used.has(norm(row.term.trim())))throw Error('用語と意味を入力し、用語の重複をなくしてください');
+   used.add(norm(row.term.trim()));
+   return {term:row.term.trim(),meaning:row.meaning.trim()};
+  });
+ }
+ function aiTerms(){
+  try{return validateAI(JSON.parse(localStorage.getItem(aiKey)||'[]'));}
+  catch(error){if(typeof localStorage!=='undefined')console.warn('AI用語辞書の読み込みに失敗',error);return [];}
+ }
+ function saveAI(row){
+  const [entry]=validateAI([row]);
+  const rows=aiTerms().filter(item=>norm(item.term)!==norm(entry.term));
+  rows.push(entry);
+  localStorage.setItem(aiKey,JSON.stringify(validateAI(rows)));
+ }
  function split(text,rows=all()){
   const source=norm(text), words=rows.slice().sort((a,b)=>norm(b.term).length-norm(a.term).length);const out=[];let pending='';
   for(let i=0;i<source.length;){const r=words.find(r=>source.startsWith(norm(r.term),i));if(r){if(pending){out.push({text:pending});pending='';}out.push({text:source.slice(i,i+norm(r.term).length),entry:r});i+=norm(r.term).length;}else pending+=source[i++];}if(pending)out.push({text:pending});return out;
@@ -37,7 +56,7 @@ const AbilityVocabulary = (() => {
  function setKnownTerms(rows){inheritedTerms=rows.flatMap(r=>[r.name,...(r.aliases||[])]).filter(Boolean).map(norm);}
  // 抽出は未知の専門語だけ。日本語の条件文を用語として登録させない。
  function candidates(text,rows=all()){
-  const source=norm(text), known=new Set([...builtins,...inheritedTerms,...rows.map(r=>norm(r.term))]);
+  const source=norm(text), known=new Set([...builtins,...inheritedTerms,...rows.map(r=>norm(r.term)),...aiTerms().map(r=>norm(r.term))]);
   const found=new Map();
   const masked=source.replace(/「[^」]*」/g,m=>' '.repeat(m.length));
   const add=(term,index)=>{term=term.trim();if(!term||known.has(term)||found.has(term))return;found.set(term,{term,kind:'未登録の専門用語候補',index});};
@@ -47,6 +66,9 @@ const AbilityVocabulary = (() => {
     const word=countPrefix ? m[0].slice(countPrefix[0].length) : m[0];
     if(countPrefix && (known.has(word) || /\d/u.test(masked.charAt(m.index-1)))) {
       add(word,m.index+countPrefix[0].length);
+    } else if (/^(中|前|後)[ァ-ヶー]/u.test(m[0]) && known.has(m[0].slice(1)) && /(?:ターン|フェイズ|バトル|チェック)$/u.test(masked.slice(0,m.index))) {
+      // 「ターン中ドライブチェック」などの時期を指定する助詞を分ける。
+      add(m[0].slice(1),m.index+1);
     } else add(m[0],m.index);
   }
   for(const m of masked.matchAll(/【([^】]+)】/g)){
@@ -99,13 +121,15 @@ const AbilityVocabulary = (() => {
  }
  async function exportData() {
   await loadReviews();
-  return {version:1,terms:saved(),reviews:Object.fromEntries(reviewSignatures)};
+  return {version:1,terms:saved(),aiTerms:aiTerms(),reviews:Object.fromEntries(reviewSignatures)};
  }
  async function importData(data) {
   if (data.version !== 1) throw Error('登録データの形式が違います。');
   const entries = readReviewEntries(data.reviews);
   validate(data.terms);
+  const importedAI=data.aiTerms===undefined?null:validateAI(data.aiTerms);
   localStorage.setItem(key,JSON.stringify(data.terms));
+  if(importedAI!==null)localStorage.setItem(aiKey,JSON.stringify(importedAI));
   await reviewStorage(store=>{
    let request = store.clear();
    for (const [cardId,signature] of entries) request = store.put({cardId,signature});
@@ -113,6 +137,6 @@ const AbilityVocabulary = (() => {
   },true);
   reviewSignatures = new Map(entries);
  }
- return {all,save,split,candidates,setKnownTerms,normalize,loadReviews,mark,reviewed,exportData,importData,validate};
+ return {all,save,aiTerms,saveAI,split,candidates,setKnownTerms,normalize,loadReviews,mark,reviewed,exportData,importData,validate};
 })();
 if(typeof module!=='undefined')module.exports=AbilityVocabulary;

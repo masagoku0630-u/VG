@@ -71,6 +71,21 @@ input,select,textarea{background:#fff;color:#172a47}
 .ability-diagnostic p{margin:6px 0;line-height:1.55}
 .ability-diagnostic pre{margin:6px 0;padding:8px 10px;background:white;border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
 .ability-diagnostic strong{display:block}
+.ability-clarification{margin:12px 0;padding:10px;border:1px solid #b9c8dc;border-radius:6px;background:#fff;color:#172a47}
+.ability-clarification textarea{min-height:70px;margin-bottom:4px}
+.ability-clarification pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;background:#f3f6fa;padding:8px}
+#ai-vocab-editor{margin:12px 0 20px}
+#ai-vocab-editor h2{margin:0 0 12px}
+.ai-vocab-layout{display:grid;grid-template-columns:minmax(0, .9fr) minmax(0, 1.25fr);gap:20px}
+#ai-vocab-count{margin:8px 0 10px;font-size:1rem}
+#ai-vocab-table-wrap{max-height:360px;overflow:auto;border:1px solid #b9c8dc;border-radius:7px}
+#ai-vocab-table{border-collapse:separate;border-spacing:0;width:100%;table-layout:fixed}
+#ai-vocab-table th,#ai-vocab-table td{border-bottom:1px solid #d2dce8;padding:9px;text-align:left;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}
+#ai-vocab-table th:first-child{width:32%}
+#ai-vocab-table th{position:sticky;top:0;background:#e3eefb;z-index:1}
+#ai-vocab-table tr:last-child td{border-bottom:0}
+#ai-vocab-table td button{border:0;background:transparent;color:#172a47;min-height:0;padding:0;margin:0;text-align:left;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}
+@media(max-width:700px){.ai-vocab-layout{grid-template-columns:1fr;gap:8px}}
 #card-workbench #ability-block-save {
   background: #172a47;
   color: #fff;

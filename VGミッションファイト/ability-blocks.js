@@ -50,7 +50,7 @@ const AbilityBlocks = (() => {
     if (!Array.isArray(rows)) throw Error('能力ブロックの一覧を読み込めません。');
     const keys = new Set();
     return rows.map(row => {
-      const {text, notes, execution, deleted, ai, timing} = row || {};
+      const {text, notes, execution, deleted, ai, timing, clarifications} = row || {};
       if (typeof text !== 'string' || !text || text !== normalizeSource(text) || keys.has(text)) {
         throw Error('能力ブロックの原文が空か、重複しています。');
       }
@@ -59,12 +59,20 @@ const AbilityBlocks = (() => {
       if (timing && (typeof timing.phrase!=='string' || !timing.phrase.trim() || typeof timing.canonical!=='string' || !timing.canonical.trim())) {
         throw Error('発動タイミングの登録内容を確認してください。');
       }
-      if (typeof notes !== 'string' || (!notes.trim() && !timing) || typeof execution !== 'string') {
+      if (clarifications !== undefined && (!Array.isArray(clarifications) || clarifications.some(item =>
+        typeof item?.fragment !== 'string' || !item.fragment.trim() || typeof item.explanation !== 'string' || !item.explanation.trim()))) {
+        throw Error('未対応箇所の補足内容を確認してください。');
+      }
+      if (typeof notes !== 'string' || (!notes.trim() && !timing && !clarifications?.length) || typeof execution !== 'string') {
         throw Error('能力ブロックの処理内容を確認してください。');
       }
       const registration = {text, notes: notes.trim(), execution: execution.trim()};
       if (ai === true && registration.execution) registration.ai = true;
       if (timing) registration.timing={phrase:timing.phrase.trim(),canonical:timing.canonical.trim()};
+      if (clarifications?.length) {
+        registration.clarifications=clarifications.map(({fragment,explanation})=>({fragment:fragment.trim(),explanation:explanation.trim()}));
+        if (new Set(registration.clarifications.map(item=>item.fragment)).size!==registration.clarifications.length) throw Error('同じ箇所の補足が重複しています。');
+      }
       return registration;
     });
   }
@@ -188,7 +196,7 @@ const AbilityBlocks = (() => {
     const target = grams(text);
     if (!target.size) return [];
     return [...entries.values()].flatMap(row => {
-      if (row.text === text || !row.notes) return [];
+      if (row.text === text || (!row.notes && !row.clarifications?.length)) return [];
       const other = grams(row.text);
       const overlap = [...other].filter(pair => target.has(pair)).length;
       const score = 2 * overlap / (target.size + other.size);

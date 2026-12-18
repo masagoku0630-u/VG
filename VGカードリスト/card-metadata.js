@@ -30,6 +30,10 @@ const VGCardMetadata = (() => {
     const order = card && normalizeOrderSubtype(card);
     return order?.cardType === 'セットオーダー' && order.orderSubtype === '魔法';
   }
+  function isKakugetsuOrder(card) {
+    const order = card && normalizeOrderSubtype(card);
+    return isOrderCardType(order?.cardType) && Boolean(order.orderSubtype?.split('/').includes('赫月'));
+  }
   function fillOrderSubtypes(cards) {
     const normalized = cards.map(normalizeOrderSubtype);
     const known = new Map();
@@ -141,7 +145,7 @@ const VGCardMetadata = (() => {
       card.clan,card.race,normalizeOrderSubtype(card).orderSubtype,card.rarity,card.cardType,card.triggerType);
     return searchText(fields.flat().join(' ')).includes(keyword);
   }
-  return { number, isDNumber, isVNumber, markerGift, regulations, allowsPersonaIcon, defaultPersonaIcon, personaIcon, gift, normalizeNation, normalize, hidesTrigger, isOrderCardType, orderSubtypes, normalizeOrderSubtype, isMagicOrder, fillOrderSubtypes,
+  return { number, isDNumber, isVNumber, markerGift, regulations, allowsPersonaIcon, defaultPersonaIcon, personaIcon, gift, normalizeNation, normalize, hidesTrigger, isOrderCardType, orderSubtypes, normalizeOrderSubtype, isMagicOrder, isKakugetsuOrder, fillOrderSubtypes,
     listNations, listClans, usesClan, searchText, gradeAllowsFilter, matchesListFilters };
 })();
 if (typeof module !== 'undefined') module.exports = VGCardMetadata;

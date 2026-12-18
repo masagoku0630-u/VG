@@ -1,7 +1,7 @@
 /* 登録した能力を試すため、必要なカードだけを持つファイト盤面を組み立てる。 */
 const MissionAbilityPreview = (() => {
   const rear = ['frontLeft', 'frontRight', 'backLeft', 'backCenter', 'backRight'];
-  const slots = ['vanguard', ...rear, 'guardian', 'order'];
+  const slots = ['vanguard', ...rear, 'guardian', 'order','hand','drop','damage'];
   const labels = {
     vanguard: 'ヴァンガード', frontLeft: '左前列', frontRight: '右前列',
     backLeft: '左後列', backCenter: '中央後列', backRight: '右後列', guardian: 'ガーディアン',
@@ -12,7 +12,7 @@ const MissionAbilityPreview = (() => {
     main: 'メインフェイズで能力を使う', enter: 'ユニットを登場させる',
     attack: 'アタックする', battleStart: 'アタックフェイズを始める', battleEnd: 'バトルを終了する',
     boostEnd: 'ブーストしたバトルを終了する',
-    turnEnd: 'ターンを終了する', continuous: '永続能力を適用する'
+    turnEnd: 'ターンを終了する', continuous: '永続能力を適用する', normalOrder:'オーダーをプレイする'
   };
   const back = 'mission-card-back.webp';
   const gradeOf = card => Number(card?.grade) || 0;
@@ -56,10 +56,17 @@ const MissionAbilityPreview = (() => {
         grade: Math.min(number + 1, 3), cardType: 'セットオーダー', orderSubtype: magic ? '魔法' : '', image: back, effect: ''});
       return id;
     }
+    function kakugetsuOrder() {
+      const reference = examples.find(sample=>VGCardMetadata.isKakugetsuOrder(sample));
+      if (reference) return reference.cardId;
+      const id = 'preview-kakugetsu-order';
+      if (!cards.has(id)) cards.set(id,{cardId:id,name:'確認用の赫月カード',grade:3,cardType:'ノーマルオーダー',orderSubtype:'赫月',image:back,effect:''});
+      return id;
+    }
 
     const grade = gradeOf(tested);
     const player = {field: {vanguard: unit(Math.max(3, grade))}, hand: [entry(unit(1), 2)],
-      drop: [], soul: [], gauge: [], damage: [], order: [], energy: 0, remainingMain: []};
+      drop: [], soul: [], bind: [], markers: {}, fieldConditions: {}, gauge: [], damage: [], order: [], energy: 0, remainingMain: []};
     const opponent = {field: {vanguard: unit(3)}, remainingMain: [entry(unit(1), 12)]};
     let drawCount = 0, lookCount=0, openDamage = 0, downDamage = 0, damageToSelectByGrade = false;
     function meetCondition(condition) {
@@ -90,8 +97,13 @@ const MissionAbilityPreview = (() => {
         }
         if (op === 'cost') {
           if (step.zone === 'damage') openDamage += count;
-          else if (step.zone === 'energy') player.energy += count;
-          else player[step.zone].unshift(entry(unit(1), count));
+          else if (step.zone === 'energy') {
+            player.energy += count;
+            if (step.placeKakugetsuMarker) player.bind.push(entry(kakugetsuOrder()));
+          } else {
+            const named = step.name && [...cards.values()].find(sample=>sample.name.normalize('NFKC').replace(/[\s“”"「」]/g,'')===step.name.normalize('NFKC').replace(/[\s“”"「」]/g,''));
+            player[step.zone].unshift(entry(named?.cardId || unit(step.name?grade:1,step.name), count));
+          }
         }
         if (op === 'cc') downDamage += count;
         if (op === 'draw' || op === 'sc') drawCount += count;
@@ -103,9 +115,28 @@ const MissionAbilityPreview = (() => {
             for (let index = 0; index < count; index++) pool.push(entry(order(step.magicOnly, index)));
           }
         }
+        if (op === 'searchOrderToDrop') {
+          const reference = examples.find(sample => {
+            const subtype = VGCardMetadata.normalizeOrderSubtype(sample).orderSubtype;
+            return subtype?.split('/').some(value => step.subtypes.includes(value));
+          });
+          const id = reference?.cardId || 'preview-search-order-' + cards.size;
+          if (!reference) cards.set(id, {cardId:id,name:'確認用の赫月カード',grade:3,cardType:'ノーマルオーダー',orderSubtype:'赫月',image:back,effect:''});
+          player.remainingMain.push(entry(id));
+          player.damage.push(entry(id));
+        }
         if (op === 'call') {
           const pool = player[sources[step.source]];
-          if (step.distinctGrade) {
+          if (step.nameIncludes) {
+            const candidates = examples.filter(sample=>/ユニット/.test(sample.cardType||'')&&gradeOf(sample)>=(step.minGrade||0)&&
+              (step.maxGrade==null||gradeOf(sample)<=step.maxGrade)&&sample.name.includes(step.nameIncludes));
+            const usedNames = new Set();
+            for (let index=0;index<count;index++) {
+              const reference=candidates.find(sample=>!usedNames.has(sample.name));
+              if(reference)usedNames.add(reference.name);
+              pool.push(entry(reference?.cardId||unit(step.minGrade||step.maxGrade||3,'確認用の'+step.nameIncludes+' '+(index+1))));
+            }
+          } else if (step.distinctGrade) {
             for (let index = 0; index < Math.min(4, count); index++) pool.push(entry(unit(index)));
           } else pool.push(entry(unit(Math.min(2, step.maxGrade ?? 2)), count));
           if (step.totalDamage) damageToSelectByGrade = true;
@@ -119,6 +150,33 @@ const MissionAbilityPreview = (() => {
             opponent.field[target] = unit(2);
           }
         }
+        if (op === 'standMarkedRear') {
+          for (const [index,target] of ['frontLeft','frontRight','backLeft'].entries()) {
+            player.field[target]=unit(step.grade, '確認用の'+step.nameIncludes+' '+(index+1));
+            player.fieldConditions[target]='rest';
+            if(index<2)player.markers[target]=[kakugetsuOrder()];
+          }
+        }
+        if (op === 'placeOrderToken') {
+          if (![...cards.values()].some(c=>c.cardType==='トークンセットオーダー'&&c.name===step.name)) {
+            const id='preview-order-token';cards.set(id,{cardId:id,name:step.name,cardType:'トークンセットオーダー',grade:3,effect:'',image:back});
+          }
+        }
+        if(op==='grantBoostIntercept'||op==='raceShield'){
+          const id=unit(step.minGrade||3,'確認用 '+(step.nameIncludes||step.race)+' ユニット');
+          cards.get(id).race=step.race;
+          player.field.backCenter=id;
+          player.field.frontLeft=id;
+          player.hand.push(entry(id));
+        }
+        if(op==='markedRearProtection'){
+          player.field.frontLeft=unit(step.grade,'確認用 '+step.nameIncludes+' ユニット');
+          player.markers.frontLeft=[kakugetsuOrder()];
+        }
+        if(op==='restrictRide'){
+          player.field.vanguard=unit(Math.max(0,step.minGrade-1));
+          player.hand.push(entry(unit(step.minGrade,step.name)),entry(unit(step.minGrade,'確認用の別名ユニット')));
+        }
         if (op === 'rowPower' || op === 'rearAttack' || op === 'gauge' || op === 'gaugeAura') {
           const row = step.row || (step.backOnly ? 'back' : op === 'gaugeAura' ? 'front' : null);
           for (const target of rear.filter(site => MissionTextCompiler.matchesRow(row, site))) player.field[target] = unit(1);
@@ -129,6 +187,7 @@ const MissionAbilityPreview = (() => {
     if ((program.condition?.min ?? 0) > 50) throw Error('確認用の盤面に置ける枚数を超えています。');
     meetCondition(program.condition);
     seed(program.steps);
+    if(program.vanguardName)player.field.vanguard=unit(3,program.vanguardName);
     if (drawCount > 100 || lookCount>50) {
       throw Error('確認用の盤面に置ける枚数を超えています。');
     }
@@ -153,6 +212,7 @@ const MissionAbilityPreview = (() => {
       if (slot === 'vanguard') player.field.vanguard = unit(Math.max(0, grade - 1), program.rideFrom);
       else delete player.field[slot];
     } else if (slot === 'order') player.order.push(entry(tested.cardId));
+    else if (['hand','drop','damage'].includes(slot)) player[slot].unshift(entry(tested.cardId));
     else player.field[slot] = tested.cardId;
     const boostedAttacker = program.event==='boostEnd' ? {backLeft:'frontLeft',backCenter:'vanguard',backRight:'frontRight'}[slot] : null;
     if (boostedAttacker && !player.field[boostedAttacker]) player.field[boostedAttacker]=unit(2);
@@ -180,11 +240,14 @@ const MissionAbilityPreview = (() => {
         zones: Object.fromEntries(Object.keys(labels).filter(zone => Array.isArray(who[zone])).map(zone => [zone, who[zone].length])),
         stats: Object.fromEntries(Object.entries(who.field).map(([slot, id]) => [slot, {
           id, power: battle.power(who, slot), grade: skills.grade(who, slot),
-          drive: skills.drive(who, slot), rested: who.rested.has(slot), rearAttack: skills.canAttackRear(who, slot)
+          drive: skills.drive(who, slot), rested: who.rested.has(slot), rearAttack: skills.canAttackRear(who, slot),
+          shield:battle.shield(id,who), boostIntercept:skills.gainsBoostIntercept(who,id), protection:skills.protectedRear(who,slot)
         }])),
         energy: who.energy, damageDown: who.damageDown.size, orderRested: who.order.filter(card => card.rested).length,
         lostSkills: who.order.reduce((count, card) => count + (card.lostSkills?.size || 0), 0),
-        magicRestRestricted: who.magicRestRestricted
+        magicRestRestricted: who.magicRestRestricted, orderPlayLimit: who.orderPlayLimit?.count,
+        markerCount: Object.values(who.markers || {}).flat().length,
+        rideAllowed:who.hand.filter(id=>skills.allowsRide(who,id)).length
       };
     });
     return {sides, extraTurns: state.extraTurns?.length || 0};
@@ -203,7 +266,10 @@ const MissionAbilityPreview = (() => {
       compare(owner + '裏向きのダメージ', first.damageDown, last.damageDown, '枚');
       compare(owner + 'レストしたオーダー', first.orderRested, last.orderRested, '枚');
       compare(owner + 'オーダーから失われた能力', first.lostSkills, last.lostSkills, '件');
+      compare(owner + 'サークルのマーカー', first.markerCount, last.markerCount, '枚');
+      if(first.rideAllowed!==last.rideAllowed&&first.zones.hand===last.zones.hand)compare(owner+'手札のライド許可対象',first.rideAllowed,last.rideAllowed,'枚');
       if (last.magicRestRestricted && !first.magicRestRestricted) result.push('魔法カードをレストできる能力が制限されました。');
+      if (last.orderPlayLimit && last.orderPlayLimit !== first.orderPlayLimit) result.push('このターン中、別名のオーダーを合計'+last.orderPlayLimit+'回までプレイできます。');
       for (const [slot, previous] of Object.entries(first.stats)) {
         const current = last.stats[slot];
         if (previous.id !== current?.id) continue;
@@ -211,6 +277,9 @@ const MissionAbilityPreview = (() => {
         compare(site + 'のパワー', previous.power, current.power);
         compare(site + 'のグレード', previous.grade, current.grade);
         compare(site + 'のドライブ', previous.drive, current.drive);
+        compare(site + 'のシールド',previous.shield,current.shield);
+        if(current.boostIntercept&&!previous.boostIntercept)result.push(site+'がブースト・後列からのインターセプトを得ました。');
+        if(current.protection&&!previous.protection)result.push(site+'が相手のカードの影響を受けなくなりました。');
         if (previous.rested && !current.rested) result.push(site + 'がスタンドしました。');
         if (current.rearAttack && !previous.rearAttack) result.push(site + 'が後列からアタックできるようになりました。');
       }
