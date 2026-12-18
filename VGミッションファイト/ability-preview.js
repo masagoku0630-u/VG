@@ -1,34 +1,36 @@
 /* 登録した能力を試すため、必要なカードだけを持つファイト盤面を組み立てる。 */
 const MissionAbilityPreview = (() => {
   const rear = ['frontLeft', 'frontRight', 'backLeft', 'backCenter', 'backRight'];
-  const slots = ['vanguard', ...rear, 'guardian', 'order','hand','drop','damage'];
+  const slots = ['vanguard', ...rear, 'guardian', 'order','hand','drop','damage','soul','crest'];
   const labels = {
     vanguard: 'ヴァンガード', frontLeft: '左前列', frontRight: '右前列',
     backLeft: '左後列', backCenter: '中央後列', backRight: '右後列', guardian: 'ガーディアン',
     deck: '山札', hand: '手札', drop: 'ドロップ', soul: 'ソウル', damage: 'ダメージ',
-    order: 'オーダーゾーン', bind: 'バインド', removed: '除外', gauge: '時刻印ゲージ', external: '外部カード'
+    order: 'オーダーゾーン', bind: 'バインド', removed: '除外', gauge: '時刻印ゲージ', external: '外部カード',crest:'クレストゾーン',rideDeck:'ライドデッキ'
   };
   const actions = {
     main: 'メインフェイズで能力を使う', enter: 'ユニットを登場させる',
     attack: 'アタックする', unitAttack:'幻影のユニットでアタックする', battleStart: 'アタックフェイズを始める', battleEnd: 'バトルを終了する',
     boost: 'ブーストする', boostEnd: 'ブーストしたバトルを終了する',
     turnEnd: 'ターンを終了する', continuous: '永続能力を適用する', normalOrder:'オーダーをプレイする',
-    rideDiscard:'ライドデッキからライドする',guardianEnter:'手札からガーディアンにコールする'
+    rideDiscard:'ライドデッキからライドする',guardianEnter:'手札からガーディアンにコールする',
+    handDiscard:'手札から捨てる',attacked:'相手からアタックされる',rideStart:'ライドフェイズを開始する',blitz:'相手のアタックをガードする',trigger:'ドライブチェックする',vanguardBattleEnd:'ヴァンガードのバトルを終了する'
   };
   const back = 'mission-card-back.webp';
   const gradeOf = card => Number(card?.grade) || 0;
-  const phaseFor = {ridden: 'ride', rideDiscard:'ride', guardianEnter:'battle',attack: 'battle', unitAttack:'battle',battleStart: 'battle', battleEnd: 'battle', boost:'battle',boostEnd:'battle', turnEnd: 'end'};
+  const phaseFor = {ridden: 'ride', rideDiscard:'ride', guardianEnter:'battle',attack: 'battle', unitAttack:'battle',battleStart: 'battle', battleEnd: 'battle', boost:'battle',boostEnd:'battle', turnEnd: 'end',attacked:'battle',rideStart:'ride',blitz:'battle',trigger:'battle',vanguardBattleEnd:'battle'};
   const entry = (cardId, count = 1) => ({cardId, count});
-  const actingSlots = program => slots.filter(slot => MissionTextCompiler.matchesZone(program.zones, slot) &&
+  const actingSlots = program => program.event==='trigger'?['deck']:slots.filter(slot => MissionTextCompiler.matchesZone(program.zones, slot) &&
     (!program.triggerZone || MissionTextCompiler.matchesZone([program.triggerZone], slot)) &&
     (!['boost','boostEnd'].includes(program.event) || slot.startsWith('back')) &&
-    (program.event !== 'enter' || slot !== 'order'));
+    (program.event !== 'enter' || slot !== 'order') && (program.steps.at(-1)?.op!=='soelBoost'||slot==='backCenter') && (program.event!=='vanguardBattleEnd'||slot.startsWith('front')));
 
-  function create({card, registration, examples}, slot, turn) {
+  function create({card, registration, examples,variantIndex=0}, slot, turn) {
     const {text} = registration;
     const registrations = new Map([[text, registration]]);
     const tested = {...card, effect: text, image: card.image || back, cardType: card.cardType || 'ノーマルユニット'};
-    const [program] = MissionTextCompiler.compile(text, registrations);
+    const program = MissionTextCompiler.compile(text, registrations)[variantIndex];
+    const special=program?.steps.at(-1)?.op;
     if (!program?.ok) throw Error(MissionTextCompiler.failureMessage(program) || 'この能力を解釈できません。');
     const choices = actingSlots(program);
     if (!choices.length) throw Error('この発動場所の盤面を用意できません。');
@@ -216,6 +218,27 @@ const MissionAbilityPreview = (() => {
     if ((program.condition?.min ?? 0) > 50) throw Error('確認用の盤面に置ける枚数を超えています。');
     meetCondition(program.condition);
     seed(program.steps);
+    const reza=()=>unit(3,'奇跡の運命者 レザエル');
+    const myth=()=>unit(2,'確認用の幻真獣');
+    const moon=()=>{
+      const id='preview-moon-token';cards.set(id,{cardId:id,name:'月の門',cardType:'トークンセットオーダー',grade:3,effect:'',image:back});return id;
+    };
+    if(['orcadesEnter','orcadesAttack','imperviousRear','imperviousGuard','refistolAttack','nilberisEnd','noviaEnter','noviaAttack','soelBoost','soelProtect','nilberisEnter','savelusEnter','savelusEnd'].includes(special))player.field.vanguard=reza();
+    if(['moonToken','flavAttack','flavShield','flavStand'].includes(special)){const id=moon();if(special!=='moonToken')player.order.push(entry(id));}
+    if(special==='flavStand'){player.field.vanguard=unit(4,'月の奇跡 レザエル・ヴェリタス');player.fieldConditions.vanguard='rest';player.drop.push(entry(myth(),2));}
+    if(special==='veritasCall'){player.drop.push(entry(unit(2)),entry(unit(3)),entry(myth()));player.hand.push(entry(myth()));}
+    if(special==='veritasAura')player.field.frontLeft=unit(2);
+    if(special==='exaltedBoost'||special==='moonAura')player.field[slot==='frontRight'?'frontLeft':'frontRight']=myth();
+    if(special==='moonCall')player.remainingMain.push(entry(myth()));
+    if(special==='moonRide')player.hand.push(entry(unit(4,'月の奇跡 レザエル・ヴェリタス')),entry(unit(3)));
+    if(['refistolSearch','ventesta','noviaEnter'].includes(special)){lookCount=special==='noviaEnter'?3:7;lookExamples=[reza(),myth(),unit(1)];}
+    if(special==='soelBoost')downDamage=Math.max(1,downDamage);
+    if(special==='refistolAttack')openDamage=Math.max(4,openDamage);
+    if(special==='soelProtect')player.bind.push(entry(tested.cardId,2));
+    if(special==='rezDivine')player.soul.push(entry(unit(1)));
+    if(special==='blitz'||special==='miracleGuard')player.energy=2;
+    if(special==='energyCharge')player.energy=3;
+    if(slot==='crest')player.generator=[entry(tested.cardId)];
     if(program.vanguardName)player.field.vanguard=unit(3,program.vanguardName);
     if (drawCount > 100 || lookCount>50) {
       throw Error('確認用の盤面に置ける枚数を超えています。');
@@ -224,7 +247,7 @@ const MissionAbilityPreview = (() => {
     openDamage = Math.min(damageToSelectByGrade ? 5 : openDamage, 5 - downDamage);
     player.energy = Math.min(player.energy, 10);
     const generator = examples.find(sample => sample.name === 'エネルギージェネレーター');
-    if (player.energy && generator) player.generator = [entry(generator.cardId)];
+    if (player.energy && generator && !player.generator) player.generator = [entry(generator.cardId)];
     player.damage.push(entry(unit(1), openDamage), {...entry(unit(1), downDamage), faceDown: true});
     if (lookCount) {
       const examplesForDeck=examples.filter(sample=>/ユニット/.test(sample.cardType||'') && sample.cardId!==tested.cardId);
@@ -247,7 +270,14 @@ const MissionAbilityPreview = (() => {
       if (slot === 'vanguard') player.field.vanguard = unit(Math.max(0, grade - 1), program.rideFrom);
       else delete player.field[slot];
     } else if (slot === 'order') player.order.push(entry(tested.cardId));
-    else if (['hand','drop','damage'].includes(slot)) player[slot].unshift(entry(tested.cardId));
+    else if(program.event==='handDiscard')player.hand.unshift(entry(tested.cardId));
+    else if (['hand','drop','damage','soul'].includes(slot)) player[slot].unshift(entry(tested.cardId));
+    else if(slot==='deck'){
+      for(const row of player.remainingMain)if(row.positions)row.positions=row.positions.filter(position=>position!==1);
+      player.remainingMain.unshift({...entry(tested.cardId),positions:[1]});
+    }else if(slot==='crest'){
+      if(special==='crestPlace')player.field.vanguard=unit(0);
+    }
     else player.field[slot] = tested.cardId;
     const boostedAttacker = ['boost','boostEnd'].includes(program.event) ? {backLeft:'frontLeft',backCenter:'vanguard',backRight:'frontRight'}[slot] : null;
     if(boostedAttacker&&program.boostTarget){
@@ -265,6 +295,11 @@ const MissionAbilityPreview = (() => {
     }
     let rideTarget;
     if (program.event === 'ridden') {
+      if(special==='moonToken')rideTarget=reza();
+      else if(special==='ventesta')rideTarget=unit(2,'真勇の騎士 アゼンシオル');
+      else if(special==='crestPlace')rideTarget=unit(1);
+      if(rideTarget)player.hand.unshift(entry(rideTarget));
+      else {
       const target=program.rideTo;
       const reference=target && examples.find(sample=>sample.cardType==='ノーマルユニット' && gradeOf(sample)>=grade && gradeOf(sample)<=grade+1 &&
         MissionTextCompiler.matchesRideTarget(target,sample.name,sample.grade));
@@ -272,9 +307,10 @@ const MissionAbilityPreview = (() => {
       if(!reference && (targetGrade<grade || targetGrade>grade+1)) throw Error('指定されたライド先を通常のライドで再現できません。');
       rideTarget=reference?.cardId || unit(targetGrade,target?.name||undefined);
       player.hand.unshift(entry(rideTarget));
+      }
     }
 
-    return {cards, registrations, program, choices, slot, phase, turn, boostedAttacker,
+    return {cards, registrations, program, choices, slot, phase, turn, boostedAttacker,special,
       action: program.event === 'ridden' ? cards.get(rideTarget).name + 'にライドする' : actions[program.event],
       mission: {title: '能力の処理を確認', abilities: true, player, opponent}};
   }
@@ -288,7 +324,7 @@ const MissionAbilityPreview = (() => {
         stats: Object.fromEntries(Object.entries(who.field).map(([slot, id]) => [slot, {
           id, power: battle.power(who, slot), grade: skills.grade(who, slot),
           drive: skills.drive(who, slot), rested: who.rested.has(slot), rearAttack: skills.canAttackRear(who, slot),
-          shield:battle.shield(id,who), boostIntercept:skills.gainsBoostIntercept(who,id), protection:skills.protectedRear(who,slot),hitPrevented:skills.isHitPrevented(who,slot)
+          shield:battle.shield(id,who), boostIntercept:skills.gainsBoostIntercept(who,id), boost:skills.gainsBoost(who,slot),intercept:skills.gainsIntercept(who,id),protection:skills.protectedRear(who,slot),hitPrevented:skills.isHitPrevented(who,slot)
         }])),
         energy: who.energy, damageDown: who.damageDown.size, orderRested: who.order.filter(card => card.rested).length,
         lostSkills: who.order.reduce((count, card) => count + (card.lostSkills?.size || 0), 0),
@@ -326,6 +362,8 @@ const MissionAbilityPreview = (() => {
         compare(site + 'のドライブ', previous.drive, current.drive);
         compare(site + 'のシールド',previous.shield,current.shield);
         if(current.boostIntercept&&!previous.boostIntercept)result.push(site+'がブースト・後列からのインターセプトを得ました。');
+        if(current.boost&&!previous.boost)result.push(site+'がブーストを得ました。');
+        if(current.intercept&&!previous.intercept)result.push(site+'がインターセプトを得ました。');
         if(current.protection&&!previous.protection)result.push(site+'が相手のカードの影響を受けなくなりました。');
         if(current.hitPrevented&&!previous.hitPrevented)result.push(site+'はそのバトル中ヒットされなくなりました。');
         if (previous.rested && !current.rested) result.push(site + 'がスタンドしました。');

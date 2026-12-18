@@ -9,7 +9,7 @@ const MissionTextRuntime=(()=>{
  const hasKakugetsuMarker = (who,slot,cards) => (who.markers?.[slot] || []).some(id=>metadata.isKakugetsuOrder(cards.get(id)));
  const markerDestinations = (who,cards) => rear.filter(slot=>!who.locked.has(slot)&&!hasKakugetsuMarker(who,slot,cards));
  const automaticSteps = new Set(['draw', 'sc', 'stats', 'rowPower', 'extraTurn', 'extraOptions', 'restrictMagicRest',
-  'loseOrderSkill', 'retireBothRows', 'atBattleEnd', 'standSelf', 'standMarkedRear', 'retireSelf', 'orderPlayLimit', 'searchDeckOrderToDrop', 'preventHit', 'discardIfHand']);
+  'loseOrderSkill', 'retireBothRows', 'atBattleEnd', 'standSelf', 'standMarkedRear', 'retireSelf', 'orderPlayLimit', 'searchDeckOrderToDrop', 'preventHit', 'discardIfHand','moveSelfSoul']);
  function meets(condition, {own, enemy, rule, grade}) {
   if (!condition) return true;
   if (condition.kind === 'gauge') return (own.gauge || []).length >= condition.min;
@@ -47,7 +47,7 @@ const MissionTextRuntime=(()=>{
   const card=id=>cards.get(id)||{},pendingTurns=[],battleEndSteps=[];
   const ridden=state.ridden?.side===side?state.ridden:null;
   let riddenSoulIndex=ridden?.soulIndex;
-  let moved=0;
+  let moved=0,guardianBonus=0;
   function takeFrom(zone,index) {
    if(zone==='soul' && Number.isInteger(riddenSoulIndex)) {
     if(index===riddenSoulIndex)riddenSoulIndex=null;
@@ -69,6 +69,119 @@ const MissionTextRuntime=(()=>{
    own[to].push(...drawn);
    for (const id of drawn) motions.push({side,id,from:'deck',to});
    return true;
+  }
+  const name=id=>normalizedName(card(id).name);
+  const unit=id=>/ユニット/.test(card(id).cardType||'');
+  const zoneOptions=(zone,filter=()=>true,limit=Infinity)=>own[zone].slice(0,limit).flatMap((id,index)=>filter(id)?[option(id,index,zone)]:[]);
+  const circles=()=>rear.filter(slot=>!own.locked.has(slot)).map(slot=>({slot,side,label:slot}));
+  async function callCard(zone,index,optional=false){
+   const id=own[zone][index];if(!id||!unit(id))return false;
+   const dest=await pick('コール先のサークル',circles(),optional);
+   if(!dest)return false;
+   takeFrom(zone,index);retire(own,[dest.slot]);ctx.resetSlot(own,dest.slot);
+   own.field[dest.slot]=id;own.rested.delete(dest.slot);delete own.turnPower[dest.slot];delete own.critical[dest.slot];
+   motions.push({side,id,from:zone,index,to:dest.slot,summon:true});entries.push({side,slot:dest.slot,id,enterFrom:zone});return true;
+  }
+  function moveCard(zone,chosen,to,reveal=false){
+   own[to].push(...takeFrom(zone,chosen.index));
+   motions.push({side,id:chosen.id,from:zone,index:chosen.index,to,pileIndex:own[to].length-1,reveal});
+  }
+  async function revealRide(){
+   const chosen=await pick('ライドデッキのレザエルを公開する（任意）',zoneOptions('rideDeck',id=>name(id).includes('レザエル')&&Number(card(id).grade)===3),true);
+   if(chosen)motions.push({side,id:chosen.id,from:'rideDeck',index:chosen.index,to:'rideDeck',reveal:true});
+   return !!chosen||ctx.rezVanguard(own);
+  }
+  async function topSearch(filter,look=7){
+   const choices=zoneOptions('deck',()=>true,look).map(o=>({...o,disabled:!filter(o.id)}));
+   const chosen=await pick('山札上'+look+'枚から手札に加える（1枚まで）',choices,true);
+   if(chosen)moveCard('deck',chosen,'hand',true);
+   shuffleDeck();return !!chosen;
+  }
+  async function recipeStep(op){
+   switch(op){
+    case 'moonToken':return steps([{op:'placeOrderToken',name:'月の門'}]);
+    case 'ventesta':{
+     const found=await topSearch(id=>name(id).includes('レザエル')||name(id).includes('幻真獣'));
+     if(!found&&Number.isInteger(riddenSoulIndex)&&own.soul[riddenSoulIndex]===rule.id&&circles().length){
+      if(await callCard('soul',riddenSoulIndex,true))return draw(1,'soul');
+     }return true;
+    }
+    case 'veritasCall':{
+     if(!await steps([{op:'call',source:'ドロップ',minGrade:2,count:2,distinctNames:true,optional:true}]))return false;
+     const chosen=await pick('追加コスト：自身と同名か幻真獣を捨てる（任意）',zoneOptions('hand',id=>name(id)===name(rule.id)||name(id).includes('幻真獣')),true);
+     if(!chosen)return true;
+     moveCard('hand',chosen,'drop');
+     const choices=circles().length?zoneOptions('drop',id=>unit(id)&&Number(card(id).grade)<=3):[];
+     const target=await pick('ドロップからグレード3以下をコール',choices);
+     if(choices.length&&!target)return false;
+     if(target&&!await callCard('drop',target.index))return false;
+     for(const [slot,id] of new Map(entries.map(entry=>[entry.slot,entry.id])))if(own.field[slot]===id)add(slot,{power:5000,duration:'turn'});
+     return true;
+    }
+    case 'flavAttack':add(rule.slot,{power:5000,duration:'battle'});return true;
+    case 'flavStand':{
+     if(own.rested.has(rule.slot)||!own.rested.has('vanguard'))return false;
+     const chosenPower=ctx.power(rule.slot);
+     const selected=[];
+     for(let i=0;i<2;i++){
+      const choice=await pick('山札の下に置く幻真獣 '+(i+1)+'/2',zoneOptions('drop',id=>name(id).includes('幻真獣')).filter(o=>!selected.some(s=>s.index===o.index)));
+      if(!choice)return false;selected.push(choice);
+     }
+     for(const choice of [...selected].sort((a,b)=>b.index-a.index))own.drop.splice(choice.index,1);
+     for(const choice of selected){own.deck.push(choice.id);motions.push({side,id:choice.id,from:'drop',to:'deck',index:choice.index});}
+     own.rested.add(rule.slot);stand('vanguard');add('vanguard',{drive:-3,power:chosenPower,duration:'turn'});return true;
+    }
+    case 'orcadesEnter':{
+     if(!await revealRide())return true;
+     const chosen=await pick('山札から守護者以外のノーマルユニットをドロップへ',zoneOptions('deck',id=>card(id).cardType==='ノーマルユニット'&&!sentinel(card(id))&&Number(card(id).grade)<=ctx.grade(own,'vanguard')),true);
+     if(chosen)moveCard('deck',chosen,'drop');shuffleDeck();return true;
+    }
+    case 'orcadesAttack':add(rule.slot,{power:own.divineUsed?10000:5000,duration:'battle'});battleEndSteps.push({op:'moveSelfSoul'},{op:'draw',count:1});return true;
+    case 'imperviousRear':if(await revealRide())add(rule.slot,{power:ctx.calledByVanguard(own,rule.slot,true)?10000:5000,duration:'turn'});return true;
+    case 'imperviousGuard':if(await revealRide())guardianBonus+=rule.enterFrom==='field'?10000:5000;return true;
+    case 'refistolSearch':{
+     const found=await topSearch(id=>name(id).includes('レザエル')&&Number(card(id).grade)>=3);
+     if(!found&&own.damageDown.size)return steps([{op:'cc',count:1}]);return true;
+    }
+    case 'refistolAttack':{
+     const enhanced=ctx.calledByVanguard(own,rule.slot,true)&&own.damage.length>=4;
+     add(rule.slot,{power:enhanced?10000:5000,duration:'battle',blockSentinels:enhanced&&own.battleCount===5});return true;
+    }
+    case 'exaltedCall':
+     if(own.drop[rule.sourceIndex]!==rule.id)return false;
+     if(!await callCard('drop',rule.sourceIndex))return false;
+     if(state.phase==='battle')add(entries.at(-1).slot,{cannotAttack:true,duration:'turn'});return true;
+    case 'nilberisEnter':add(rule.slot,{power:10000,duration:'turn'});return true;
+    case 'nilberisEnd':{
+     if(!await recipeStep('moveSelfSoul')||!draw(1))return false;
+     if(!own.deck.length)return true;
+     const choice=await pick('山札の上のカードを置く場所',[option(own.deck[0],0,'deck',{label:'山札の上に置く',bottom:false,required:true}),{label:'山札の下に置く',bottom:true,required:true}]);
+     if(!choice)return false;if(choice.bottom)own.deck.push(own.deck.shift());return true;
+    }
+    case 'noviaEnter':{
+     const top=own.deck.slice(0,3).map((id,index)=>option(id,index,'deck'));
+     const battlePhase=state.phase==='battle';
+     const chosen=await pick('山札上3枚から選ぶ（1枚まで）',top.map(o=>({...o,disabled:!(Number(card(o.id).grade)<=3&&(battlePhase||unit(o.id)))})),true);
+     if(chosen){if(battlePhase)moveCard('deck',chosen,'hand',true);else if(!await callCard('deck',chosen.index))return false;}
+     const remaining=own.deck.splice(0,top.length-(chosen?1:0));
+     while(remaining.length){const choices=remaining.map((id,index)=>option(id,index,'deck'));const next=await pick('山札の下に置く順番',choices);if(!next)return false;own.deck.push(...remaining.splice(next.index,1));}return true;
+    }
+    case 'noviaAttack':add(rule.slot,{power:10000,duration:'battle'});return true;
+    case 'soelBoost':if(!await steps([{op:'cc',count:1}]))return false;add(rule.slot,{soelEnd:true,duration:'turn'});return true;
+    case 'soelProtect':{
+     if(rule.sourceZone==='soul'){
+      if(own.soul[rule.sourceIndex]!==rule.id)return false;
+      moveCard('soul',{id:rule.id,index:rule.sourceIndex},'bind');
+     }else {if(own.field[rule.slot]!==rule.id)return false;retire(own,[rule.slot],'bind');}
+     add(rule.targetSlot,{power:own.bind.filter(id=>name(id)===name(rule.id)).length>=3?10000:5000,duration:'battle'});return true;
+    }
+    case 'savelusEnter':for(const slot of ['vanguard','frontLeft','frontRight'])if(own.field[slot]&&!own.locked.has(slot))add(slot,{power:5000,duration:'turn'});return true;
+    case 'savelusEnd':if(own.field[rule.slot]!==rule.id)return false;retire(own,[rule.slot],'bind');return draw(1);
+    case 'featherBoost':if(!await recipeStep('moveSelfSoul'))return false;return steps([{op:'unitPower',amount:2000}]);
+    case 'moveSelfSoul':if(own.field[rule.slot]===rule.id)retire(own,[rule.slot],'soul');return true;
+    case 'moonCall':return steps([{op:'call',source:'山札',nameIncludes:'幻真獣',count:1,optional:true}]);
+    default:return null;
+   }
   }
   async function placeOrder(step) {
    const pool = step.sources.flatMap(zone => own[zone].flatMap((id,index) => {
@@ -420,10 +533,11 @@ const MissionTextRuntime=(()=>{
      if(own.damageDown.size<s.count)return false;
      for(let i=0;i<s.count;i++){const x=await pick('表向きにするダメージ',own.damage.map((id,index)=>option(id,index,'damage')).filter(o=>own.damageDown.has(o.index)));if(!x)return false;own.damageDown.delete(x.index);}continue;
     }
-    return false;
+    const handled=await recipeStep(s.op);
+    if(handled===null||!handled)return false;
    }return true;
   }
-  return await steps(rule.program.steps)?{pendingTurns,battleEndSteps,riddenSoulIndex}:null;
+  return await steps(rule.program.steps)?{pendingTurns,battleEndSteps,riddenSoulIndex,guardianBonus}:null;
  }
  return {execute, needsConfirmation, canPayOpeningCosts};
 })();

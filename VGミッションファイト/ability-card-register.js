@@ -19,7 +19,14 @@
   let draftClarifications = new Map();
   const exactMatches = new Map();
   const blocks = new Map();
-  const rules = card => MissionTextCompiler.compile(card.effect, registrations);
+  const rules = card => {
+    const grouped=new Map();
+    for(const rule of MissionTextCompiler.compile(card.effect,registrations)){
+      if(!grouped.has(rule.text))grouped.set(rule.text,[]);
+      grouped.get(rule.text).push(rule);
+    }
+    return [...grouped.values()].map(variants=>({...(variants.find(rule=>!rule.ok)||variants[0]),variants}));
+  };
   const executable = rows => rows.length > 0 && rows.every(rule => rule.ok);
   function done(card) {
     const texts = blocks.get(card);
@@ -431,7 +438,7 @@
     if (!registration || !program?.ok) return;
     const examples = new Map();
     const orderNames = {magic: new Set(), other: new Set()};
-    const steps = [...program.steps];
+    const steps = program.variants.flatMap(rule=>rule.steps);
     for (const step of steps) {
       if (step.steps) steps.push(...step.steps);
       if (step.options) steps.push(...step.options);
@@ -480,7 +487,16 @@
         }
       }
     }
-    previewRequest = {type: 'vg-ability-preview-start', card: selected, registration, examples: [...examples.values()]};
+    previewRequest = {type: 'vg-ability-preview-start', card: selected, registration, examples: [...examples.values()],variantIndex:0};
+    const variants=$('ability-preview-variant');
+    const eventLabels={attack:'アタックした時',vanguardBattleEnd:'ヴァンガードのバトル終了時',enter:'リアガードに登場した時',guardianEnter:'ガーディアンに置かれた時'};
+    variants.replaceChildren(...program.variants.map((rule,index)=>new Option(eventLabels[rule.event]||rule.event,index)));
+    variants.parentElement.hidden=program.variants.length<2;
+    variants.onchange=()=>{
+      previewRequest.variantIndex=Number(variants.value);
+      setPreviewResult('確認用の盤面を準備しています。');
+      previewBoard.firstElementChild?.contentWindow?.postMessage(previewRequest,location.origin);
+    };
     $('ability-preview-title').textContent = selected.name + 'の処理を盤面で確認';
     const unified = program.registered && (!registration.execution || registration.notes === registration.execution);
     const matchesOriginal = registration.notes === registration.text;

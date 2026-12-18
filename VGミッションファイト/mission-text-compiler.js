@@ -101,7 +101,7 @@ const MissionTextCompiler = (() => {
     return !row || (row === 'backCenter' ? slot === row : slot.startsWith(row));
   }
   function matchesZone(zones, slot) {
-    const boardCircles = {vanguard: 'V', guardian: 'G', order: 'order', hand:'hand', drop:'drop', damage:'damage'};
+    const boardCircles = {vanguard: 'V', guardian: 'G', order: 'order', hand:'hand', drop:'drop', damage:'damage',soul:'soul',crest:'crest'};
     const circle = boardCircles[slot] || (/^(?:front|back)/u.test(slot) ? 'R' : null);
     return zones.some(zone => zone.circle === circle && matchesRow(zone.row, slot));
   }
@@ -200,6 +200,8 @@ const MissionTextCompiler = (() => {
       (head?.once ? ' 【ターン1回】この能力を使えるのは同じターン中に1回です。' : '');
   }
   function compileLine(text) {
+    const special=recipePrograms(text);
+    if(special)return special[0];
     const line=normalize(text);
     const playable=compileDropPlayableOrder(line);
     if(playable)return {ok:true,text,event:'normalOrder',zones:[{circle:'hand'},{circle:'drop'}],...playable};
@@ -549,8 +551,82 @@ const MissionTextCompiler = (() => {
     if (!parsed.steps.every(step => supported.has(step.op))) return null;
     return {steps: parsed.steps};
   }
+  // 複合処理は通常の命令と同じ発動・コスト・選択経路に渡す。
+  function recipePrograms(text) {
+    const body = normalize(text);
+    const has = value => body.includes(value);
+    const rule = (event, scope, action, options={}) => ({ok:true,text,event,
+      zones:scope.map(circle=>({circle})),steps:[{op:action}],...options});
+    const cost = (zone,count) => ({op:'cost',zone,count});
+    const action = (event,scope,op,steps=[],options={}) => rule(event,scope,op,{...options,steps:[...steps,{op}]});
+    if(has('あなたのドロップから【クリティカル】すべてを山札に戻してシャッフル')&&has('「レザエル」を含まないユニットにライドできず'))
+      return [rule('main',['V'],'rezDivine',{divine:true})];
+    if(body==='【起】【ターン1回】:【コスト】[【エネルギーブラスト】(7)]することで、1枚引く。')
+      return [{...rule('main',['crest'],'energyDraw',{once:true}),steps:[cost('energy',7),{op:'draw',count:1}]}];
+    if(has('ライドデッキクレストはライドデッキに1枚だけ入れられる'))return [rule('deckRule',[],'crestLimit')];
+    if(has('このカードをクレストゾーンに置き')&&has('【エネルギーチャージ】(3)'))return [rule('ridden',['crest'],'crestPlace')];
+    if(has('あなたはエネルギーを10個まで持てる'))return [rule('continuous',['crest'],'energyLimit')];
+    if(has('あなたのライドフェイズ開始時、【エネルギーチャージ】(3)'))return [rule('rideStart',['crest'],'energyCharge')];
+    if(has('あなたの山札を上から1枚見て、(G)にコールするか、山札の上に置く')&&has('【エネルギーブラスト】(2)'))return [rule('blitz',['hand'],'miracleGuard')];
+    if(has('そのターン中、あなたはリアガードがアタックしたバトルでもドライブチェックを行う'))return [rule('trigger',[],'rearDrive')];
+    if(body.startsWith('(トリガーで出たら、')||body.startsWith('(【治】はデッキに合計4枚まで入れられる'))return [rule('trigger',[],'standardTrigger')];
+    if (has('そのユニットの元々のカード名が「奇跡の運命者 レザエル」なら') && has('月の門・トークン'))
+      return [rule('ridden',['V'],'moonToken',{forced:true})];
+    if (has('「真勇の騎士 アゼンシオル」にライドされた時') && has('「レザエル」か「幻真獣」'))
+      return [rule('ridden',['V'],'ventesta',{forced:true})];
+    if (has('このカードは「レザエル」を含むカードからのみライドできる')) return [rule('restriction',[],'veritasRide')];
+    if (has('あなたのユニットすべてのパワー+5000') && has('「奇跡の運命者 レザエル」があるなら'))
+      return [rule('continuous',['V'],'veritasAura')];
+    if (has('それぞれ別名のグレード2以上を2枚まで選び') && has('このユニットと同名か「幻真獣」'))
+      return [action('attack',['V'],'veritasCall',[cost('damage',1)],{once:true})];
+    if (has('このユニットのシールド+10000し') && has('「月の門」があるなら'))
+      return [rule('continuous',['R','G'],'flavShield')];
+    if (has('このカードは以下すべてを得る') && has('「月の奇跡 レザエル・ヴェリタス」がアタック'))
+      return [rule('attack',['R'],'flavAttack',{forced:true}),rule('vanguardBattleEnd',['R'],'flavStand',{once:true})];
+    if (has('守護者を持たないノーマルユニットを1枚まで探し') && has('ライドデッキから「レザエル」'))
+      return [rule('enter',['R'],'orcadesEnter',{enterFrom:'hand',forced:true})];
+    if (has('このユニットをソウルに置き、1枚引く') && has('このファイトであなたが【ディヴァインスキル】'))
+      return [rule('attack',['R'],'orcadesAttack',{targetV:true,forced:true})];
+    if (has('(R)に登場した時か(G)に置かれた時') && has('ライドデッキから「レザエル」'))
+      return [rule('enter',['R'],'imperviousRear',{forced:true}),rule('guardianEnter',['G'],'imperviousGuard',{forced:true})];
+    if (has('「レザエル」を含むグレード3以上を1枚まで選び') && has('公開しなかったなら、【カウンターチャージ】'))
+      return [action('enter',['R'],'refistolSearch',[cost('damage',1)])];
+    if (has('このターン5回目のバトルなら') && has('守護者を(G)にコールできない'))
+      return [rule('attack',['R'],'refistolAttack',{forced:true})];
+    if (has('あなたのターンにこのカードが手札から捨てられた時') && has('このユニットはアタックできない'))
+      return [action('handDiscard',['drop'],'exaltedCall',[cost('soul',1)])];
+    if (has('あなたの他のユニットがあなたのカードの能力で登場しているなら') && has('ブースト'))
+      return [rule('continuous',['R'],'exaltedBoost')];
+    if (has('グレード3以上のあなたのヴァンガードの能力で(R)に登場した時') && has('このユニットのパワー+10000'))
+      return [rule('enter',['R'],'nilberisEnter',{forced:true})];
+    if (has('このユニットをソウルに置く') && has('山札の上か下に置く'))
+      return [action('battleEnd',['R'],'nilberisEnd',[cost('energy',3)])];
+    if (has('あなたのバトルフェイズなら、コールではなく公開して手札に加える'))
+      return [action('enter',['R'],'noviaEnter',[cost('damage',1)])];
+    if (has('このユニットがグレード3以上にアタックした時') && has('あなたのヴァンガードが「レザエル」'))
+      return [action('attack',['R'],'noviaAttack',[cost('soul',1)])];
+    if (has('「レザエル」を含むグレード3以上のヴァンガードをブーストした時')&&has('そのターン終了時、このユニットをソウルに置く'))
+      return [rule('boost',['R'],'soelBoost')];
+    if (has('アタックされているユニットを1枚選び') && has('バインドゾーンにこのカードと同名の他のカード'))
+      return [rule('attacked',['R','soul'],'soelProtect')];
+    if (has('あなたのヴァンガードの能力で(R)に登場した時') && has('あなたの前列のユニットすべてのパワー+5000'))
+      return [action('enter',['R'],'savelusEnter',[cost('soul',1)])];
+    if (has('このユニットがブーストしたバトル終了時') && has('あなたのヴァンガードの能力で(R)に登場しているなら') && has('このユニットをバインドする'))
+      return [rule('boostEnd',['R'],'savelusEnd')];
+    if (has('このユニットをソウルに置く') && has('あなたのユニットを1枚選び、そのターン中、パワー+2000'))
+      return [rule('boostEnd',['R'],'featherBoost')];
+    if (has('あなたは「月の奇跡 レザエル・ヴェリタス」にのみライドできる'))
+      return [rule('continuous',['order'],'moonRide')];
+    if (has('あなたの山札から「幻真獣」を含むカードを1枚まで探し') && has('【ソウルブラスト】(2)か【エネルギーブラスト】(3)'))
+      return [{...rule('main',['order'],'moonCall',{once:true}),steps:[{op:'chooseCost',options:[cost('soul',2),cost('energy',3)]},{op:'moonCall'}]}];
+    if (has('あなたのカードの能力で登場した「幻真獣」を含むリアガードすべてのパワー+5000'))
+      return [rule('continuous',['order'],'moonAura')];
+    return null;
+  }
   function compile(effect, registrations) {
-    return blocks.split(effect).map(text => {
+    return blocks.split(effect).flatMap(text => {
+      const special = recipePrograms(text);
+      if(special)return special;
       const entry = registrations?.get(text);
       const timing = configuredTiming(text,registrations);
       const rule = compileReplacement(entry?.execution, text,timing);

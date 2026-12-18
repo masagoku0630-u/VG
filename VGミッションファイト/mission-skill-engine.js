@@ -1,12 +1,12 @@
 /* テキストから確実に解釈できる能力と、複合能力の専用処理。未知の文章は実行しない。 */
 const MissionSkillEngine = (() => {
   const norm = s => String(s || '').normalize('NFKC').replace(/[\s“”"「」]/g, '');
-  const vita = '奇跡の運命王レザエル・ヴィータ', rez = '奇跡の運命者レザエル', ras = '無双の魔刃竜ヴァルガ・ドラグレス羅刹';
+  const vita = '奇跡の運命王レザエル・ヴィータ', rez = '奇跡の運命者レザエル', veritas = '月の奇跡レザエル・ヴェリタス', ras = '無双の魔刃竜ヴァルガ・ドラグレス羅刹';
   const compiler = typeof MissionTextCompiler !== 'undefined' ? MissionTextCompiler : (typeof require === 'function' ? require('./mission-text-compiler.js') : null);
   const runtime = typeof MissionTextRuntime !== 'undefined' ? MissionTextRuntime : (typeof require === 'function' ? require('./mission-text-runtime.js') : null);
   const metadata = typeof VGCardMetadata !== 'undefined' ? VGCardMetadata : (typeof module !== 'undefined' ? require('../VGカードリスト/card-metadata.js') : null);
   const rear = ['frontLeft', 'frontRight', 'backLeft', 'backCenter', 'backRight'];
-  function create(state, cards, registrations) {
+  function create(state, cards, registrations, getPower) {
     const card = id => cards.get(id) || {}, name = id => norm(card(id).name), other = s => s === 'player' ? 'opponent' : 'player';
     const enabled = () => state.abilities !== false;
     const programsByEffect = new Map();
@@ -14,6 +14,7 @@ const MissionSkillEngine = (() => {
       if (!programsByEffect.has(effect)) programsByEffect.set(effect, compiler.compile(effect, registrations));
       return programsByEffect.get(effect);
     }
+    const hasOp=(id,op)=>programs(card(id).effect).some(p=>p.ok&&p.steps.some(step=>step.op===op));
     function names(id, zone = 'V') { const out = [name(id)]; if (enabled()) for (const line of (card(id).effect || '').split(/\r?\n/)) { const m = /^【永】(?:【\(V\)】)?:この(?:ユニット|カード)は「([^」]+)」としても扱う/.exec(line); if (m && (zone === 'V' || !line.includes('【(V)】'))) out.push(norm(m[1])); } return out; }
     function persona(oldId, newId) {
       const hasIcon = id => metadata ? metadata.personaIcon(card(id)) : card(id).personaRideIcon === true;
@@ -22,6 +23,7 @@ const MissionSkillEngine = (() => {
     function resetSlot(who, slot) {
       if (who.skillModifiers) delete who.skillModifiers[slot];
       if (who.attackCounts) delete who.attackCounts[slot];
+      if (who.abilityCalled) delete who.abilityCalled[slot];
       for (const key of Object.keys(who.skillUsed || {})) if (key.startsWith(slot + '|')) delete who.skillUsed[key];
     }
     function onRide(who, oldId, newId) {
@@ -29,8 +31,10 @@ const MissionSkillEngine = (() => {
       if (enabled() && name(newId) === ras && ((name(oldId).includes('ヴァルガ') && name(oldId) !== name(newId)) || previous)) { who.release.vanguard = true; return true; } return false;
     }
     function granted(who, slot) {
-      if (!enabled() || slot !== 'vanguard' || state[state.turn] !== who || name(who.field[slot]) !== vita) return [];
-      return who.soul.filter(id => name(id) === rez).flatMap(id => (card(id).effect || '').split(/\r?\n/).filter(l => l.includes('【ディヴァインスキル】')));
+      if (!enabled() || slot !== 'vanguard' || state[state.turn] !== who) return [];
+      const source = name(who.field[slot]);
+      const pool = source===vita ? who.soul : hasOp(who.field[slot],'veritasAura') ? [...who.soul,...who.drop] : [];
+      return pool.filter(id => name(id) === rez).flatMap(id => (card(id).effect || '').split(/\r?\n/).filter(l => l.includes('【ディヴァインスキル】')));
     }
     function markKey(r) { return r.slot + '|' + r.kind + '|' + (r.text || ''); }
     function used(who, r) {
@@ -55,14 +59,48 @@ const MissionSkillEngine = (() => {
           ?program.steps.filter(step=>step.op===op):[]));
     }
     const hasRace=(id,race)=>String(card(id).race||'').normalize('NFKC').split(/[\s/、,]+/u).includes(race);
+    const hasMoon=who=>who.order.some(order=>name(order.cardId)==='月の門');
+    const rezVanguard=who=>grade(who,'vanguard')>=3&&name(who.field.vanguard).includes('レザエル');
+    function called(who,slot){
+      const source=who.abilityCalled?.[slot];
+      return source&&source.turn===state.turnNumber?source:null;
+    }
+    function recordAbilityCall(who,slot,sourceId,vanguard){
+      who.abilityCalled??={};
+      who.abilityCalled[slot]={turn:state.turnNumber,sourceId,vanguard,grade:Number(card(sourceId).grade||0)};
+      who.abilityCallCount=(who.abilityCallCount||0)+1;
+    }
+    const calledByVanguard=(who,slot,rezOnly=false)=>{const source=called(who,slot);return !!source?.vanguard&&source.grade>=3&&(!rezOnly||name(source.sourceId).includes('レザエル'));};
+    const isSentinel=id=>programs(card(id).effect).some(p=>p.ok&&p.event==='deckRule'&&p.sentinel)||/【永】[:：]守護者/.test(card(id).effect||'');
+    function recipeEligible(op,who,slot,id,ctx,sourceZone){
+      switch(op){
+        case 'moonToken':return name(state.ridden?.toId)===rez&&Number(card(state.ridden?.toId).grade)===3;
+        case 'ventesta':return name(state.ridden?.toId)==='真勇の騎士アゼンシオル';
+        case 'flavAttack':return hasMoon(who)&&grade(state[other(ctx.side||state.turn)],'vanguard')>=3;
+        case 'flavStand':return hasMoon(who)&&name(who.field.vanguard)===veritas&&ctx.attackerSlot==='vanguard'&&slot.startsWith('front')&&called(who,slot)?.vanguard&&who.vanguardStoodTurn!==state.turnNumber&&!who.rested.has(slot)&&who.drop.filter(id=>name(id).includes('幻真獣')).length>=2;
+        case 'orcadesAttack':case 'refistolAttack':case 'nilberisEnd':case 'noviaEnter':return rezVanguard(who);
+        case 'noviaAttack':return rezVanguard(who)&&ctx.targetGrade>=3;
+        case 'exaltedCall':return state[state.turn]===who&&grade(who,'vanguard')>=2&&sourceZone==='drop';
+        case 'nilberisEnter':return calledByVanguard(who,slot);
+        case 'savelusEnter':case 'savelusEnd':return calledByVanguard(who,slot,true);
+        case 'soelBoost':return who.damageDown.size>0&&ctx.attackerSlot==='vanguard'&&rezVanguard(who);
+        case 'soelProtect':return who.field[ctx.targetSlot]&&name(who.field[ctx.targetSlot]).includes('レザエル')&&grade(who,ctx.targetSlot)>=3;
+        case 'orcadesEnter':case 'imperviousRear':case 'imperviousGuard':return rezVanguard(who)||who.rideDeck.some(id=>name(id).includes('レザエル')&&Number(card(id).grade)===3);
+        default:return true;
+      }
+    }
     function allowsRide(who,id) {
+      if(enabled()&&hasOp(id,'veritasRide')&&!name(who.field.vanguard).includes('レザエル'))return false;
+      if(orderEffects(who,'moonRide').length&&name(id)!==veritas)return false;
       return orderEffects(who,'restrictRide').every(step=>Number(card(id).grade)<step.minGrade||name(id)===norm(step.name));
     }
     function gainsBoostIntercept(who,id) {
       return card(id).cardType==='ノーマルユニット'&&orderEffects(who,'grantBoostIntercept').some(step=>name(id)!==norm(step.exceptName)&&hasRace(id,step.race));
     }
+    const gainsBoost=(who,slot)=>enabled()&&hasOp(who.field[slot],'exaltedBoost')&&(who.abilityCallCount||0)>(called(who,slot)?1:0);
+    const gainsIntercept=(who,id)=>enabled()&&hasOp(id,'flavShield')&&hasMoon(who);
     function orderShield(who,id) {
-      return orderEffects(who,'raceShield').filter(step=>Number(card(id).grade)>=step.minGrade&&name(id).includes(norm(step.nameIncludes))&&hasRace(id,step.race))
+      return (enabled()&&hasOp(id,'flavShield')?10000:0)+orderEffects(who,'raceShield').filter(step=>Number(card(id).grade)>=step.minGrade&&name(id).includes(norm(step.nameIncludes))&&hasRace(id,step.race))
         .reduce((sum,step)=>sum+step.amount,0);
     }
     function markedRearEffects(who,slot) {
@@ -97,7 +135,8 @@ const MissionSkillEngine = (() => {
         const order = orderIndex === null ? null : who.order[orderIndex];
         const suppressCalledAuto = !!order && suppressesCalledAuto(id);
         for (const program of compiled) {
-          if (!program.ok || program.event !== event || !compiler.matchesZone(program.zones, scope)) continue;
+          if (!program.ok || (program.event !== event && !(event==='rideDiscard'&&program.event==='handDiscard')) || !compiler.matchesZone(program.zones, scope)) continue;
+          if(program.steps.at(-1)?.op==='rezDivine'||!recipeEligible(program.steps.at(-1)?.op,who,slot,id,ctx,sourceZone))continue;
           if (event === 'battleEnd' && ctx.attackerId && ctx.attackerId !== id) continue;
           if (['boost','boostEnd'].includes(event) && (ctx.slot !== slot || ctx.boostId !== id)) continue;
           const enterFrom=event==='guardianEnter'?state.guarding?.cards[sourceIndex]?.source:ctx.enterFrom;
@@ -148,6 +187,11 @@ const MissionSkillEngine = (() => {
         }
         return [];
       }
+      if(event==='handDiscard'){
+        const discard=ctx.discard;
+        if(discard&&who.drop[discard.index]===discard.id)addPrograms('drop:'+discard.index,discard.id,null,'drop',discard.index);
+        return result.map(rule=>({...rule,discard}));
+      }
       if(event==='guardianEnter'){
         const guarding=state.guarding;
         if(guarding?.side!==side)return [];
@@ -170,7 +214,8 @@ const MissionSkillEngine = (() => {
             if (who.rasStood === state.turnNumber) add({ id, slot, kind: 'ras-divine', title: 'ディヴァインスキル：CB①でスタンド・ドライブ+2', divine: true, optional: true });
           }
         }
-        if (slot === 'vanguard' && event === 'main' && state.turn === side && state.phase === 'main' && (n === rez || granted(who, slot).length)) add({ id, slot, kind: 'rez-divine', title: 'ディヴァインスキル：SB①・クリティカルを山札へ戻す・ドライブ+1', divine: true });
+        if (slot === 'vanguard' && event === 'main' && state.turn === side && state.phase === 'main' && who.soul.length && (n === rez || granted(who, slot).length)) add({ id, slot, kind: 'rez-divine', title: 'ディヴァインスキル：SB①・クリティカルを山札へ戻す・ドライブ+1', divine: true });
+        if(event==='turnEnd'&&modifiers(who,slot).some(m=>m.soelEnd))add({id,slot,kind:'program',title:'ターン終了時：ソウルに置く',text:'救護の翼 ソエル：ターン終了時',program:{steps:[{op:'moveSelfSoul'}]},optional:false});
         addPrograms(slot, id);
         // 単純な起／自能力のみ全体を照合。残りの文章を読み飛ばして一部分だけ実行しない。
         for (const program of programs(text)) {
@@ -194,6 +239,11 @@ const MissionSkillEngine = (() => {
           add({id, slot, kind: 'simple', text: line, title: line, effect, cost: payment, once: header.once, divine: header.divine, optional});
         }
       }
+      if(event==='attacked')for(const [index,id] of who.soul.entries()){
+        const slot='soul:'+index;
+        if(!ctx.slot||ctx.slot===slot)addPrograms(slot,id,null,'soul',index);
+      }
+      if(event==='main'&&who.generator&&who.generatorActive&&(!ctx.slot||ctx.slot==='crest'))addPrograms('crest',who.generator);
       for (const [index, order] of who.order.entries()) {
         const slot = 'order:' + index;
         if (!ctx.slot || ctx.slot === slot) addPrograms(slot, order.cardId, index);
@@ -239,7 +289,7 @@ const MissionSkillEngine = (() => {
       state.skillMotions = [];
       const side = rule.side, original = state[side];
       const current = rule.event === 'normalOrder' ? normalOrderRule(rule.normalIndex,rule.sourceZone) : available(rule.event, {side, slot: rule.slot, targetSlot: rule.targetSlot, rideFrom: rule.rideFrom,
-        battleEndEffects: rule.battleEndEffects,attackerId:rule.attackerId,attackerSlot:rule.attackerSlot,attackerSide:rule.attackerSide,attackerGrade:rule.attackerGrade,targetGrade:rule.targetGrade,boostId:rule.boostId,enterFrom:rule.enterFrom})
+        battleEndEffects: rule.battleEndEffects,attackerId:rule.attackerId,attackerSlot:rule.attackerSlot,attackerSide:rule.attackerSide,attackerGrade:rule.attackerGrade,targetGrade:rule.targetGrade,boostId:rule.boostId,enterFrom:rule.enterFrom,discard:rule.discard})
         .find(candidate => candidate.id === rule.id && candidate.kind === rule.kind && candidate.text === rule.text &&
           candidate.ridden === rule.ridden && candidate.pendingEffect === rule.pendingEffect &&
           candidate.rideDiscard===rule.rideDiscard && candidate.guardianEntry===rule.guardianEntry);
@@ -249,9 +299,9 @@ const MissionSkillEngine = (() => {
       const ridden=state.ridden?.side===side?state.ridden:null;
       let riddenSoulIndex=ridden?.soulIndex;
       if (rule.event === 'normalOrder') own[rule.sourceZone].splice(rule.normalIndex, 1);
-      let pendingTurns = [], battleEndSteps = [];
+      let pendingTurns = [], battleEndSteps = [],guardianBonus=0;
       const option = (id, index, zone, extra = {}) => ({ id, index, zone, side, label: card(id).name || id, ...extra });
-      async function pick(title, options, optional = false) { if (!options.length) return null; const choice = await choose(title, options, optional); return options.includes(choice) ? choice : null; }
+      async function pick(title, options, optional = false) { if (!options.length) return null; const choice = await choose(title, options, optional); return options.includes(choice)&&!choice.disabled ? choice : null; }
       async function spend(op, n) { for (let k = 0; k < n; k++) { const zone = op === 'sb' ? 'soul' : 'damage'; const opts = own[zone].map((id, index) => option(id, index, zone)).filter(o => op === 'sb' || !own.damageDown.has(o.index)); const x = await pick((op === 'sb' ? 'ソウルブラスト' : 'カウンターブラスト') + '：' + (k + 1) + '/' + n, opts); if (!x) return false; if (op === 'sb') { if(Number.isInteger(riddenSoulIndex)){if(x.index===riddenSoulIndex)riddenSoulIndex=null;else if(x.index<riddenSoulIndex)riddenSoulIndex--;} motions.push({ side, id: x.id, from: 'soul', to: 'drop' }); own.drop.push(...own.soul.splice(x.index, 1)); } else own.damageDown.add(x.index); } return true; }
       function retire(who, slots, to = 'drop', batch) {
         for (const slot of slots) {
@@ -269,13 +319,14 @@ const MissionSkillEngine = (() => {
         }
       }
       function stand(slot) {
-        if (own.rested.delete(slot)) motions.push({side,id:own.field[slot],slot,stand:true});
+        if (own.rested.delete(slot)) {motions.push({side,id:own.field[slot],slot,stand:true});if(slot==='vanguard'&&state.phase==='battle')own.vanguardStoodTurn=state.turnNumber;}
       }
       async function calls(max, filter, bonus) { let total = 0; const grades = new Set(); for (let n = 0; n < max; n++) { const opts = own.drop.map((id, index) => option(id, index, 'drop')).filter(o => /ユニット/.test(card(o.id).cardType || '') && filter(card(o.id), total, grades)); const x = await pick('ドロップからコール（使わないで終了）', opts, true); if (!x) break; const slot = await pick('コールするサークル', rear.filter(s => !own.locked.has(s)).map(s => ({ slot: s, side, label: s }))); if (!slot) return false; own.drop.splice(x.index, 1); retire(own, [slot.slot]); resetSlot(own, slot.slot); motions.push({ side, id: x.id, from: 'drop', to: slot.slot, summon: true }); own.field[slot.slot] = x.id; entries.push({ side, slot: slot.slot, id: x.id }); own.rested.delete(slot.slot); own.turnPower[slot.slot] = bonus; total += Number(card(x.id).grade); grades.add(Number(card(x.id).grade)); } return true; }
       if (rule.kind === 'program') {
-        const result = await runtime.execute(rule, { own, enemy, side, state, cards, pick, option, retire, stand, entries, resetSlot, grade, names, hasRace, motions, canRestOrder, protectedRear, canBind });
+        const result = await runtime.execute(rule, { own, enemy, side, state, cards, pick, option, retire, stand, entries, resetSlot, grade, names, hasRace, motions, canRestOrder, protectedRear, canBind,
+          power:slot=>getPower?.(original,slot)??Number(card(original.field[slot]).power||0),calledByVanguard,rezVanguard,hasMoon,isSentinel });
         if (!result) return false;
-        ({pendingTurns,battleEndSteps,riddenSoulIndex} = result);
+        ({pendingTurns,battleEndSteps,riddenSoulIndex,guardianBonus} = result);
       } else if (rule.kind === 'ras-attack') {
         const batch = {};
         retire(own,['frontLeft','frontRight'],'drop',batch);
@@ -320,11 +371,16 @@ const MissionSkillEngine = (() => {
       if (rule.pendingEffect) rule.battleEndEffects.splice(rule.battleEndEffects.indexOf(rule.pendingEffect), 1);
       if(rule.rideDiscard)rule.rideDiscard.resolved=true;
       if(rule.guardianEntry){
+        rule.guardianEntry.shieldBonus=(rule.guardianEntry.shieldBonus||0)+guardianBonus;
         rule.guardianEntry.resolved=true;
         if(state.guarding)state.guarding.handGains=(state.guarding.handGains||0)+motions.filter(motion=>motion.to==='hand').length;
       }
+      for(const entry of entries){
+        recordAbilityCall(own,entry.slot,rule.id,rule.slot==='vanguard'&&rule.event!=='ridden');
+      }
+      state.skillDiscards=motions.filter(m=>m.from==='hand'&&m.to==='drop'&&!m.guardian).map(m=>({id:m.id,index:m.pileIndex??own.drop.lastIndexOf(m.id)}));
       state.skillMotions = motions;
-      state.skillEntries = entries;
+      state.skillEntries = [...new Map(entries.map(entry=>[entry.side+'|'+entry.slot,entry])).values()];
       Object.assign(original, own);
       Object.assign(state[other(side)], enemy);
       if(ridden && state.ridden===ridden)ridden.soulIndex=riddenSoulIndex;
@@ -340,6 +396,10 @@ const MissionSkillEngine = (() => {
     function grade(who, slot) { return Number(card(who.field[slot]).grade || 0) + modifiers(who, slot).reduce((n, m) => n + (m.grade || 0), 0); }
     function bonus(who, slot, stat) {
       let value = modifiers(who, slot).reduce((n, m) => n + (m[stat] || 0), 0);
+      if(enabled()&&stat==='power'&&state[state.turn]===who){
+        if(hasOp(who.field.vanguard,'veritasAura'))value+=5000;
+        if(slot!=='vanguard'&&called(who,slot)&&name(who.field[slot]).includes('幻真獣')&&orderEffects(who,'moonAura').length)value+=5000;
+      }
       if(stat==='power')value+=markedRearEffects(who,slot).reduce((sum,step)=>sum+step.power,0);
       if (enabled() && stat === 'power' && slot.startsWith('front') && state[state.turn] === who) {
         for (const [source, id] of Object.entries(who.field)) {
@@ -348,7 +408,7 @@ const MissionSkillEngine = (() => {
         }
       } return value;
     }
-    function drive(who, slot) { const base = modifiers(who, slot).findLast(m => m.driveBase != null)?.driveBase ?? (grade(who, slot) >= 3 ? 2 : 1); return Math.max(0, base + bonus(who, slot, 'drive') + (who.driveDelta || 0)); }
+    function drive(who, slot) { const base = modifiers(who, slot).findLast(m => m.driveBase != null)?.driveBase ?? (name(who.field[slot])===veritas?3:grade(who, slot) >= 3 ? 2 : 1); return Math.max(0, base + bonus(who, slot, 'drive') + (slot==='vanguard'?(who.driveDelta||0):0)); }
     function canAttackRear(who, slot) { return modifiers(who, slot).some(m => m.rearAttack); }
     function endBattle() {
       for (const who of [state.player,state.opponent]) for (const slot of Object.keys(who.skillModifiers || {})) {
@@ -363,7 +423,8 @@ const MissionSkillEngine = (() => {
       return next?.side || (ended === 'player' ? 'opponent' : 'player');
     }
     function diagnostics(id) { return programs(card(id).effect).filter(p => !p.ok).map(p => ({ text: p.text, reason: p.reason, rest: p.rest, message:compiler.failureMessage(p) })); }
-    return { names, persona, onRide, granted, available, canPlayOrder, recordOrderPlay, normalOrderRule, run, resetSlot, grade, bonus, drive, canAttackRear, endBattle, endTurn, diagnostics, programs, suppressesCalledAuto,allowsRide,gainsBoostIntercept,orderShield,protectedRear,canBind,isHitPrevented,hasPerfectGuard };
+    return { names, persona, onRide, granted, available, canPlayOrder, recordOrderPlay, normalOrderRule, run, resetSlot, grade, bonus, drive, canAttackRear, endBattle, endTurn, diagnostics, programs, suppressesCalledAuto,allowsRide,gainsBoostIntercept,gainsBoost,gainsIntercept,orderShield,protectedRear,canBind,isHitPrevented,hasPerfectGuard,isSentinel,recordAbilityCall,
+      cannotAttack:(who,slot)=>modifiers(who,slot).some(m=>m.cannotAttack),blocksSentinels:(who,slot)=>modifiers(who,slot).some(m=>m.blockSentinels) };
   }
   return { create };
 })();
