@@ -621,7 +621,7 @@
     if (!ok) return false;
     async function finishPlacement() {
       if (onPlaced) {
-        onPlaced({side, slot, rideFrom});
+        onPlaced({side, slot, rideFrom,enterFrom:fromDeck?'rideDeck':'hand'});
         return true;
       }
       if (ride && battle.state.lastPersona) {
@@ -630,9 +630,14 @@
         battle.drawForPersona();
         render();
       }
+      if(ride && battle.state.rideDiscard?.side===side){
+        const discardEvent=battle.state.rideDiscard;
+        try{await skillEvent('rideDiscard',{side,slot:'rideDiscard',enterFrom:'hand'});}
+        finally{if(battle.state.rideDiscard===discardEvent)battle.state.rideDiscard=null;}
+      }
       if (ride) await riddenAbilities(side);
       await entryAbilities(slot);
-      await skillEvent('enter',{side,slot,rideFrom});
+      await skillEvent('enter',{side,slot,rideFrom,enterFrom:fromDeck?'rideDeck':'hand'});
       return true;
     }
     if (fromDeck || (!ride && replaced)) {
@@ -726,13 +731,16 @@
       if (item.card) options.push(cardChoice(item.card,item.label,select,item.context));
       else controls.push(button(item.label,select));
     }
-    controls.push(button(cancelLabel,()=>dialog.close()));
+    if(cancelLabel!==null)controls.push(button(cancelLabel,()=>dialog.close()));
+    const closeButton=document.querySelector('#close'), hideClose=closeButton.hidden;
+    const preventCancel=event=>event.preventDefault();
+    if(cancelLabel===null){closeButton.hidden=true;dialog.addEventListener('cancel',preventCancel);}
     if (options.length) showCardChoices(title,options,controls);
     else show(title,text,null,controls);
-    await waitForDetailClose();
-    return selected;
+    try{await waitForDetailClose();return selected;}
+    finally{if(cancelLabel===null){closeButton.hidden=hideClose;dialog.removeEventListener('cancel',preventCancel);}}
   }
-  async function pickFieldUnit(prompt, side, candidates, skipLabel) {
+  async function pickFieldUnit(prompt, side, candidates, skipLabel,required=false) {
     const previousFocus = document.activeElement;
     const picker = document.createElement('dialog');
     picker.className = 'ability-target-picker card-target-picker';
@@ -766,7 +774,8 @@
       }
       const skip = candidates.find(candidate => candidate.skip);
       if (skip) controls.append(button(skipLabel, () => {selected = skip; picker.close();}));
-      controls.append(button('キャンセル', () => picker.close()));
+      if(required)picker.addEventListener('cancel',event=>event.preventDefault());
+      else controls.append(button('キャンセル', () => picker.close()));
       window.addEventListener('resize', positionTargets);
       window.addEventListener('scroll', positionTargets, true);
       picker.showModal();
@@ -837,6 +846,7 @@
       cost=human?await select('CB①：裏向きにするダメージを選択',faceUp):chooseNpcCost('abilityCost',faceUp.map(item=>({id:own.damage[item.value],index:item.value})));
       if(cost==null)return;
     }
+    const rideFrom=rule.kind==='ride'?own.field.vanguard:undefined;
     const motions=[];
     if(!choice.skip&&['ride','call','set'].includes(rule.kind)){
       const to=rule.kind==='set'?'order':choice.slot;
@@ -848,7 +858,10 @@
     if(!MissionAbilities.apply(state,cards,rule,choice,entered,cost,battle.skills))return;
     await animateSkillMotions(motions);render();
     if(!choice.skip && rule.kind==='ride') await riddenAbilities(state.turn);
-    if(!choice.skip && ['ride','call'].includes(rule.kind)) await entryAbilities(choice.slot,[...aiChain,rule.id]);
+    if(!choice.skip && ['ride','call'].includes(rule.kind)) {
+      await entryAbilities(choice.slot,[...aiChain,rule.id]);
+      if(own.field[choice.slot]===choice.id)await skillEvent('enter',{side:state.turn,slot:choice.slot,rideFrom,enterFrom:rule.from});
+    }
   }
   async function riddenAbilities(side) {
     const {state} = battle;
@@ -983,15 +996,17 @@
   let skillBusy=false;
   async function skillChoice(side,title,options,optional){
     if(!options.length)return null;
+    if(side==='opponent'&&options.some(o=>o.preferred))return options.find(o=>o.preferred);
     if(side==='opponent')return MissionLearning.action(battle.state,cards,'abilityCost',options.map((o,i)=>({key:(o.id||o.slot||o.label)+'|'+(o.zone||''),value:o,prior:.5-i*.001})));
-    if(options.every(o=>o.zone==='field'))return pickFieldUnit(title,options[0].side,options);
+    const required=options.every(o=>o.required);
+    if(options.every(o=>o.zone==='field')&&(!required||options.every(o=>fieldUnit(o.side,o.slot))))return pickFieldUnit(title,options[0].side,options,undefined,required);
     if(options.every(o=>o.slot&&!o.id))return pickCallCircle(options,title);
     const multipleSources = new Set(options.filter(option=>option.id).map(option=>option.zone)).size > 1;
     const zoneNames = {...MissionAbilities.zones, soul:'ソウル', damage:'ダメージ', field:'盤面'};
     return pickAbilityOption(title,'',options.map(option=>({
       label:option.label || option.slot, value:option, card:cards.get(option.id),
-      context:multipleSources ? zoneNames[option.zone] : ''
-    })),optional?'使わない':'キャンセル');
+      context:option.context || (option.zone==='field'?MissionAbilities.slots[option.slot]:(multipleSources ? zoneNames[option.zone] : ''))
+    })),required?null:optional?'使わない':'キャンセル');
   }
   async function executeSkill(rule, onMotions){
     if(skillBusy)return false;skillBusy=true;
@@ -1023,7 +1038,15 @@
   async function skillEvent(event,ctx){
     if(!battle.skills||battle.state.abilities===false)return;
     const seen=new Set();
-    while(true){const rule=battle.skills.available(event,ctx).find(r=>!seen.has(r.slot+'|'+r.kind+'|'+r.text));if(!rule)break;
+    while(true){
+      const candidates=battle.skills.available(event,ctx).filter(r=>!seen.has(r.slot+'|'+r.kind+'|'+r.text));
+      if(!candidates.length)break;
+      let rule=candidates[0];
+      if(event==='guardianEnter'&&candidates.length>1){
+        if(ctx.side==='player')rule=await pickAbilityOption('解決するガーディアンの能力を選択','',candidates.map(value=>({card:cards.get(value.id),label:value.title,context:cards.get(value.id).name,value})),null);
+        else rule=candidates.find(candidate=>!candidate.optional)||rule;
+        if(!rule)break;
+      }
       const changed=await useTriggeredAbility(rule)&&await executeSkill(rule);
       if(!changed||!['drop','damage'].includes(rule.sourceZone))seen.add(rule.slot+'|'+rule.kind+'|'+rule.text);
     }
@@ -1400,17 +1423,18 @@
           img.style.left='calc(50% + '+((i-(guardians.length-1)/2)*spacing)+'px)';
           guard.append(img);
           const origin=guardSources[i];
-          const source = origin?.source==='field' ? field.querySelector('[data-unit-side="'+defendingSide+'"][data-unit-slot="'+origin.slot+'"]') : handCard(defendingSide,guardIndices[i]);
-          if (source && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          const source = origin?.sourceElement || (origin?.source==='field' ? field.querySelector('[data-unit-side="'+defendingSide+'"][data-unit-slot="'+origin.slot+'"]') : handCard(defendingSide,guardIndices[i]));
+          const from=origin?.sourceRect||source?.getBoundingClientRect();
+          if (from && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
             img.style.animation = 'none';
-            const from = source.getBoundingClientRect(), to = img.getBoundingClientRect();
+            const to = img.getBoundingClientRect();
             const dx = from.left + from.width/2 - to.left - to.width/2;
             const dy = from.top + from.height/2 - to.top - to.height/2;
-            source.style.visibility = 'hidden';
+            if(source?.isConnected)source.style.visibility = 'hidden';
             img.animate([{translate:dx+'px '+dy+'px'},{translate:'0px 0px'}],{duration:320,easing:'ease-out'});
           }
         }
-        status.textContent = guardians.map(id => cards.get(id).name).join('・') + 'でガード';
+        status.textContent = guardians.map(id => cards.get(id).name).join('・') + 'でガード'+(guarded.hitPrevented?'（完全ガード）':'');
         await pause(340);
         if(mission?.learn && defendingSide==='opponent') await LearnFight.coach(mission,'初ガード配置後');
         const shield = document.createElement('div');
@@ -1490,6 +1514,11 @@
     try {
       const result=await action({
         chooseGuards:chooseGuard,
+        guardianAbilities:ctx=>skillEvent('guardianEnter',ctx),
+        guardSource(side,choice){
+          const sourceElement=choice.source==='field'?fieldUnit(side,choice.slot):handCard(side,choice.index);
+          return sourceElement?{sourceElement,sourceRect:sourceElement.getBoundingClientRect()}:{};
+        },
         async skill(event,ctx){
           if (event === 'attack') await presentAttack(ctx);
           if (event === 'battleEnd') {
@@ -1613,13 +1642,14 @@
   }
   function chooseGuard(slot,incoming,target) {
     if (!incoming.options.length) return [];
-    const base=battle.power(battle.state.player,target);
+    const base=incoming.defense??battle.power(battle.state.player,target);
     return selectHand(incoming.options.map(c=>c.index),indices=>{
       const defense=base+incoming.options.reduce((sum,c)=>sum+(indices.includes(c.index)?c.shield:0),0);
+      const perfect=incoming.hitPrevented||incoming.options.some(c=>indices.includes(c.index)&&c.perfectGuard);
       displayPower({slot:target,targetSlot:slot,units:{player:{[target]:defense},opponent:{[slot]:incoming.strength}}});
-      return '手札または前列のグレード2を選択：ガード '+indices.length+'枚　'+
-        (indices.length ? (defense>incoming.strength?'（現時点で防げます）':'（現時点では届きません）') : '（ノーガード）');
-    },'ガードを確定',false,incoming.options.filter(o=>o.source==='field'));
+      return '手札またはインターセプトできるユニットを選択：'+(incoming.additional?'追加ガード ':'ガード ')+indices.length+'枚　'+
+        (perfect?'（完全ガード能力あり）':indices.length ? (defense>incoming.strength?'（現時点で防げます）':'（現時点では届きません）') : incoming.additional?'（追加なし）':'（ノーガード）');
+    },incoming.additional?'追加ガードを確定':'ガードを確定',false,incoming.options.filter(o=>o.source==='field'));
   }
   async function offerFeather(support) {
     const targets = battle.featherTargets(support);
@@ -1972,7 +2002,7 @@
       abilityBlocks = setup.registrations;
       battle = MissionBattle.start(mission, cards, [], abilityBlocks);
       const {state} = battle;
-      state.turn = program.event === 'continuous' ? setup.turn : 'player';
+      state.turn = program.event === 'continuous' ? setup.turn : program.event==='guardianEnter'?'opponent':'player';
       if (program.event === 'ridden') state.firstPlayer = setup.turn === 'player' ? 'opponent' : 'player';
       state.turnNumber = state.turn === state.firstPlayer ? 1 : 2;
       state.phase = setup.phase;
@@ -1998,7 +2028,7 @@
       field.querySelectorAll('.demo-guardian, .attack-arrow').forEach(item => item.remove());
       board.hidden = false;
       render();
-      if (setup.slot === 'guardian') {
+      if (setup.slot === 'guardian'&&program.event==='continuous') {
         const image = new Image();
         image.className = 'demo-guardian';
         image.src = tested.image;
@@ -2032,6 +2062,19 @@
         } else {
           let ctx = {side: 'player', slot: ['order','drop','damage'].includes(slot) ? slot+':0' : slot, targetSlot: 'vanguard', battleEndEffects: [],
             attackerId:state.player.field[slot],targetGrade:skills.grade(state.opponent,'vanguard')};
+          if(program.event==='rideDiscard'){
+            const discarded=state.player.hand[0];
+            if(!await placeUnit(0,'vanguard',true,0,()=>{}))throw Error('ライドデッキからライドできませんでした。');
+            ctx={side:'player',slot:'rideDiscard',enterFrom:'hand'};
+            movements.push(cards.get(discarded).name+'　手札 → ドロップ');
+          }else if(program.event==='guardianEnter'){
+            const guardianId=state.player.hand.shift();
+            state.guarding={side:'player',cards:[{id:guardianId,source:'hand',resolved:false}]};
+            ctx={side:'player',slot:'guardian:0',enterFrom:'hand',targetSlot:'vanguard'};
+            render();
+            const image=new Image();image.className='demo-guardian';image.src=cards.get(guardianId).image;image.alt=cards.get(guardianId).name;field.append(image);
+            movements.push(cards.get(guardianId).name+'　手札 → ガーディアン');
+          }
           if (program.event === 'enter' || program.event === 'ridden') {
             const entering = state.player.hand[0];
             const priorVanguard = state.player.field.vanguard;
@@ -2045,14 +2088,21 @@
             await presentAttack(ctx);
             if (program.event === 'battleEnd') await presentAttackEnd(true);
           }
-          if (program.event === 'boostEnd') {
+          if(program.event==='unitAttack'){
+            const attackerSlot='vanguard';
+            const attackerId=state.player.field[attackerSlot];
+            state.player.rested.add(attackerSlot);
+            await presentAttack({...ctx,slot:attackerSlot,attackerId});
+            ctx={...ctx,attackerSlot,attackerId,attackerSide:'player',attackerGrade:skills.grade(state.player,attackerSlot)};
+          }
+          if (['boost','boostEnd'].includes(program.event)) {
             const attackerSlot = setup.boostedAttacker;
             state.player.rested.add(attackerSlot);
             state.player.rested.add(slot);
             await presentAttack({...ctx,slot:attackerSlot,attackerId:state.player.field[attackerSlot]});
             await animateUnitOrientation('player',slot,true);
-            await presentAttackEnd(true);
-            ctx = {...ctx,boostId:id,attackerId:state.player.field[attackerSlot]};
+            if(program.event==='boostEnd')await presentAttackEnd(true);
+            ctx = {...ctx,boostId:id,attackerSlot,attackerId:state.player.field[attackerSlot]};
           }
           before = MissionAbilityPreview.snapshot(battle);
           const rule = program.event==='normalOrder'?skills.normalOrderRule(0,slot):skills.available(program.event, ctx).find(candidate =>
@@ -2069,14 +2119,16 @@
               }
             })) message = '能力の処理が中断されました。対象とコストを確認できます。';
           }
-          if (program.event === 'attack') {
+          if (['attack','boost'].includes(program.event)) {
             if(program.steps.some(step=>step.duration==='battle') && state.player.field[slot]===id) {
               const previous=before.sides[0].stats[slot]?.power;
               const current=battle.power(state.player,slot);
               if(previous!==undefined && previous!==current)movements.push('そのバトル中の'+cards.get(id).name+'のパワー '+previous+' → '+current);
             }
             await presentAttackEnd(true);
-            for (const pending of skills.available('battleEnd',ctx).filter(candidate=>candidate.pendingEffect)) {
+            const endEvent=program.event==='boost'?'boostEnd':'battleEnd';
+            for (const pending of skills.available(endEvent,ctx).filter(candidate=>candidate.pendingEffect)) {
+              if(!await useTriggeredAbility(pending)){movements.push('バトル終了時の追加コストを支払わずに終了しました。');continue;}
               if (await executeSkill(pending,motions=>{
                 for (const motion of motions) {
                   if(motion.stand)continue;
@@ -2096,6 +2148,11 @@
       } finally {
         skills.endBattle();
         state.ridden = null;
+        state.rideDiscard=null;
+        if(state.guarding){
+          state.player.drop.push(...state.guarding.cards.map(entry=>entry.id));state.guarding=null;
+          field.querySelectorAll('.demo-guardian').forEach(item=>item.remove());render();
+        }
         field.querySelector('.attack-arrow')?.remove();
         board.inert = wasInert;
         run.hidden = true;

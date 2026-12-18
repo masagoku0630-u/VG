@@ -10,17 +10,18 @@ const MissionAbilityPreview = (() => {
   };
   const actions = {
     main: 'メインフェイズで能力を使う', enter: 'ユニットを登場させる',
-    attack: 'アタックする', battleStart: 'アタックフェイズを始める', battleEnd: 'バトルを終了する',
-    boostEnd: 'ブーストしたバトルを終了する',
-    turnEnd: 'ターンを終了する', continuous: '永続能力を適用する', normalOrder:'オーダーをプレイする'
+    attack: 'アタックする', unitAttack:'幻影のユニットでアタックする', battleStart: 'アタックフェイズを始める', battleEnd: 'バトルを終了する',
+    boost: 'ブーストする', boostEnd: 'ブーストしたバトルを終了する',
+    turnEnd: 'ターンを終了する', continuous: '永続能力を適用する', normalOrder:'オーダーをプレイする',
+    rideDiscard:'ライドデッキからライドする',guardianEnter:'手札からガーディアンにコールする'
   };
   const back = 'mission-card-back.webp';
   const gradeOf = card => Number(card?.grade) || 0;
-  const phaseFor = {ridden: 'ride', attack: 'battle', battleStart: 'battle', battleEnd: 'battle', boostEnd:'battle', turnEnd: 'end'};
+  const phaseFor = {ridden: 'ride', rideDiscard:'ride', guardianEnter:'battle',attack: 'battle', unitAttack:'battle',battleStart: 'battle', battleEnd: 'battle', boost:'battle',boostEnd:'battle', turnEnd: 'end'};
   const entry = (cardId, count = 1) => ({cardId, count});
   const actingSlots = program => slots.filter(slot => MissionTextCompiler.matchesZone(program.zones, slot) &&
     (!program.triggerZone || MissionTextCompiler.matchesZone([program.triggerZone], slot)) &&
-    (program.event !== 'boostEnd' || slot.startsWith('back')) &&
+    (!['boost','boostEnd'].includes(program.event) || slot.startsWith('back')) &&
     (program.event !== 'enter' || slot !== 'order'));
 
   function create({card, registration, examples}, slot, turn) {
@@ -68,12 +69,17 @@ const MissionAbilityPreview = (() => {
     const player = {field: {vanguard: unit(Math.max(3, grade))}, hand: [entry(unit(1), 2)],
       drop: [], soul: [], bind: [], markers: {}, fieldConditions: {}, gauge: [], damage: [], order: [], energy: 0, remainingMain: []};
     const opponent = {field: {vanguard: unit(3)}, remainingMain: [entry(unit(1), 12)]};
-    let drawCount = 0, lookCount=0, openDamage = 0, downDamage = 0, damageToSelectByGrade = false;
+    let drawCount = 0, lookCount=0, lookExamples=[], openDamage = 0, downDamage = 0, damageToSelectByGrade = false;
     function meetCondition(condition) {
       if (condition?.kind === 'ownVanguard') {
-        const reference = examples.find(sample => sample.cardType === 'ノーマルユニット' && gradeOf(sample) >= condition.min &&
+        const minimumGrade=program.event==='enter'&&slot!=='vanguard'?Math.max(grade,condition.min):condition.min;
+        const reference = examples.find(sample => sample.cardType === 'ノーマルユニット' && gradeOf(sample) >= minimumGrade &&
           sample.name.normalize('NFKC').includes(condition.name));
-        player.field.vanguard = reference?.cardId || unit(Math.max(grade, condition.min), condition.name);
+        player.field.vanguard = reference?.cardId || unit(Math.max(grade, minimumGrade), condition.name);
+      }
+      if(condition?.kind==='ownVanguardRace'){
+        const id=unit(Math.max(3,grade),'確認用の'+condition.race+' ヴァンガード');
+        cards.get(id).race=condition.race;player.field.vanguard=id;
       }
       if (condition?.kind === 'enemyGrade') opponent.field.vanguard = unit(Math.max(3, condition.min));
       if (condition?.kind === 'gradedAttackEnd') {
@@ -95,6 +101,7 @@ const MissionAbilityPreview = (() => {
           meetCondition(step.condition);
           seed(step.steps);
         }
+        if(step.options)seed(step.options);
         if (op === 'cost') {
           if (step.zone === 'damage') openDamage += count;
           else if (step.zone === 'energy') {
@@ -108,6 +115,19 @@ const MissionAbilityPreview = (() => {
         if (op === 'cc') downDamage += count;
         if (op === 'draw' || op === 'sc') drawCount += count;
         if (op === 'lookTopDiscard') lookCount=Math.max(lookCount,step.look);
+        if(op==='lookRaceHandAndDrop'){
+          const targets=rear.filter(target=>target!==slot).slice(0,2);
+          for(const [index,target] of targets.entries()){
+            const id=unit(1,'確認用の'+step.countRace+' '+(index+1));
+            cards.get(id).race=step.countRace;player.field[target]=id;
+          }
+          const vanguard=cards.get(player.field.vanguard);
+          if(!vanguard.race?.split('/').includes(step.countRace))vanguard.race=[vanguard.race,step.countRace].filter(Boolean).join('/');
+          const raceCard=unit(3,'確認用の'+step.dropRace+' カード');cards.get(raceCard).race=step.dropRace;
+          const normalOrder=kakugetsuOrder();
+          lookExamples=[unit(1),raceCard,normalOrder,unit(2)];
+          lookCount=Math.max(lookCount,targets.length+2);
+        }
         if (op === 'placeOrder') {
           drawCount += step.drawIfHand || 0;
           for (const zone of step.sources) {
@@ -125,6 +145,15 @@ const MissionAbilityPreview = (() => {
           player.remainingMain.push(entry(id));
           player.damage.push(entry(id));
         }
+        if(op==='searchDeckOrderToDrop'){
+          const reference=examples.find(sample=>{
+            const order=VGCardMetadata.normalizeOrderSubtype(sample);
+            return VGCardMetadata.isOrderCardType(order.cardType)&&order.orderSubtype?.split('/').some(type=>step.subtypes.includes(type));
+          });
+          player.remainingMain.push(entry(reference?.cardId||kakugetsuOrder(),count));
+        }
+        if(op==='searchOrder'&&step.subtype==='赫月')player.remainingMain.push(entry(kakugetsuOrder(),count));
+        if(op==='recoverDrop')player.drop.push(entry(unit(step.grade,'確認用の'+step.nameIncludes+' ユニット'),count));
         if (op === 'call') {
           const pool = player[sources[step.source]];
           if (step.nameIncludes) {
@@ -200,22 +229,40 @@ const MissionAbilityPreview = (() => {
     if (lookCount) {
       const examplesForDeck=examples.filter(sample=>/ユニット/.test(sample.cardType||'') && sample.cardId!==tested.cardId);
       for(let index=0;index<lookCount;index++) {
-        const id=examplesForDeck.length?examplesForDeck[index%examplesForDeck.length].cardId:unit(index%4);
+        const id=lookExamples[index]||(examplesForDeck.length?examplesForDeck[index%examplesForDeck.length].cardId:unit(index%4));
         player.remainingMain.unshift({...entry(id),positions:[index+1]});
       }
       player.remainingMain.push(entry(unit(1),Math.max(12,drawCount+2)));
     } else player.remainingMain.unshift({...entry(unit(1), Math.max(12, drawCount + 2)), positions: [1, 2, 3, 4]});
 
     const phase = program.event === 'enter' && slot === 'vanguard' ? 'ride' : phaseFor[program.event] || 'main';
-    if (program.event === 'enter') {
+    if(program.event==='rideDiscard'){
+      const previous=unit(1,'確認用の'+program.condition.race+' グレード1');
+      const next=unit(2,'確認用の'+program.condition.race+' グレード2');
+      cards.get(previous).race=cards.get(next).race=program.condition.race;
+      player.field.vanguard=previous;player.remainingRide=[entry(next)];player.hand.unshift(entry(tested.cardId));
+    }else if(program.event==='guardianEnter')player.hand.unshift(entry(tested.cardId));
+    else if (program.event === 'enter') {
       player.hand.unshift(entry(tested.cardId));
       if (slot === 'vanguard') player.field.vanguard = unit(Math.max(0, grade - 1), program.rideFrom);
       else delete player.field[slot];
     } else if (slot === 'order') player.order.push(entry(tested.cardId));
     else if (['hand','drop','damage'].includes(slot)) player[slot].unshift(entry(tested.cardId));
     else player.field[slot] = tested.cardId;
-    const boostedAttacker = program.event==='boostEnd' ? {backLeft:'frontLeft',backCenter:'vanguard',backRight:'frontRight'}[slot] : null;
-    if (boostedAttacker && !player.field[boostedAttacker]) player.field[boostedAttacker]=unit(2);
+    const boostedAttacker = ['boost','boostEnd'].includes(program.event) ? {backLeft:'frontLeft',backCenter:'vanguard',backRight:'frontRight'}[slot] : null;
+    if(boostedAttacker&&program.boostTarget){
+      const targetName=boostedAttacker==='vanguard'&&program.condition?.kind==='ownVanguard'?program.condition.name+' 確認用ユニット':'確認用のブースト対象';
+      const id=unit(program.boostTarget.minGrade,targetName);
+      cards.get(id).race=program.boostTarget.race;
+      player.field[boostedAttacker]=id;
+    }else if (boostedAttacker && !player.field[boostedAttacker]) player.field[boostedAttacker]=unit(2);
+    if(program.attackTarget){
+      const vg=cards.get(player.field.vanguard);
+      if(gradeOf(vg)<program.attackTarget.minGrade||!vg.race?.split('/').includes(program.attackTarget.race)){
+        const id=unit(Math.max(program.attackTarget.minGrade,program.condition?.min||0),(program.condition?.name||program.attackTarget.race)+' 確認用ヴァンガード');
+        cards.get(id).race=program.attackTarget.race;player.field.vanguard=id;
+      }
+    }
     let rideTarget;
     if (program.event === 'ridden') {
       const target=program.rideTo;
@@ -241,7 +288,7 @@ const MissionAbilityPreview = (() => {
         stats: Object.fromEntries(Object.entries(who.field).map(([slot, id]) => [slot, {
           id, power: battle.power(who, slot), grade: skills.grade(who, slot),
           drive: skills.drive(who, slot), rested: who.rested.has(slot), rearAttack: skills.canAttackRear(who, slot),
-          shield:battle.shield(id,who), boostIntercept:skills.gainsBoostIntercept(who,id), protection:skills.protectedRear(who,slot)
+          shield:battle.shield(id,who), boostIntercept:skills.gainsBoostIntercept(who,id), protection:skills.protectedRear(who,slot),hitPrevented:skills.isHitPrevented(who,slot)
         }])),
         energy: who.energy, damageDown: who.damageDown.size, orderRested: who.order.filter(card => card.rested).length,
         lostSkills: who.order.reduce((count, card) => count + (card.lostSkills?.size || 0), 0),
@@ -280,6 +327,7 @@ const MissionAbilityPreview = (() => {
         compare(site + 'のシールド',previous.shield,current.shield);
         if(current.boostIntercept&&!previous.boostIntercept)result.push(site+'がブースト・後列からのインターセプトを得ました。');
         if(current.protection&&!previous.protection)result.push(site+'が相手のカードの影響を受けなくなりました。');
+        if(current.hitPrevented&&!previous.hitPrevented)result.push(site+'はそのバトル中ヒットされなくなりました。');
         if (previous.rested && !current.rested) result.push(site + 'がスタンドしました。');
         if (current.rearAttack && !previous.rearAttack) result.push(site + 'が後列からアタックできるようになりました。');
       }

@@ -79,16 +79,16 @@ const MissionSkillEngine = (() => {
       const enemy = state[other(side)];
       function add(rule) {
         rule = {side, event, targetSlot: ctx.targetSlot, battleEndEffects: ctx.battleEndEffects,
-          attackerId:ctx.attackerId,targetGrade:ctx.targetGrade,boostId:ctx.boostId,...rule};
+          attackerId:ctx.attackerId,attackerSlot:ctx.attackerSlot,attackerSide:ctx.attackerSide,attackerGrade:ctx.attackerGrade,targetGrade:ctx.targetGrade,boostId:ctx.boostId,enterFrom:ctx.enterFrom,...rule};
         if (!used(who, rule)) result.push(rule);
       }
-      if (event === 'battleEnd') {
+      if (['battleEnd','boostEnd'].includes(event)) {
         for (const effect of ctx.battleEndEffects || []) {
           const {id, slot, text, steps} = effect;
           const resolveRetirement=steps.some(step=>step.op==='retireSelf');
-          if (effect.side !== side || slot !== ctx.slot || (!resolveRetirement && (who.field[slot] !== id || who.locked.has(slot)))) continue;
-          add({id, slot, text, title:'アタック時能力のバトル終了時処理', kind:'program',
-            program:{steps}, pendingEffect:effect, optional:false});
+          if ((effect.event||'battleEnd')!==event||effect.side !== side || slot !== ctx.slot || (!resolveRetirement && (who.field[slot] !== id || who.locked.has(slot)))) continue;
+          add({id, slot, text, title:(event==='boostEnd'?'ブースト時能力':'アタック時能力')+'のバトル終了時処理', kind:'program',
+            program:{steps}, pendingEffect:effect, optional:steps.some(step=>step.op==='retireSelfCost')});
         }
       }
       function addPrograms(slot, id, orderIndex = null, sourceZone = null, sourceIndex = null) {
@@ -99,7 +99,13 @@ const MissionSkillEngine = (() => {
         for (const program of compiled) {
           if (!program.ok || program.event !== event || !compiler.matchesZone(program.zones, scope)) continue;
           if (event === 'battleEnd' && ctx.attackerId && ctx.attackerId !== id) continue;
-          if (event === 'boostEnd' && (ctx.slot !== slot || ctx.boostId !== id)) continue;
+          if (['boost','boostEnd'].includes(event) && (ctx.slot !== slot || ctx.boostId !== id)) continue;
+          const enterFrom=event==='guardianEnter'?state.guarding?.cards[sourceIndex]?.source:ctx.enterFrom;
+          if(program.enterFrom && program.enterFrom!==enterFrom)continue;
+          if(program.boostTarget && (!ctx.attackerSlot || who.field[ctx.attackerSlot]!==ctx.attackerId ||
+            grade(who,ctx.attackerSlot)<program.boostTarget.minGrade || !hasRace(ctx.attackerId,program.boostTarget.race)))continue;
+          if(program.attackTarget && (!ctx.attackerId || !(ctx.attackerGrade>=program.attackTarget.minGrade) ||
+            !hasRace(ctx.attackerId,program.attackTarget.race)))continue;
           if (program.triggerZone && !compiler.matchesZone([program.triggerZone], scope)) continue;
           if (program.targetV && ctx.targetSlot !== 'vanguard') continue;
           if (program.rideFrom && name(ctx.rideFrom) !== norm(program.rideFrom)) continue;
@@ -112,7 +118,8 @@ const MissionSkillEngine = (() => {
           const c = program.condition;
           if (c?.kind === 'gauge' && (who.gauge || []).length < c.min) continue;
           if (c?.kind === 'enemyGrade' && grade(state[other(side)], 'vanguard') < c.min) continue;
-          if (c?.kind === 'ownVanguard' && (grade(who, 'vanguard') < c.min || !name(who.field.vanguard).includes(norm(c.name)))) continue;
+          if (c?.kind === 'ownVanguard' && (grade(who, 'vanguard') < c.min || !names(who.field.vanguard).some(n=>n.includes(norm(c.name))))) continue;
+          if(c?.kind==='ownVanguardRace'&&!hasRace(who.field.vanguard,c.race))continue;
           if (c?.kind === 'wentSecond' && (!state.firstPlayer || side === state.firstPlayer)) continue;
           if(c?.kind==='noOrder'&&who.order.some(order=>name(order.cardId)===norm(c.name)))continue;
           if(program.steps.some(step=>step.op==='placeOrderToken'&&![...cards.values()].some(c=>c.cardType==='トークンセットオーダー'&&norm(c.name)===norm(step.name))))continue;
@@ -121,7 +128,7 @@ const MissionSkillEngine = (() => {
             !(ctx.targetGrade >= c.grade && enemy.damage.length >= c.damage && (who.attackCounts?.[slot] || 0) >= c.attacks))) continue;
           if (!runtime.canPayOpeningCosts(program.steps, who, cards)) continue;
           const optional = !program.forced && (event === 'main' || runtime.needsConfirmation(program.steps, {own: who, enemy, rule: ctx, grade}));
-          add({id, slot, orderIndex, sourceZone,sourceIndex,suppressCalledAuto, rideFrom: ctx.rideFrom, kind: 'program',
+          add({id, slot, orderIndex, sourceZone,sourceIndex,suppressCalledAuto, rideFrom: ctx.rideFrom, enterFrom,kind: 'program',
             text: program.text, title: program.text, program, once: program.once, divine: program.divine, optional});
         }
       }
@@ -132,6 +139,24 @@ const MissionSkillEngine = (() => {
           return result.map(rule => ({...rule, ridden}));
         }
         return [];
+      }
+      if(event==='rideDiscard'){
+        const discard=state.rideDiscard;
+        if(discard?.side===side&&!discard.resolved){
+          addPrograms('rideDiscard',discard.id,null,'drop',discard.index);
+          return result.map(rule=>({...rule,rideDiscard:discard}));
+        }
+        return [];
+      }
+      if(event==='guardianEnter'){
+        const guarding=state.guarding;
+        if(guarding?.side!==side)return [];
+        for(const [index,entry]of guarding.cards.entries()){
+          const slot='guardian:'+index;
+          if(entry.resolved||(ctx.slot&&ctx.slot!==slot)||(ctx.guardianIndices&&!ctx.guardianIndices.includes(index)))continue;
+          addPrograms(slot,entry.id,null,'guardian',index);
+        }
+        return result.map(rule=>({...rule,guardianEntry:guarding.cards[rule.sourceIndex]}));
       }
       for (const [slot, id] of Object.entries(who.field)) {
         if (!id || who.locked.has(slot) || (ctx.slot && ctx.slot !== slot)) continue; const text = card(id).effect || '', n = name(id);
@@ -214,9 +239,10 @@ const MissionSkillEngine = (() => {
       state.skillMotions = [];
       const side = rule.side, original = state[side];
       const current = rule.event === 'normalOrder' ? normalOrderRule(rule.normalIndex,rule.sourceZone) : available(rule.event, {side, slot: rule.slot, targetSlot: rule.targetSlot, rideFrom: rule.rideFrom,
-        battleEndEffects: rule.battleEndEffects,attackerId:rule.attackerId,targetGrade:rule.targetGrade,boostId:rule.boostId})
+        battleEndEffects: rule.battleEndEffects,attackerId:rule.attackerId,attackerSlot:rule.attackerSlot,attackerSide:rule.attackerSide,attackerGrade:rule.attackerGrade,targetGrade:rule.targetGrade,boostId:rule.boostId,enterFrom:rule.enterFrom})
         .find(candidate => candidate.id === rule.id && candidate.kind === rule.kind && candidate.text === rule.text &&
-          candidate.ridden === rule.ridden && candidate.pendingEffect === rule.pendingEffect);
+          candidate.ridden === rule.ridden && candidate.pendingEffect === rule.pendingEffect &&
+          candidate.rideDiscard===rule.rideDiscard && candidate.guardianEntry===rule.guardianEntry);
       if (!current || current.id !== rule.id || current.side !== side) return false;
       rule = current;
       const own = structuredClone(original), enemy = structuredClone(state[other(side)]), entries = [], motions = [];
@@ -247,7 +273,7 @@ const MissionSkillEngine = (() => {
       }
       async function calls(max, filter, bonus) { let total = 0; const grades = new Set(); for (let n = 0; n < max; n++) { const opts = own.drop.map((id, index) => option(id, index, 'drop')).filter(o => /ユニット/.test(card(o.id).cardType || '') && filter(card(o.id), total, grades)); const x = await pick('ドロップからコール（使わないで終了）', opts, true); if (!x) break; const slot = await pick('コールするサークル', rear.filter(s => !own.locked.has(s)).map(s => ({ slot: s, side, label: s }))); if (!slot) return false; own.drop.splice(x.index, 1); retire(own, [slot.slot]); resetSlot(own, slot.slot); motions.push({ side, id: x.id, from: 'drop', to: slot.slot, summon: true }); own.field[slot.slot] = x.id; entries.push({ side, slot: slot.slot, id: x.id }); own.rested.delete(slot.slot); own.turnPower[slot.slot] = bonus; total += Number(card(x.id).grade); grades.add(Number(card(x.id).grade)); } return true; }
       if (rule.kind === 'program') {
-        const result = await runtime.execute(rule, { own, enemy, side, state, cards, pick, option, retire, stand, entries, resetSlot, grade, motions, canRestOrder, protectedRear, canBind });
+        const result = await runtime.execute(rule, { own, enemy, side, state, cards, pick, option, retire, stand, entries, resetSlot, grade, names, hasRace, motions, canRestOrder, protectedRear, canBind });
         if (!result) return false;
         ({pendingTurns,battleEndSteps,riddenSoulIndex} = result);
       } else if (rule.kind === 'ras-attack') {
@@ -290,8 +316,13 @@ const MissionSkillEngine = (() => {
         (source.skillUsed ??= {})[key] = state.turnNumber;
       }
       if (pendingTurns.length) state.extraTurns = [...pendingTurns, ...(state.extraTurns || [])];
-      if (battleEndSteps.length) rule.battleEndEffects.push({side,id:rule.id,slot:rule.slot,text:rule.text,steps:battleEndSteps});
+      if (battleEndSteps.length) rule.battleEndEffects.push({side,id:rule.id,slot:rule.slot,text:rule.text,steps:battleEndSteps,event:rule.event==='boost'?'boostEnd':'battleEnd'});
       if (rule.pendingEffect) rule.battleEndEffects.splice(rule.battleEndEffects.indexOf(rule.pendingEffect), 1);
+      if(rule.rideDiscard)rule.rideDiscard.resolved=true;
+      if(rule.guardianEntry){
+        rule.guardianEntry.resolved=true;
+        if(state.guarding)state.guarding.handGains=(state.guarding.handGains||0)+motions.filter(motion=>motion.to==='hand').length;
+      }
       state.skillMotions = motions;
       state.skillEntries = entries;
       Object.assign(original, own);
@@ -302,6 +333,10 @@ const MissionSkillEngine = (() => {
       return true;
     }
     function modifiers(who, slot) { return enabled() ? (who.skillModifiers?.[slot] || []) : []; }
+    const isHitPrevented=(who,slot)=>modifiers(who,slot).some(modifier=>modifier.preventHit);
+    const hasPerfectGuard=(id,source)=>enabled()&&programs(card(id).effect).some(program=>program.ok&&program.event==='guardianEnter'&&!program.condition&&
+      (!program.enterFrom||program.enterFrom===source)&&program.steps.some(step=>step.op==='preventHit')&&
+      !program.steps.some(step=>['cost','chooseCost'].includes(step.op)));
     function grade(who, slot) { return Number(card(who.field[slot]).grade || 0) + modifiers(who, slot).reduce((n, m) => n + (m.grade || 0), 0); }
     function bonus(who, slot, stat) {
       let value = modifiers(who, slot).reduce((n, m) => n + (m[stat] || 0), 0);
@@ -328,7 +363,7 @@ const MissionSkillEngine = (() => {
       return next?.side || (ended === 'player' ? 'opponent' : 'player');
     }
     function diagnostics(id) { return programs(card(id).effect).filter(p => !p.ok).map(p => ({ text: p.text, reason: p.reason, rest: p.rest, message:compiler.failureMessage(p) })); }
-    return { names, persona, onRide, granted, available, canPlayOrder, recordOrderPlay, normalOrderRule, run, resetSlot, grade, bonus, drive, canAttackRear, endBattle, endTurn, diagnostics, programs, suppressesCalledAuto,allowsRide,gainsBoostIntercept,orderShield,protectedRear,canBind };
+    return { names, persona, onRide, granted, available, canPlayOrder, recordOrderPlay, normalOrderRule, run, resetSlot, grade, bonus, drive, canAttackRear, endBattle, endTurn, diagnostics, programs, suppressesCalledAuto,allowsRide,gainsBoostIntercept,orderShield,protectedRear,canBind,isHitPrevented,hasPerfectGuard };
   }
   return { create };
 })();

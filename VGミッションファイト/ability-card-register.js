@@ -432,12 +432,15 @@
     const examples = new Map();
     const orderNames = {magic: new Set(), other: new Set()};
     const steps = [...program.steps];
-    for (const step of steps) if (step.steps) steps.push(...step.steps);
+    for (const step of steps) {
+      if (step.steps) steps.push(...step.steps);
+      if (step.options) steps.push(...step.options);
+    }
     const tokenName = name => normalizeSearch(name).replace(/\s/g, '');
     const tokens = new Set(steps.filter(step => step.op === 'externalCall').map(step => tokenName(step.name)));
     const needsOrders = steps.some(step => step.op === 'placeOrder');
-    const searchOrder = steps.find(step => step.op === 'searchOrderToDrop');
-    const needsKakugetsu = steps.some(step=>step.placeKakugetsuMarker || step.op==='standMarkedRear'||step.op==='markedRearProtection');
+    const searchOrder = steps.find(step => ['searchOrderToDrop','searchDeckOrderToDrop'].includes(step.op));
+    const needsKakugetsu = steps.some(step=>step.placeKakugetsuMarker || step.op==='standMarkedRear'||step.op==='markedRearProtection'||(step.op==='searchOrder'&&step.subtype==='赫月'));
     const orderTokens=new Set(steps.filter(step=>step.op==='placeOrderToken').map(step=>tokenName(step.name)));
     const namedCall = steps.find(step=>step.op==='call' && step.nameIncludes);
     const callNames = new Set();
@@ -785,6 +788,7 @@
     const steps = [...rule.steps];
     for (const step of steps) {
       if (step.steps) steps.push(...step.steps);
+      if (step.options) steps.push(...step.options);
       if (Object.values(step).some(value => typeof value === 'number' && !Number.isSafeInteger(value)) || step.count > 100) {
         throw Error('処理の枚数や数値を確認してください。');
       }

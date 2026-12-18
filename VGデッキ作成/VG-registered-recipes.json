@@ -2366,6 +2366,164 @@
       "updatedAt": "2026-11-12T15:32:42.464Z"
     },
     {
+      "recipeId": "akina-016",
+      "character": "明導アキナ",
+      "regulation": "Dスタンダード",
+      "nation": "ケテルサンクチュアリ",
+      "clan": "",
+      "title": "カードファイト!!ヴァンガード Divinez 運命星戦編 #14 Divinez/#15 紡いでいく、永久に。",
+      "episodes": [
+        {
+          "title": "#14 Divinez",
+          "photos": [],
+          "videos": []
+        },
+        {
+          "title": "#15 紡いでいく、永久に。",
+          "photos": [],
+          "videos": []
+        }
+      ],
+      "rideDeck": [
+        {
+          "cardNumber": "DZ-BT01/010",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-BT17/102",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-BT17/105",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-BT01/117",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-SD04/005",
+          "quantity": 1
+        }
+      ],
+      "mainDeck": [
+        {
+          "cardNumber": "DZ-BT17/010",
+          "quantity": 4
+        },
+        {
+          "cardNumber": "DZ-BT17/011",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-BT14/014",
+          "quantity": 4
+        },
+        {
+          "cardNumber": "DZ-BT10/031",
+          "quantity": 2
+        },
+        {
+          "cardNumber": "DZ-BT08/012",
+          "quantity": 4
+        },
+        {
+          "cardNumber": "DZ-BT03/034",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-BT02/011",
+          "quantity": 2
+        },
+        {
+          "cardNumber": "DZ-BT01/012",
+          "quantity": 2
+        },
+        {
+          "cardNumber": "DZ-BT11/012",
+          "quantity": 4
+        },
+        {
+          "cardNumber": "DZ-BT07/012",
+          "quantity": 3
+        },
+        {
+          "cardNumber": "DZ-BT01/114",
+          "quantity": 2
+        },
+        {
+          "cardNumber": "D-BT06/050",
+          "quantity": 4
+        },
+        {
+          "cardNumber": "DZ-BT01/119",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-BT01/022",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-SD04/014",
+          "quantity": 4
+        },
+        {
+          "cardNumber": "D-BT03/047",
+          "quantity": 4
+        },
+        {
+          "cardNumber": "D-BT04/054",
+          "quantity": 2
+        },
+        {
+          "cardNumber": "D-BT02/048",
+          "quantity": 1
+        },
+        {
+          "cardNumber": "DZ-SD04/017",
+          "quantity": 4
+        }
+      ],
+      "gDeck": [],
+      "editorDeck": {
+        "id": "akina-016",
+        "name": "カードファイト!!ヴァンガード Divinez 運命星戦編 #14 Divinez/#15 紡いでいく、永久に。",
+        "nation": "ケテルサンクチュアリ",
+        "clan": "",
+        "regulation": "Dスタンダード",
+        "ride": {
+          "0": "DZ-BT01/117",
+          "1": "DZ-BT17/105",
+          "2": "DZ-BT17/102",
+          "3": "DZ-BT01/010",
+          "crest": "DZ-SD04/005"
+        },
+        "main": {
+          "DZ-BT17/010": 4,
+          "DZ-BT17/011": 1,
+          "DZ-BT14/014": 4,
+          "DZ-BT10/031": 2,
+          "DZ-BT08/012": 4,
+          "DZ-BT03/034": 1,
+          "DZ-BT02/011": 2,
+          "DZ-BT01/012": 2,
+          "DZ-BT11/012": 4,
+          "DZ-BT07/012": 3,
+          "DZ-BT01/114": 2,
+          "D-BT06/050": 4,
+          "DZ-BT01/119": 1,
+          "DZ-BT01/022": 1,
+          "DZ-SD04/014": 4,
+          "D-BT03/047": 4,
+          "D-BT04/054": 2,
+          "D-BT02/048": 1,
+          "DZ-SD04/017": 4
+        },
+        "g": {}
+      },
+      "updatedAt": "2026-12-18T02:24:39.648Z"
+    },
+    {
       "recipeId": "nao-001",
       "character": "員弁ナオ",
       "nation": "ドラゴンエンパイア",

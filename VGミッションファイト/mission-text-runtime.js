@@ -9,7 +9,7 @@ const MissionTextRuntime=(()=>{
  const hasKakugetsuMarker = (who,slot,cards) => (who.markers?.[slot] || []).some(id=>metadata.isKakugetsuOrder(cards.get(id)));
  const markerDestinations = (who,cards) => rear.filter(slot=>!who.locked.has(slot)&&!hasKakugetsuMarker(who,slot,cards));
  const automaticSteps = new Set(['draw', 'sc', 'stats', 'rowPower', 'extraTurn', 'extraOptions', 'restrictMagicRest',
-  'loseOrderSkill', 'retireBothRows', 'atBattleEnd', 'standSelf', 'standMarkedRear', 'retireSelf', 'orderPlayLimit']);
+  'loseOrderSkill', 'retireBothRows', 'atBattleEnd', 'standSelf', 'standMarkedRear', 'retireSelf', 'orderPlayLimit', 'searchDeckOrderToDrop', 'preventHit', 'discardIfHand']);
  function meets(condition, {own, enemy, rule, grade}) {
   if (!condition) return true;
   if (condition.kind === 'gauge') return (own.gauge || []).length >= condition.min;
@@ -26,16 +26,20 @@ const MissionTextRuntime=(()=>{
  function canPayOpeningCosts(steps, who, cards) {
   const available = {energy: who.energy || 0, damage: (who.damage?.length || 0) - (who.damageDown?.size || 0),
    hand: who.hand?.length || 0, soul: who.soul?.length || 0};
-  for (const step of steps) {
-   if (step.op === 'restOrder') continue;
-   // 後続の処理で手札やソウルが増える場合は、解決時の枚数で判定する。
-   if (step.op !== 'cost') break;
-   if (step.name && (who[step.zone] || []).filter(id=>normalizedName(cards.get(id)?.name)===normalizedName(step.name)).length<step.count) return false;
-   if (step.placeKakugetsuMarker && (!(who.bind || []).some(id=>metadata.isKakugetsuOrder(cards.get(id))) || !markerDestinations(who,cards).length)) return false;
-   available[step.zone] -= step.count;
-   if (available[step.zone] < 0) return false;
+  function payable(list,balance){
+   for(const [index,step] of list.entries()){
+    if(step.op==='restOrder')continue;
+    if(step.op==='chooseCost')return step.options.some(choice=>payable([choice,...list.slice(index+1)],{...balance}));
+    // 後続の処理で手札やソウルが増える場合は、解決時の枚数で判定する。
+    if(step.op!=='cost')break;
+    if(step.name && (who[step.zone] || []).filter(id=>normalizedName(cards.get(id)?.name)===normalizedName(step.name)).length<step.count)return false;
+    if(step.placeKakugetsuMarker && (!(who.bind || []).some(id=>metadata.isKakugetsuOrder(cards.get(id))) || !markerDestinations(who,cards).length))return false;
+    balance[step.zone]-=step.count;
+    if(balance[step.zone]<0)return false;
+   }
+   return true;
   }
-  return true;
+  return payable(steps,available);
  }
  async function execute(rule,ctx){
   const {own,enemy,side,state,cards,pick,option,retire,stand,entries,motions}=ctx;
@@ -67,24 +71,15 @@ const MissionTextRuntime=(()=>{
    return true;
   }
   async function placeOrder(step) {
-   let sources = step.sources;
-   if (sources.includes('deck') && sources.length > 1) {
-    const range = await pick('オーダーを探す範囲', [
-     {label:'山札も探す',includeDeck:true},
-     {label:'山札以外から選ぶ',includeDeck:false}
-    ]);
-    if (!range) return false;
-    if (!range.includeDeck) sources = sources.filter(source => source !== 'deck');
-   }
-   const pool = sources.flatMap(zone => own[zone].flatMap((id,index) => {
+   const pool = step.sources.flatMap(zone => own[zone].flatMap((id,index) => {
     const found = card(id);
     const eligible = step.magicOnly ? metadata.isMagicOrder(found) : metadata.normalizeOrderSubtype(found).cardType === 'セットオーダー';
-    return eligible ? [option(id,index,zone,{label:found.name+'（'+placementZones[zone]+'）'})] : [];
+    return eligible ? [option(id,index,zone,{label:found.name+'（'+placementZones[zone]+'）',context:placementZones[zone]})] : [];
    }));
    const selected = [];
    for (let i=0;i<step.count;i++) {
     const choices = pool.filter(value => !selected.includes(value) &&
-      (!step.distinctNames || !selected.some(previous => card(previous.id).name === card(value.id).name)));
+      (!step.distinctNames || !selected.some(previous => normalizedName(card(previous.id).name) === normalizedName(card(value.id).name))));
     const choice = await pick('オーダーゾーンに置くカード '+(i+1)+'/'+step.count, choices, step.optional);
     if (!choice) {
      if (!step.optional) return false;
@@ -97,7 +92,8 @@ const MissionTextRuntime=(()=>{
     own.order.push({cardId:choice.id,rested:false});
     motions.push({side,id:choice.id,from:choice.zone,index:choice.index,to:'order',orderIndex:own.order.length-1});
    }
-   if (sources.includes('deck')) shuffleDeck();
+   const deckOnly = step.sources.length===1 && step.sources[0]==='deck';
+   if (deckOnly || selected.some(choice=>choice.zone==='deck')) shuffleDeck();
    return !step.drawIfHand || !selected.some(choice=>choice.zone==='hand') || draw(step.drawIfHand);
   }
   async function steps(list){
@@ -176,13 +172,41 @@ const MissionTextRuntime=(()=>{
     if(s.op==='searchOrder'){
      for(let i=0;i<s.count;i++){
       const choices=own.deck.map((id,index)=>option(id,index,'deck'))
-       .filter(choice=>metadata.normalizeOrderSubtype(card(choice.id)).orderSubtype===s.subtype);
+       .filter(choice=>{const order=metadata.normalizeOrderSubtype(card(choice.id));return metadata.isOrderCardType(order.cardType)&&order.orderSubtype?.split('/').includes(s.subtype);});
       const selected=await pick('山札から'+s.subtype+'カードを探す',choices,s.optional);
       if(!selected){if(!s.optional)return false;break;}
       own.hand.push(...own.deck.splice(selected.index,1));
-      motions.push({side,id:selected.id,from:'deck',to:'hand'});
+      motions.push({side,id:selected.id,from:'deck',to:'hand',reveal:true});
      }
      shuffleDeck();
+     continue;
+    }
+    if(s.op==='searchDeckOrderToDrop'){
+     for(let i=0;i<s.count;i++){
+      const choices=own.deck.map((id,index)=>option(id,index,'deck')).filter(o=>{
+       const order=metadata.normalizeOrderSubtype(card(o.id));
+       return metadata.isOrderCardType(order.cardType)&&order.orderSubtype?.split('/').some(type=>s.subtypes.includes(type));
+      });
+      const chosen=await pick('山札からドロップに置くカード',choices,s.optional);
+      if(!chosen){if(!s.optional)return false;break;}
+      own.drop.push(...own.deck.splice(chosen.index,1));
+      motions.push({side,id:chosen.id,from:'deck',index:chosen.index,to:'drop',pileIndex:own.drop.length-1});
+     }
+     shuffleDeck();continue;
+    }
+    if(s.op==='recoverDrop'){
+     for(let i=0;i<s.count;i++){
+      const vanguardNames=s.differentVanguard?ctx.names(own.field.vanguard):[];
+      const choices=own.drop.map((id,index)=>option(id,index,'drop')).filter(o=>
+       /ユニット/.test(card(o.id).cardType||'')&&Number(card(o.id).grade)===s.grade&&
+       normalizedName(card(o.id).name).includes(normalizedName(s.nameIncludes))&&
+       !vanguardNames.includes(normalizedName(card(o.id).name)));
+      if(!choices.length)break;
+      const chosen=await pick('ドロップから手札に加えるカード',choices);
+      if(!chosen)return false;
+      own.hand.push(...own.drop.splice(chosen.index,1));
+      motions.push({side,id:chosen.id,from:'drop',index:chosen.index,to:'hand'});
+     }
      continue;
     }
     if(s.op==='lookTopDiscard'){
@@ -201,12 +225,59 @@ const MissionTextRuntime=(()=>{
      shuffleDeck();
      continue;
     }
+    if(s.op==='lookRaceHandAndDrop'){
+     const count=Object.entries(own.field).filter(([slot,id])=>id&&!own.locked.has(slot)&&ctx.hasRace(id,s.countRace)).length;
+     const seen=own.deck.slice(0,count).map((id,index)=>option(id,index,'deck'));
+     if(seen.length){
+      const hand=await pick('山札の上から'+seen.length+'枚：手札に加えるカード1枚',seen);
+      if(!hand)return false;
+      const remaining=seen.filter(o=>o!==hand&&(ctx.hasRace(o.id,s.dropRace)||metadata.normalizeOrderSubtype(card(o.id)).cardType==='ノーマルオーダー'));
+      const drop=await pick('残りのカードからドロップに置くカード（1枚まで）',remaining,true);
+      const selected=drop?[hand,drop]:[hand];
+      for(const choice of selected.sort((a,b)=>b.index-a.index))own.deck.splice(choice.index,1);
+      own.hand.push(hand.id);
+      motions.push({side,id:hand.id,from:'deck',index:hand.index,to:'hand'});
+      if(drop){
+       own.drop.push(drop.id);
+       motions.push({side,id:drop.id,from:'deck',index:drop.index,to:'drop',pileIndex:own.drop.length-1});
+      }
+     }
+     shuffleDeck();continue;
+    }
     if(s.op==='unitPower'){
      const options=Object.entries(own.field).filter(([slot,id])=>id&&!own.locked.has(slot)&&/ユニット/.test(card(id).cardType||''))
        .map(([slot,id])=>option(id,null,'field',{slot}));
      const chosen=await pick('パワーを上げるユニット',options);
      if(!chosen)return false;
      add(chosen.slot,{power:s.amount,duration:'turn'});
+     continue;
+    }
+    if(s.op==='preventHit'){
+     const choices=Object.entries(own.field).filter(([slot,id])=>id&&!own.locked.has(slot))
+       .map(([slot,id])=>option(id,null,'field',{slot,required:true,preferred:slot===rule.targetSlot})).sort((a,b)=>Number(b.preferred)-Number(a.preferred));
+     if(choices.length){
+      const chosen=await pick('そのバトル中、ヒットされないユニットを選ぶ',choices);
+      if(!chosen)return false;
+      add(chosen.slot,{preventHit:true,duration:'battle'});
+     }
+     continue;
+    }
+    if(s.op==='discardIfHand'){
+     if(own.hand.length<s.min)continue;
+     for(let i=0;i<s.count&&own.hand.length;i++){
+      const chosen=await pick('手札から捨てるカードを選ぶ',own.hand.map((id,index)=>option(id,index,'hand',{required:true})));
+      if(!chosen)return false;
+      own.drop.push(...own.hand.splice(chosen.index,1));
+      motions.push({side,id:chosen.id,from:'hand',index:chosen.index,to:'drop',pileIndex:own.drop.length-1});
+     }
+     continue;
+    }
+    if(s.op==='chooseCost'){
+     const labels={soul:'ソウルブラスト',damage:'カウンターブラスト',energy:'エネルギーブラスト'};
+     const options=s.options.filter(cost=>canPayOpeningCosts([cost],own,cards));
+     if(!options.length)return false;
+     const choice=options.length===1?options[0]:(await pick('支払うコストを選択',options.map(cost=>({label:labels[cost.zone]+'('+cost.count+')',cost}))))?.cost;
+     if(!choice||!await steps([choice]))return false;
      continue;
     }
     if(s.op==='cost'){
@@ -252,7 +323,7 @@ const MissionTextRuntime=(()=>{
       const dest=await pick('外部カードをコールするサークル '+(i+1)+'/'+s.count,rear.filter(slot=>!own.locked.has(slot)&&!used.has(slot)&&compiler.matchesRow(s.row,slot)).map(slot=>({slot,side,label:slot})),s.optional);
       if(!dest){if(s.optional)break;return false;}used.add(dest.slot);
       retire(own,[dest.slot]);ctx.resetSlot(own,dest.slot);own.field[dest.slot]=selected.id;own.rested.delete(dest.slot);delete own.turnPower[dest.slot];delete own.critical[dest.slot];
-      motions.push({side,id:selected.id,from:'external',to:dest.slot,summon:true});entries.push({side,slot:dest.slot,id:selected.id});
+      motions.push({side,id:selected.id,from:'external',to:dest.slot,summon:true});entries.push({side,slot:dest.slot,id:selected.id,enterFrom:'external'});
      }continue;
     }
     if(s.op==='callRiddenSelf'){
@@ -270,7 +341,7 @@ const MissionTextRuntime=(()=>{
      own.rested.delete(dest.slot);
      delete own.turnPower[dest.slot];delete own.critical[dest.slot];
      motions.push({side,id:rule.id,from:'soul',index,to:dest.slot,summon:true});
-     entries.push({side,slot:dest.slot,id:rule.id});
+     entries.push({side,slot:dest.slot,id:rule.id,enterFrom:'soul'});
      continue;
     }
     if(s.op==='call'){
@@ -289,7 +360,7 @@ const MissionTextRuntime=(()=>{
       const dest=await pick('コールするサークル',rear.filter(slot=>!own.locked.has(slot)&&!destinations.has(slot)&&compiler.matchesRow(s.row,slot)).map(slot=>({slot,side,label:slot})));if(!dest)return false;destinations.add(dest.slot);
       retire(own,[dest.slot]);ctx.resetSlot(own,dest.slot);own.field[dest.slot]=x.id;own.rested.delete(dest.slot);delete own.turnPower[dest.slot];delete own.critical[dest.slot];
       motions.push({side,id:x.id,from:source,index:x.index,to:dest.slot,summon:true});
-      if(!rule.suppressCalledAuto)entries.push({side,slot:dest.slot,id:x.id});
+      if(!rule.suppressCalledAuto)entries.push({side,slot:dest.slot,id:x.id,enterFrom:source});
      }
      for(const x of [...selected].sort((a,b)=>b.index-a.index))own[source].splice(x.index,1);
      if(source==='deck')shuffleDeck();
@@ -327,6 +398,10 @@ const MissionTextRuntime=(()=>{
     if(s.op==='retireSelf'){
      if(rear.includes(rule.slot) && own.field[rule.slot]===rule.id && !own.locked.has(rule.slot))retire(own,[rule.slot]);
      continue;
+    }
+    if(s.op==='retireSelfCost'){
+     if(!rear.includes(rule.slot)||own.field[rule.slot]!==rule.id||own.locked.has(rule.slot))return false;
+     retire(own,[rule.slot]);continue;
     }
     if(s.op==='stats'){add(rule.slot,{...s});continue;}
     if(s.op==='gauge'){
