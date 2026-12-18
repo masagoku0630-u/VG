@@ -38,7 +38,9 @@ const BrowserData = {
     const age = Date.now() - Number(cached?.headers.get('X-Tcg-Cached-At'));
     const freshFor = 15 * 60 * 1000;
     const offlineFor = 24 * 60 * 60 * 1000;
-    if (cached && age >= 0 && age < freshFor) return cached;
+    // ページを再読み込みしたときは、期限内でも公開JSONの更新を確認する。
+    const reloading = globalThis.performance?.getEntriesByType?.('navigation')[0]?.type === 'reload';
+    if (!reloading && cached && age >= 0 && age < freshFor) return cached;
     const fallback = cached && age >= 0 && age < offlineFor ? cached : null;
 
     try {
