@@ -108,6 +108,17 @@ const JsonPublisher = (() => {
     return data;
   }
 
+  async function downloadFromSite(target, filename, prepare, format) {
+    const response = await requireResponse(await fetch(target, {cache: 'no-store'}));
+    const raw = await readJSON(response, filename);
+    const {data, json} = await preparePublication(raw, async (directory, name) => {
+      const part = await requireResponse(await fetch(new URL(directory + '/' + encodeURIComponent(name), target), {cache: 'no-store'}));
+      return readJSON(part, name);
+    }, prepare, format);
+    downloadJSON(game + '-' + filename, json);
+    return data;
+  }
+
   async function findFile({handle: selected, shared}, directory, name) {
     try {
       const workspace = shared ?? await isWorkspace(selected);
@@ -120,7 +131,7 @@ const JsonPublisher = (() => {
     }
   }
 
-  async function saveWithFolder(parts, prepare, format) {
+  async function saveWithFolder(parts, prepare, format, downloadOnFailure) {
     let selected;
     try { selected = await pickFolder(); }
     catch (error) {
@@ -128,14 +139,29 @@ const JsonPublisher = (() => {
       throw error;
     }
     const {parent, handle, shared} = await findFile(selected, ...parts);
+    let publication;
     let data;
     for (let attempt = 0; ; attempt++) {
       try {
-        data = await writeWithFolder(parent, handle, prepare, format);
+        const file = await handle.getFile();
+        if (!publication || !sameVersion(publication.file, file)) {
+          publication = undefined;
+          const raw = await readJSON(file);
+          publication = {...await preparePublication(raw, async (directory, name) => {
+            const chunkFolder = await parent.getDirectoryHandle(directory);
+            return readJSON(await (await chunkFolder.getFileHandle(name)).getFile());
+          }, prepare, format), file};
+        }
+        await writeWithFolder(handle, publication);
+        data = publication.data;
         break;
       } catch (error) {
         if (!['InvalidStateError', 'NotReadableError', 'NoModificationAllowedError'].includes(error.name)) throw error;
         if (attempt === 2) {
+          if (downloadOnFailure && publication) {
+            downloadJSON(game + '-' + parts[1], publication.json);
+            throw Error('保存先のファイルが使用中のため、更新済みJSONのダウンロードを開始しました。ダウンロードしたファイルで公開用JSONを更新できます。', {cause: error});
+          }
           throw Error('保存先のファイルが更新中か、別のアプリで使用されています。元のJSONを保護したまま保存を中止しました。', {cause: error});
         }
         await new Promise(resolve => setTimeout(resolve, 150 * (attempt + 1)));
@@ -148,20 +174,28 @@ const JsonPublisher = (() => {
     return data;
   }
 
-  async function writeWithFolder(parent, handle, prepare, format) {
-    const file = await handle.getFile();
-    const raw = await readJSON(file);
-    const {data, json} = await preparePublication(raw, async (directory, name) => {
-      const chunkFolder = await parent.getDirectoryHandle(directory);
-      return readJSON(await (await chunkFolder.getFileHandle(name)).getFile());
-    }, prepare, format);
+  function sameVersion(left, right) {
+    return left.lastModified === right.lastModified && left.size === right.size;
+  }
 
+  function downloadJSON(filename, json) {
+    const url = URL.createObjectURL(new Blob([json], {type: 'application/json'}));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  async function writeWithFolder(handle, {file, json}) {
     // 一時ファイルへの書き込みが成功したときだけ、ブラウザが元ファイルを置き換える。
     const writer = await handle.createWritable({mode: 'exclusive'});
     try {
       await writer.write(json);
       const latest = await handle.getFile();
-      if (file.lastModified !== latest.lastModified || file.size !== latest.size) {
+      if (!sameVersion(file, latest)) {
         throw new DOMException('処理中に保存先が更新されました。', 'InvalidStateError');
       }
       await writer.close();
@@ -169,10 +203,9 @@ const JsonPublisher = (() => {
       await writer.abort().catch(() => {});
       throw error;
     }
-    return data;
   }
 
-  async function publish(path, prepare, format = data => JSON.stringify(data, null, 2)) {
+  async function publish(path, prepare, format = data => JSON.stringify(data, null, 2), {downloadOnFailure = false, downloadOnly = false} = {}) {
     const target = new URL(path, root);
     const parts = path.split('/');
     if (parts.length !== 2 || !target.href.startsWith(root.href) || !parts[1].endsWith('.json')) {
@@ -180,9 +213,10 @@ const JsonPublisher = (() => {
     }
     if (destination) destination.textContent = '上書き先　' + game + '/' + path;
     const save = async () => {
+      if (downloadOnly) return downloadFromSite(target, parts[1], prepare, format);
       const data = await localPreview
         ? await saveWithPreview(target, parts[1], prepare, format)
-        : await saveWithFolder(parts, prepare, format);
+        : await saveWithFolder(parts, prepare, format, downloadOnFailure);
       if (typeof caches !== 'undefined') {
         await caches.open('tcg-public-data-v1').then(cache => cache.delete(target.href)).catch(() => {});
       }

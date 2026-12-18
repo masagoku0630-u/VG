@@ -144,11 +144,13 @@ document.addEventListener("submit", normalizeEffectInputs, true);
 
   function bindBackup(options) {
     const exportButton = document.getElementById("exportJsonButton");
+    const downloadButton = document.getElementById("downloadJsonButton");
     const importInput = document.getElementById("importJsonInput");
     if (exportButton) exportButton.textContent = "公開JSONに上書き保存";
-    async function exportJson() {
+    async function exportJson(downloadOnly = false) {
       if (exportButton.disabled) return;
       exportButton.disabled = true;
+      if (downloadButton) downloadButton.disabled = true;
       let db;
       try {
         const cards = await JsonPublisher.publish("VGカードリスト/" + options.fileName, async publishedCards => {
@@ -169,17 +171,20 @@ document.addEventListener("submit", normalizeEffectInputs, true);
           if (!cards.length) throw Error("カードが0件になるため、上書きを中止しました。");
           await CardCatalog.convertExportImages(cards);
           return cards;
-        }, cards => '[' + cards.map(card => JSON.stringify(card)).join(',\n') + ']');
-        alert("公開用JSONを上書きしました（" + cards.length + "件）。表示ページを再読み込みしてください。");
+        }, cards => '[' + cards.map(card => JSON.stringify(card)).join(',\n') + ']', {downloadOnFailure: true, downloadOnly});
+        alert(downloadOnly ? "公開用JSONのダウンロードを開始しました（" + cards.length + "件）。" :
+          "公開用JSONを上書きしました（" + cards.length + "件）。表示ページを再読み込みしてください。");
       } catch (error) {
         console.error(error);
         alert("公開JSONを更新できませんでした。\n" + (error.message || error));
       } finally {
         if (db && options.closeDatabase) db.close();
         exportButton.disabled = false;
+        if (downloadButton) downloadButton.disabled = false;
       }
     }
-    if (exportButton) exportButton.addEventListener("click", exportJson);
+    if (exportButton) exportButton.addEventListener("click", () => exportJson());
+    if (downloadButton) downloadButton.addEventListener("click", () => exportJson(true));
     if (importInput) importInput.addEventListener("change", async function () {
       const file = importInput.files[0];
       if (!file) return;
