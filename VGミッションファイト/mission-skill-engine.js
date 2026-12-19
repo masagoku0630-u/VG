@@ -301,7 +301,7 @@ const MissionSkillEngine = (() => {
       if (rule.event === 'normalOrder') own[rule.sourceZone].splice(rule.normalIndex, 1);
       let pendingTurns = [], battleEndSteps = [],guardianBonus=0;
       const option = (id, index, zone, extra = {}) => ({ id, index, zone, side, label: card(id).name || id, ...extra });
-      async function pick(title, options, optional = false) { if (!options.length) return null; const choice = await choose(title, options, optional); return options.includes(choice)&&!choice.disabled ? choice : null; }
+      async function pick(title, options, optional = false, finishLabel) { if (!options.length) return null; const choice = await choose(title, options, optional, finishLabel); return options.includes(choice)&&!choice.disabled ? choice : null; }
       async function spend(op, n) { for (let k = 0; k < n; k++) { const zone = op === 'sb' ? 'soul' : 'damage'; const opts = own[zone].map((id, index) => option(id, index, zone)).filter(o => op === 'sb' || !own.damageDown.has(o.index)); const x = await pick((op === 'sb' ? 'ソウルブラスト' : 'カウンターブラスト') + '：' + (k + 1) + '/' + n, opts); if (!x) return false; if (op === 'sb') { if(Number.isInteger(riddenSoulIndex)){if(x.index===riddenSoulIndex)riddenSoulIndex=null;else if(x.index<riddenSoulIndex)riddenSoulIndex--;} motions.push({ side, id: x.id, from: 'soul', to: 'drop' }); own.drop.push(...own.soul.splice(x.index, 1)); } else own.damageDown.add(x.index); } return true; }
       function retire(who, slots, to = 'drop', batch) {
         for (const slot of slots) {
@@ -321,7 +321,30 @@ const MissionSkillEngine = (() => {
       function stand(slot) {
         if (own.rested.delete(slot)) {motions.push({side,id:own.field[slot],slot,stand:true});if(slot==='vanguard'&&state.phase==='battle')own.vanguardStoodTurn=state.turnNumber;}
       }
-      async function calls(max, filter, bonus) { let total = 0; const grades = new Set(); for (let n = 0; n < max; n++) { const opts = own.drop.map((id, index) => option(id, index, 'drop')).filter(o => /ユニット/.test(card(o.id).cardType || '') && filter(card(o.id), total, grades)); const x = await pick('ドロップからコール（使わないで終了）', opts, true); if (!x) break; const slot = await pick('コールするサークル', rear.filter(s => !own.locked.has(s)).map(s => ({ slot: s, side, label: s }))); if (!slot) return false; own.drop.splice(x.index, 1); retire(own, [slot.slot]); resetSlot(own, slot.slot); motions.push({ side, id: x.id, from: 'drop', to: slot.slot, summon: true }); own.field[slot.slot] = x.id; entries.push({ side, slot: slot.slot, id: x.id }); own.rested.delete(slot.slot); own.turnPower[slot.slot] = bonus; total += Number(card(x.id).grade); grades.add(Number(card(x.id).grade)); } return true; }
+      async function calls(max, filter, bonus) {
+        let total = 0;
+        const grades = new Set();
+        for (let n = 0; n < max; n++) {
+          const opts = own.drop.map((id, index) => option(id, index, 'drop'))
+            .filter(o => /ユニット/.test(card(o.id).cardType || '') && filter(card(o.id), total, grades));
+          const finishLabel = n ? n + '枚でコールを確定' : 'コールせずに終了';
+          const x = await pick('ドロップからコール（最大'+max+'枚）', opts, true, finishLabel);
+          if (!x) break;
+          const slot = await pick('コールするサークル', rear.filter(s => !own.locked.has(s)).map(s => ({slot:s,side,label:s})));
+          if (!slot) return false;
+          own.drop.splice(x.index, 1);
+          retire(own, [slot.slot]);
+          resetSlot(own, slot.slot);
+          motions.push({side,id:x.id,from:'drop',to:slot.slot,summon:true});
+          own.field[slot.slot] = x.id;
+          entries.push({side,slot:slot.slot,id:x.id});
+          own.rested.delete(slot.slot);
+          own.turnPower[slot.slot] = bonus;
+          total += Number(card(x.id).grade);
+          grades.add(Number(card(x.id).grade));
+        }
+        return true;
+      }
       if (rule.kind === 'program') {
         const result = await runtime.execute(rule, { own, enemy, side, state, cards, pick, option, retire, stand, entries, resetSlot, grade, names, hasRace, motions, canRestOrder, protectedRear, canBind,
           power:slot=>getPower?.(original,slot)??Number(card(original.field[slot]).power||0),calledByVanguard,rezVanguard,hasMoon,isSentinel });

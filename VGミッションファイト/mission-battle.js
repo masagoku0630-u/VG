@@ -394,10 +394,13 @@ const MissionBattle = (() => {
           });
           who[finalZone].push(id);
           view.refreshPiles?.();
-          if(finalZone==='damage')await view.damagePlaced?.({side:who===state.player?'player':'opponent',id,index:who.damage.length-1});
+          if (finalZone === 'damage') {
+            await view.damagePlaced?.({side:who===state.player?'player':'opponent',id,index:who.damage.length-1});
+            if (who.damage.length >= 6) state.result = who === state.player ? '6ダメージで敗北' : 'ミッションクリア！';
+          }
           log.push(label + '：' + revealed.name + (finalZone === 'removed' ? '（除外）' : ''));
         }
-        if (!who.deck.length) state.result = who === player ? '山札切れで敗北' : '相手の山札切れ（6ダメージの目標は未達成）';
+        if (!state.result && !who.deck.length) state.result = who === state.player ? '山札切れで敗北' : '相手の山札切れ';
       }
       if (slot === 'vanguard'||player.rearDrive) {
         const drives = (skills?skills.drive(player,slot):Math.max(0,(Number(attacker.grade)>=3?2:1)+(player.driveDelta||0)));
@@ -421,7 +424,6 @@ const MissionBattle = (() => {
         const hits = 1 + (player.critical[slot] || 0);
         for (let n = 0; n < hits && !state.result; n++) {
           await check(opponent, 'damage', 'ダメージチェック');
-          if (opponent.damage.length >= 6) state.result = 'ミッションクリア！';
         }
       } else if (!state.result) log.push('アタックはヒットしませんでした。');
 
@@ -632,9 +634,6 @@ const MissionBattle = (() => {
       [player, opponent] = [opponent, player];
       try {
         const sequence = await attack(slot, boost, targetSlot, manualGuards, chooseTrigger, view);
-        if (state.player.damage.length >= 6) state.result = '6ダメージで敗北';
-        else if (state.result && !state.opponent.deck.length) state.result = '相手の山札切れ';
-        else if (state.result && !state.player.deck.length) state.result = '山札切れで敗北';
         if (sequence) {
           sequence.defendingSide = 'player';
           for (const check of sequence.checks) check.side = check.side === 'player' ? 'opponent' : 'player';

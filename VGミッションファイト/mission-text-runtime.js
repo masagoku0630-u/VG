@@ -465,7 +465,9 @@ const MissionTextRuntime=(()=>{
      const limit=s.optional?Math.min(s.count,destinationCount):s.count;
      for(let i=0;i<limit;i++){
       const opts=pool.filter(o=>!selected.includes(o)&&/ユニット/.test(card(o.id).cardType||'')&&(!s.normalNonSentinel||(card(o.id).cardType==='ノーマルユニット'&&!sentinel(card(o.id))))&&(s.maxGrade==null||Number(card(o.id).grade)<=s.maxGrade)&&(s.minGrade==null||Number(card(o.id).grade)>=s.minGrade)&&(!s.nameIncludes||normalizedName(card(o.id).name).includes(normalizedName(s.nameIncludes)))&&(!s.distinctNames||!names.has(normalizedName(card(o.id).name)))&&(!s.distinctGrade||!grades.has(Number(card(o.id).grade)))&&(!s.totalDamage||total+Number(card(o.id).grade)<=own.damage.length));
-      const x=await pick('コールするユニット '+(i+1)+'/'+s.count,opts,s.optional);if(!x){if(s.optional)break;return false;}
+       const finishLabel=s.optional&&s.count>1?(i?i+'枚でコールを確定':'コールせずに終了'):undefined;
+       const x=await pick('コールするユニット '+(i+1)+'/'+s.count,opts,s.optional,finishLabel);
+       if(!x){if(s.optional)break;return false;}
       selected.push(x);grades.add(Number(card(x.id).grade));names.add(normalizedName(card(x.id).name));total+=Number(card(x.id).grade);
      }
      const destinations=new Set();

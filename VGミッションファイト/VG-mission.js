@@ -348,12 +348,14 @@
     leaveFight('../VG-rule.html#mission-'+encodeURIComponent((training ? practiceSource : mission)?.id ?? 'preview'));
   }
   async function finish() {
+    const state = battle.state;
+    if (state.result === '相手の山札切れ') state.result = '相手の山札切れ（6ダメージの目標は未達成）';
     render();
-    const result = battle.state.result;
+    const result = state.result;
     if (result.startsWith('設定を確認')) {
       show('配置の確認',result,null);
     } else {
-      const won = result === 'ミッションクリア！' || (mission?.learn ? result.startsWith('相手の山札切れ') : result === '相手の山札切れ');
+      const won = result === 'ミッションクリア！' && state.opponent.damage.length >= 6;
       const completedFight=result==='ミッションクリア！' || result==='6ダメージで敗北' || result.includes('山札切れ');
       if(completedFight) await MissionLearning.complete(battle.state.learningId,battle.state.learningSteps,!won);
       const outcome = won ? 'win' : 'lose';
@@ -981,7 +983,9 @@
         const b = destination ? {x:destination.left+width/2,y:destination.top+height/2} : abilityPoint(side,to);
         const facing = side==='player'?0:180;
         const originAngle = facing + (source?.classList.contains('rested') ? 90 : 0);
-        const img=new Image();img.src=cards.get(id)?.image||backImage;img.alt='';img.className='ability-card-flight';
+        const img = new Image();
+        img.src = side === 'opponent' && to === 'hand' ? backImage : cards.get(id)?.image || backImage;
+        img.alt='';img.className='ability-card-flight';
         Object.assign(img.style,{position:'fixed',left:b.x+'px',top:b.y+'px',width:width+'px',height:height+'px',objectFit:'contain',pointerEvents:'none',zIndex:20});board.append(img);
         source?.remove();
         try{await img.animate([{transform:`translate(calc(-50% + ${a.x-b.x}px),calc(-50% + ${a.y-b.y}px)) rotate(${originAngle}deg)`},{transform:`translate(-50%,-50%) rotate(${facing}deg)`}],{duration:520,easing:'ease-in-out',fill:'forwards'}).finished;
@@ -1000,7 +1004,9 @@
         if (failure) throw failure.reason;
         const arrivals = new Map();
         for (const move of group) {
-          if (move.pileIndex !== undefined) arrivals.set(move.side+'|'+move.to,move);
+          if (move.pileIndex !== undefined && ['damage','drop','removed','bind','gauge'].includes(move.to)) {
+            arrivals.set(move.side+'|'+move.to,move);
+          }
         }
         for (const {side,to,id,pileIndex} of arrivals.values()) {
           const pile = battle.state[side][to];
@@ -1015,7 +1021,7 @@
     }
   }
   let skillBusy=false;
-  async function skillChoice(side,title,options,optional){
+  async function skillChoice(side,title,options,optional,finishLabel){
     if(!options.length)return null;
     if(side==='opponent')options=options.filter(o=>!o.disabled);
     if(!options.length)return null;
@@ -1029,7 +1035,7 @@
     return pickAbilityOption(title,'',options.map(option=>({
       label:option.label || option.slot, value:option, card:cards.get(option.id),disabled:option.disabled,
       context:option.disabled?'選択不可':option.context || (option.zone==='field'?MissionAbilities.slots[option.slot]:(multipleSources ? zoneNames[option.zone] : ''))
-    })),required?null:optional?'使わない':'キャンセル');
+    })),required?null:finishLabel ?? (optional?'使わない':'キャンセル'));
   }
   async function executeSkill(rule, onMotions){
     if(skillBusy)return false;skillBusy=true;
