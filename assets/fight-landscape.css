@@ -1,3 +1,37 @@
+.fight-viewport {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  overflow: hidden;
+  background: #020705;
+}
+
+.fight-viewport > iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.fight-viewport.is-mobile-fight {
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  bottom: auto;
+  height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  container-type: size;
+}
+
+@media (orientation: portrait) {
+  .fight-viewport.is-mobile-fight > iframe {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 100cqh;
+    height: 100cqw;
+    transform: translate(-50%, -50%) rotate(90deg);
+    transform-origin: center;
+  }
+}
+
 .fight-landscape {
   --turn-accent: #146b72;
   --turn-ink: #142d42;
@@ -57,6 +91,8 @@
   margin: 0;
   font-size: clamp(18px, 5vw, 23px);
 }
+
+.fight-landscape-hint { margin: 0; font-size: 13px; line-height: 1.5; }
 
 .fight-landscape-illustration {
   display: grid;

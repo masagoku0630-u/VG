@@ -1,4 +1,20 @@
 (() => {
+  const params = new URLSearchParams(location.search);
+  const insideFightViewport = window.frameElement?.parentElement?.classList.contains('fight-viewport');
+  const embeddedAbilityPreview = params.get('ability-preview') === '1' && window.parent !== window;
+  // 直接アクセス（「ゲームで覚える」を含む）も、スマホでは横長のビューポートに収める。
+  if (!insideFightViewport && !embeddedAbilityPreview && FightLandscape.applies()) {
+    const container = document.createElement('main');
+    const frame = FightLandscape.mountFrame(container, location.href, document.title);
+    document.body.replaceChildren(container);
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('message', event => {
+      if (event.source !== frame.contentWindow || event.origin !== location.origin || event.data?.type !== 'close-vg-mission') return;
+      const destination = new URL(event.data.url || '../VG-rule.html', location.href);
+      if (destination.origin === location.origin) location.assign(destination.href);
+    });
+    return;
+  }
   const field = document.querySelector('#field'), hand = document.querySelector('#hand');
   const dialog = document.querySelector('#detail'), title = document.querySelector('#detail-title');
   const image = document.querySelector('#detail-image'), info = document.querySelector('#detail-text');
@@ -20,6 +36,10 @@
   let mission, practiceSource, cards, battle, training = false;
   let abilityDemo = null;
   let learnReturn = '../VG-rule.html#game-title';
+  function leaveFight(url) {
+    if (insideFightViewport) window.parent.postMessage({type:'close-vg-mission', url}, location.origin);
+    else location.assign(url);
+  }
   function button(label, fn) {
     const el = document.createElement('button');
     el.type = 'button'; el.textContent = label; el.onclick = fn;
@@ -324,9 +344,8 @@
   const retry = document.querySelector('#mission-retry');
   retry.onclick = () => begin(training);
   function returnToMissionButton() {
-    if (mission?.learn) { location.assign(learnReturn); return; }
-    if (window.parent !== window) window.parent.postMessage({type:'close-vg-mission'},'*');
-    else location.assign('../VG-rule.html#mission-'+encodeURIComponent((training ? practiceSource : mission)?.id ?? 'preview'));
+    if (mission?.learn) { leaveFight(learnReturn); return; }
+    leaveFight('../VG-rule.html#mission-'+encodeURIComponent((training ? practiceSource : mission)?.id ?? 'preview'));
   }
   async function finish() {
     render();
@@ -1992,7 +2011,13 @@
   document.querySelector('#help').onclick=help;
   document.querySelector('#close').onclick=()=>dialog.close();
   dialog.onclick=e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();}};
-  document.querySelector('#return').onclick=e=>{if(window.parent!==window){e.preventDefault();window.parent.postMessage({type:'close-vg-mission'},'*');}};
+  for (const link of document.querySelectorAll('#return, #learn-return')) {
+    link.onclick = event => {
+      if (!insideFightViewport) return;
+      event.preventDefault();
+      leaveFight(link.href);
+    };
+  }
   const full=document.querySelector('#fullscreen');
   full.hidden=window.parent!==window||!document.documentElement.requestFullscreen;
   full.onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
@@ -2228,15 +2253,15 @@
   }
 
   (async()=>{
-    const params = new URLSearchParams(location.search);
-    if (params.get('ability-preview') === '1' && window.parent !== window) {
+    if (embeddedAbilityPreview) {
       startAbilityDemo();
       return;
     }
     const format = params.has('learn') ? LearnFormats.get(params.get('learn')) : null;
     if (format?.registeredDecks) {
       if (params.get('preview') !== '1') {
-        location.replace(learnReturn);
+        if (insideFightViewport) leaveFight(learnReturn);
+        else location.replace(learnReturn);
         return;
       }
       learnReturn = '../登録・開発/index.html';
@@ -2246,7 +2271,7 @@
       }
     }
     await FightLandscape.ready('vg', () => {
-      if (format) location.assign(learnReturn);
+      if (format) leaveFight(learnReturn);
       else document.querySelector('#return').click();
     });
     await AbilityBlocks.load().catch(error => console.warn(error.message));
@@ -2258,7 +2283,7 @@
       setup.oncancel=e=>{
         e.preventDefault();
         const back = setup.querySelector('#learn-back');
-        if (back.hidden) location.assign(learnReturn);
+        if (back.hidden) leaveFight(learnReturn);
         else back.click();
       };
       board.hidden = true;

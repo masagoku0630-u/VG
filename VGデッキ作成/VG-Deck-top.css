@@ -1732,6 +1732,22 @@ body:has(.character-popup-overlay) {
 .clan-selection-card:hover { border-color: #182b49; background: #eef3fa; }
 .nation-grid[hidden] { display: none; }
 @media (max-width: 600px) { .regulation-buttons { grid-template-columns: 1fr; } }
+
+@media (max-width: 600px) {
+  .page-title-section { padding-block: 28px; }
+  .creation-method-card { min-height: 0; }
+  .selection-section { margin-top: 36px; }
+  .character-popup { max-height: calc(100dvh - 30px); }
+  .character-popup-upper > .character-popup-image { min-height: 0; height: 230px; padding: 12px; }
+  .character-popup-upper > .character-popup-image img { max-height: 100%; }
+  .character-popup-name { font-size: 24px; overflow-wrap: anywhere; }
+  .deck-recipe-popup { max-height: calc(100dvh - 30px); padding: 48px 12px 16px; }
+  .deck-recipe-popup-card-list { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 8px; gap: 8px; }
+  .deck-recipe-popup-card-name, .trial-deck-character { white-space: normal; overflow-wrap: anywhere; }
+  .deck-recipe-popup-title { font-size: 19px; margin-right: 24px; overflow-wrap: anywhere; }
+  .saved-deck-filters label { max-width: 100%; }
+  .deck-card-detail-popup { max-height: 94dvh; }
+}
 #regulation-selection { margin-top: 30px; }
 #regulation-selection .regulation-summary { margin-top: 18px; text-align: center; font-weight: 700; color: #182b49; }
 #regulation-selection + #nation-selection { margin-top: 35px; }

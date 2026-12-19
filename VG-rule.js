@@ -100,7 +100,7 @@ const RULE_TERM_GROUPS = [
     }
     button.addEventListener("click", () => {
       const overlay=document.createElement('div');overlay.className='mission-screen';
-      const frame=document.createElement('iframe');frame.title=mission.title;frame.src=mission.url;frame.allow='fullscreen';overlay.append(frame);document.body.append(overlay);
+      const frame=FightLandscape.mountFrame(overlay,mission.url,mission.title);document.body.append(overlay);
       const oldOverflow=document.body.style.overflow;document.body.style.overflow='hidden';
       // スマホ向け表示では、端末の向きを案内画面で切り替えられるようにする。
       if(!FightLandscape.applies()&&overlay.requestFullscreen)overlay.requestFullscreen().catch(()=>{});

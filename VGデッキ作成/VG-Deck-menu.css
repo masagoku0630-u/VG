@@ -107,3 +107,23 @@
 
 .editor-header .editor-home{color:white;border:1px solid currentColor;border-radius:6px;padding:.45em .65em;text-align:center;font-weight:bold;line-height:1.25}
 @media(max-width:768px){.editor-header .editor-home{flex:0 1 7em;min-width:0;font-size:12px}.editor-header .header-inner{flex-wrap:wrap}}
+
+@media (max-width: 768px) {
+  .editor-header .header-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    height: auto;
+    min-height: 65px;
+    padding: 8px 12px;
+    gap: 5px 12px;
+  }
+  .editor-header .portfolio-notice { justify-self: end; }
+  .editor-header #headerDeckCount { margin-left: 0; }
+  .editor-header .editor-home { justify-self: end; }
+  .deck-editor { margin-top: 22px; padding-inline: 12px; }
+  .deck-toolbar > label { min-width: 0; max-width: 100%; }
+  .deck-editor #deckName { display: block; width: 100%; margin-top: 6px; }
+  .deck-editor select { font-size: 16px; }
+  .deck-summary { grid-template-columns: minmax(0, 1fr); }
+  .deck-review { max-height: 92dvh; }
+}

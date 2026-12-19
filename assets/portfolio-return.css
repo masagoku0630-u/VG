@@ -32,7 +32,7 @@
 .portfolio-return-footer .portfolio-return:hover,
 .home-footer .portfolio-return:hover { background: #f4ebff; }
 
-@media (max-width: 768px) {
+@media (max-width: 768px), (max-width: 1100px) and (any-pointer: coarse) {
   .site-header .global-nav.is-open a.portfolio-return,
   .site-header .global-nav.is-open a.game-selection-link { display: flex; }
 }

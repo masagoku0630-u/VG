@@ -65,3 +65,13 @@ a:focus-visible, button:focus-visible { outline: 3px solid #e9ac20; outline-offs
 @media (prefers-reduced-motion: reduce) {
   .hero-layer { transition: none; }
 }
+
+@media (max-width: 600px) {
+  .hero-inner, .home-content, .home-footer { width: calc(100% - 28px); }
+  .hero-copy, .release-info, .tool-card { min-width: 0; }
+  .release-card { grid-template-columns: minmax(86px, 32%) minmax(0, 1fr); }
+  .release-info h3 { overflow-wrap: anywhere; }
+  .tools-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .tool-card h3 { white-space: normal; gap: 4px; }
+  .tool-card p br { display: none; }
+}
