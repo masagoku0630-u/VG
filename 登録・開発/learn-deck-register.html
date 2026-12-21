@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="ja">
+
 <head>
   <meta charset="utf-8">
   <base href="../VGミッションファイト/">
@@ -8,26 +9,49 @@
   <title>ゲームで覚える用デッキ登録 | ヴァンガード</title>
   <link rel="stylesheet" href="../admin.css">
   <style>
-    #learn-character-editor label { display: block; margin-block: .75rem; }
-    #learn-character-editor textarea { display: block; width: min(100%, 42rem); box-sizing: border-box; font: inherit; }
-    .learn-character-preview { display: block; max-width: 12rem; max-height: 14rem; object-fit: contain; }
-    .learn-character-preview[hidden] { display: none; }
-    .learn-character-profile { margin-block: 1rem; }
+    #learn-character-editor label {
+      display: block;
+      margin-block: .75rem;
+    }
+
+    #learn-character-editor textarea {
+      display: block;
+      width: min(100%, 42rem);
+      box-sizing: border-box;
+      font: inherit;
+    }
+
+    .learn-character-preview {
+      display: block;
+      max-width: 12rem;
+      max-height: 14rem;
+      object-fit: contain;
+    }
+
+    .learn-character-preview[hidden] {
+      display: none;
+    }
+
+    .learn-character-profile {
+      margin-block: 1rem;
+    }
   </style>
 
   <script src="../assets/card-catalog.js?v=revalidate-on-reload"></script>
-<script src="../assets/json-publisher.js" data-game="VG"></script></head>
+  <script src="../assets/json-publisher.js" data-game="VG"></script>
+</head>
+
 <body>
   <main>
     <a href="../登録・開発/index.html">登録・開発トップへ戻る</a>
     <h1>ゲームで覚える用デッキ登録</h1>
     <form id="learn-deck-new">
       <p><label>レギュレーション
-        <select id="regulation" name="regulation">
-          <option>Vスタンダード</option>
-          <option>Pスタンダード</option>
-        </select>
-      </label></p>
+          <select id="regulation" name="regulation">
+            <option>Vスタンダード</option>
+            <option>Pスタンダード</option>
+          </select>
+        </label></p>
       <p><label>クラン <select id="clan" name="clan" required></select></label></p>
       <button type="submit">デッキを作る</button>
     </form>
@@ -73,4 +97,5 @@
   <script src="learn-dialogue.js"></script>
   <script src="learn-deck-register.js"></script>
 </body>
+
 </html>

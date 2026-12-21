@@ -89,7 +89,7 @@ const RULE_TERM_GROUPS = [
     const button = document.createElement("button");
     button.type = "button";
     button.className = "rules-button";
-    button.id='mission-'+(mission.id ?? 'preview');
+    button.id = 'mission-' + (mission.id ?? 'preview');
     const label = document.createElement("strong");
     label.textContent = mission.title;
     button.append(label);
@@ -99,33 +99,33 @@ const RULE_TERM_GROUPS = [
       button.append(note);
     }
     button.addEventListener("click", () => {
-      const overlay=document.createElement('div');overlay.className='mission-screen';
-      const frame=FightLandscape.mountFrame(overlay,mission.url,mission.title);document.body.append(overlay);
-      const oldOverflow=document.body.style.overflow;document.body.style.overflow='hidden';
+      const overlay = document.createElement('div'); overlay.className = 'mission-screen';
+      const frame = FightLandscape.mountFrame(overlay, mission.url, mission.title); document.body.append(overlay);
+      const oldOverflow = document.body.style.overflow; document.body.style.overflow = 'hidden';
       // スマホ向け表示では、端末の向きを案内画面で切り替えられるようにする。
-      if(!FightLandscape.applies()&&overlay.requestFullscreen)overlay.requestFullscreen().catch(()=>{});
-      const close=async()=>{window.removeEventListener('message',receive);if(document.fullscreenElement===overlay)await document.exitFullscreen().catch(()=>{});overlay.remove();document.body.style.overflow=oldOverflow;const target=document.getElementById(button.id);if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'});}};
-      const receive=e=>{if(e.source===frame.contentWindow&&e.data?.type==='close-vg-mission')close();};window.addEventListener('message',receive);
+      if (!FightLandscape.applies() && overlay.requestFullscreen) overlay.requestFullscreen().catch(() => { });
+      const close = async () => { window.removeEventListener('message', receive); if (document.fullscreenElement === overlay) await document.exitFullscreen().catch(() => { }); overlay.remove(); document.body.style.overflow = oldOverflow; const target = document.getElementById(button.id); if (target) { target.focus({ preventScroll: true }); target.scrollIntoView({ block: 'nearest' }); } };
+      const receive = e => { if (e.source === frame.contentWindow && e.data?.type === 'close-vg-mission') close(); }; window.addEventListener('message', receive);
     });
     missionGrid.append(button);
   }
-  let refreshVersion=0;
-  async function refreshMissions(){
-    const version=++refreshVersion;
-    try{
-      const data=await MissionData.load();if(version!==refreshVersion)return;
-      const focusId=missionGrid.contains(document.activeElement)?document.activeElement.id:null;
+  let refreshVersion = 0;
+  async function refreshMissions() {
+    const version = ++refreshVersion;
+    try {
+      const data = await MissionData.load(); if (version !== refreshVersion) return;
+      const focusId = missionGrid.contains(document.activeElement) ? document.activeElement.id : null;
       missionGrid.replaceChildren();
-      if(!data.missions.length){addMissionButton({title:'盤面プレビュー',url:'VGミッションファイト/VG-mission.html',note:'ミッションはまだ登録されていません'});return;}
-      data.missions.forEach(mission=>addMissionButton({id:mission.id,title:mission.title,url:'VGミッションファイト/VG-mission.html?mission='+encodeURIComponent(mission.id)}));
-      const target=document.getElementById(focusId || location.hash.slice(1));
-      if(target && missionGrid.contains(target)){target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'});}
-    }catch(error){if(version!==refreshVersion)return;const message=document.createElement('p');message.setAttribute('role','status');message.textContent='ミッションを読み込めません。設定画面でJSONを読み込んでください。';missionGrid.replaceChildren(message);}
+      if (!data.missions.length) { addMissionButton({ title: '盤面プレビュー', url: 'VGミッションファイト/VG-mission.html', note: 'ミッションはまだ登録されていません' }); return; }
+      data.missions.forEach(mission => addMissionButton({ id: mission.id, title: mission.title, url: 'VGミッションファイト/VG-mission.html?mission=' + encodeURIComponent(mission.id) }));
+      const target = document.getElementById(focusId || location.hash.slice(1));
+      if (target && missionGrid.contains(target)) { target.focus({ preventScroll: true }); target.scrollIntoView({ block: 'nearest' }); }
+    } catch (error) { if (version !== refreshVersion) return; const message = document.createElement('p'); message.setAttribute('role', 'status'); message.textContent = 'ミッションを読み込めません。設定画面でJSONを読み込んでください。'; missionGrid.replaceChildren(message); }
   }
   refreshMissions();
-  window.addEventListener('pageshow',refreshMissions);
-  window.addEventListener('focus',refreshMissions);
-  window.addEventListener('storage',event=>{if(event.key==='vg.missions.v1'||event.key===null)refreshMissions();});
+  window.addEventListener('pageshow', refreshMissions);
+  window.addEventListener('focus', refreshMissions);
+  window.addEventListener('storage', event => { if (event.key === 'vg.missions.v1' || event.key === null) refreshMissions(); });
   const dialog = document.querySelector(".rules-dialog");
   document.querySelectorAll("[data-rule]").forEach(button => {
     button.addEventListener("click", () => {
@@ -150,7 +150,7 @@ const RULE_TERM_GROUPS = [
   dialog.addEventListener("click", event => {
     const rect = dialog.getBoundingClientRect();
     if (event.target === dialog && (event.clientX < rect.left || event.clientX > rect.right ||
-        event.clientY < rect.top || event.clientY > rect.bottom)) dialog.close();
+      event.clientY < rect.top || event.clientY > rect.bottom)) dialog.close();
   });
   dialog.addEventListener("close", () => { document.body.style.overflow = ""; });
 })();

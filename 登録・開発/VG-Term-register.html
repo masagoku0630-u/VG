@@ -7,10 +7,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>カード別・能力処理設定</title>
   <link rel="stylesheet" href="VG-Term-register.css?v=ai-vocabulary-table">
-<meta name="robots" content="noindex,nofollow"><script src="../assets/card-catalog.js?v=revalidate-on-reload" data-card-folder="../VGカードリスト/"></script>
-  <script src="../assets/json-publisher.js" data-game="VG"></script></head>
+  <meta name="robots" content="noindex,nofollow">
+  <script src="../assets/card-catalog.js?v=revalidate-on-reload" data-card-folder="../VGカードリスト/"></script>
+  <script src="../assets/json-publisher.js" data-game="VG"></script>
+</head>
 
-<body><nav aria-label="管理用ナビゲーション" style="padding:12px 20px"><a href="../登録・開発/index.html">登録・開発トップへ</a></nav>
+<body>
+  <nav aria-label="管理用ナビゲーション" style="padding:12px 20px"><a href="../登録・開発/index.html">登録・開発トップへ</a></nav>
   <main>
     <h1>カード別・能力処理設定</h1>
     <section id="ai-vocab-editor" class="quick" aria-labelledby="ai-vocab-heading">
@@ -19,7 +22,8 @@
         <form id="ai-vocab-form">
           <label>用語<input id="ai-vocab-term" list="ai-vocab-options" required></label>
           <datalist id="ai-vocab-options"></datalist>
-          <label>意味・処理<textarea id="ai-vocab-meaning" rows="3" required placeholder="例：ソウルから指定枚数のカードをドロップに置く。"></textarea></label>
+          <label>意味・処理<textarea id="ai-vocab-meaning" rows="3" required
+              placeholder="例：ソウルから指定枚数のカードをドロップに置く。"></textarea></label>
           <button type="submit" id="ai-vocab-save">AIに用語を登録</button>
           <p id="ai-vocab-status" role="status"></p>
           <p>登録した意味は能力解釈で自動参照されます。</p>
@@ -28,7 +32,12 @@
           <h3 id="ai-vocab-count">AIが参照する用語一覧</h3>
           <div id="ai-vocab-table-wrap" tabindex="0" role="region" aria-labelledby="ai-vocab-count">
             <table id="ai-vocab-table">
-              <thead><tr><th scope="col">用語</th><th scope="col">意味・処理</th></tr></thead>
+              <thead>
+                <tr>
+                  <th scope="col">用語</th>
+                  <th scope="col">意味・処理</th>
+                </tr>
+              </thead>
               <tbody id="ai-vocab-list"></tbody>
             </table>
           </div>
@@ -41,15 +50,36 @@
       <label class="ability-name-only"><input id="ability-card-name-only" type="checkbox">カード名のみ参照</label>
       <details id="ability-card-filters" open>
         <summary>カードの絞り込み</summary>
-        <label>収録弾・商品<select id="ability-pack-filter"><option value="">すべての弾・商品</option></select></label>
-        <fieldset><legend>レギュレーション</legend><div id="ability-regulation-buttons" class="ability-filter-buttons"></div></fieldset>
-        <fieldset><legend id="ability-affiliation-label">国家</legend><div id="ability-affiliation-buttons" class="ability-filter-buttons"></div></fieldset>
-        <fieldset><legend>グレード</legend><div id="ability-grade-buttons" class="ability-filter-buttons"></div></fieldset>
-        <fieldset><legend>カードの種類</legend><div id="ability-type-buttons" class="ability-filter-buttons"></div></fieldset>
-        <fieldset><legend>トリガーの種類</legend><div id="ability-trigger-buttons" class="ability-filter-buttons"></div></fieldset>
+        <label>収録弾・商品<select id="ability-pack-filter">
+            <option value="">すべての弾・商品</option>
+          </select></label>
+        <fieldset>
+          <legend>レギュレーション</legend>
+          <div id="ability-regulation-buttons" class="ability-filter-buttons"></div>
+        </fieldset>
+        <fieldset>
+          <legend id="ability-affiliation-label">国家</legend>
+          <div id="ability-affiliation-buttons" class="ability-filter-buttons"></div>
+        </fieldset>
+        <fieldset>
+          <legend>グレード</legend>
+          <div id="ability-grade-buttons" class="ability-filter-buttons"></div>
+        </fieldset>
+        <fieldset>
+          <legend>カードの種類</legend>
+          <div id="ability-type-buttons" class="ability-filter-buttons"></div>
+        </fieldset>
+        <fieldset>
+          <legend>トリガーの種類</legend>
+          <div id="ability-trigger-buttons" class="ability-filter-buttons"></div>
+        </fieldset>
         <button type="button" id="ability-filter-reset">条件をリセット</button>
       </details>
-      <label>表示対象<select id="ability-filter"><option value="all">すべて</option><option value="pending">未処理</option><option value="done">処理済み</option></select></label>
+      <label>表示対象<select id="ability-filter">
+          <option value="all">すべて</option>
+          <option value="pending">未処理</option>
+          <option value="done">処理済み</option>
+        </select></label>
       <p id="ability-load-status" role="status"></p>
       <label>別のカードJSONを読み込む<input id="ability-card-file" type="file" accept=".json"></label>
       <div id="ability-card-results"></div>
@@ -62,22 +92,45 @@
           <p id="ability-block-match"></p>
           <details id="ability-timing-settings" hidden>
             <summary>発動タイミングの登録</summary>
-            <p>原文からタイミングを読み取れない場合に、発動する部分と対応するファイトのタイミングを設定できます。「手札から」などの追加条件も含めて、意味が一致する項目を選んでください。該当する項目がない場合はゲーム側の対応が必要です。</p>
+            <p>
+              原文からタイミングを読み取れない場合に、発動する部分と対応するファイトのタイミングを設定できます。「手札から」などの追加条件も含めて、意味が一致する項目を選んでください。該当する項目がない場合はゲーム側の対応が必要です。
+            </p>
             <label>原文の発動部分<input id="ability-timing-phrase" type="text" placeholder="例：登場時"></label>
-            <label>ファイトでの発動タイミング<select id="ability-timing-event"><option value="">原文・共通登録から自動判定</option></select></label>
+            <label>ファイトでの発動タイミング<select id="ability-timing-event">
+                <option value="">原文・共通登録から自動判定</option>
+              </select></label>
             <div id="ability-ride-target" hidden>
               <label>ライド先のカード名（任意）<input id="ability-ride-name" type="text" placeholder="例：ベルクレア"></label>
-              <label>カード名の条件<select id="ability-ride-name-mode"><option value="contains">名前に含む</option><option value="exact">完全一致</option></select></label>
-              <label>ライド先のグレード<select id="ability-ride-grade"><option value="">指定なし</option><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="10">10</option><option value="11">11</option></select></label>
-              <label>グレードの条件<select id="ability-ride-grade-mode"><option value="exact">指定のグレード</option><option value="atLeast">指定のグレード以上</option></select></label>
+              <label>カード名の条件<select id="ability-ride-name-mode">
+                  <option value="contains">名前に含む</option>
+                  <option value="exact">完全一致</option>
+                </select></label>
+              <label>ライド先のグレード<select id="ability-ride-grade">
+                  <option value="">指定なし</option>
+                  <option value="0">0</option>
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                  <option value="3">3</option>
+                  <option value="4">4</option>
+                  <option value="5">5</option>
+                  <option value="10">10</option>
+                  <option value="11">11</option>
+                </select></label>
+              <label>グレードの条件<select id="ability-ride-grade-mode">
+                  <option value="exact">指定のグレード</option>
+                  <option value="atLeast">指定のグレード以上</option>
+                </select></label>
             </div>
             <button type="button" id="ability-timing-save">発動タイミングを保存</button>
             <p id="ability-timing-status" role="status"></p>
           </details>
-          <label>処理内容<textarea id="ability-block-notes" required aria-describedby="ability-input-plan"></textarea></label>
+          <label>処理内容<textarea id="ability-block-notes" required
+              aria-describedby="ability-input-plan"></textarea></label>
           <div class="ability-input-example">
             <strong>入力例（ヴァルガの自動能力）</strong>
-            <p>【自】【(V)】【ターン1回】：このユニットがヴァンガードにアタックした時、【コスト】[【カウンターブラスト】(1)]することで、あなたと相手の、前列のリアガードすべてを退却させ、そのターン中、このユニットのパワー＋10000。そのバトル終了時、このユニットを【スタンド】させ、そのターン中、ドライブ－2。</p>
+            <p>
+              【自】【(V)】【ターン1回】：このユニットがヴァンガードにアタックした時、【コスト】[【カウンターブラスト】(1)]することで、あなたと相手の、前列のリアガードすべてを退却させ、そのターン中、このユニットのパワー＋10000。そのバトル終了時、このユニットを【スタンド】させ、そのターン中、ドライブ－2。
+            </p>
           </div>
           <button type="button" id="ability-block-copy-source">原文を入力</button>
           <p id="ability-input-plan" role="status"></p>
@@ -107,7 +160,8 @@
       <label>用語・カード別登録を読み込む<input id="vocab-import" type="file" accept=".json"></label>
       <p id="ability-sync-status" role="status"></p>
     </section>
-    <details id="vocab-editor"><summary>詳細設定（用語辞書の編集）</summary>
+    <details id="vocab-editor">
+      <summary>詳細設定（用語辞書の編集）</summary>
       <p>カウンターブラストなどの基本用語は登録済みです。既存の辞書を編集するときに使用します。</p>
       <label>用語<input id="vocab-term" list="vocab-options"></label><datalist id="vocab-options"></datalist>
       <label>意味<input id="vocab-meaning" placeholder="例：バインドゾーンに置く"></label>
@@ -115,52 +169,59 @@
       <button type="button" id="vocab-save">用語を共通登録</button>
       <p id="vocab-save-status" role="status"></p>
     </details>
-    <details id="legacy-term-editor"><summary>従来の詳細フォーム：カード移動・表裏の処理を設定する</summary><p>上のカード別登録とは別の用語処理設定です。従来の設定を編集する場合に開いてください。</p>
-    <p>用語の意味と処理を共通登録します。保存後、次に開くファイトに反映されます。</p>
-    <p>枚数は「①」「１」「(2)」「【3】」にも対応。発動条件や能力全体の文章解釈は別途必要です。</p>
-    <label>登録済み用語<select id="saved">
-        <option value="">新規登録</option>
-      </select></label>
-    <section class="quick">
-      <h2>① よく使う処理から選ぶ</h2>
-      <p>ボタンを押すと設定が入ります。新しい用語は、近い処理を選んで名前を変更できます。登録済みの同名用語は現在の設定を開きます。</p>
-      <div id="presets"></div>
-    </section>
-    <form id="editor"><label>用語名<input id="name" required></label>
-      <details>
-        <summary>別の呼び方も登録する（任意）</summary><label>別表記（1行ずつ）<textarea id="aliases"></textarea></label>
-      </details>
-      <label>枚数の指定<select id="number">
-          <option value="suffix">用語の後ろの数字を参照する</option>
-          <option value="fixed">固定枚数</option>
-        </select></label><label>固定枚数<input id="amount" type="number" min="1" max="100" value="1" required></label>
-      <h2>② 内容を確認して保存</h2>
-      <p id="summary" class="summary" aria-live="polite"></p>
-      <details id="advanced">
-        <summary>詳細設定・独自の処理を作る</summary>
-        <p>処理の順番や移動先を変更できます。</p>
-        <div id="steps"></div><button type="button" id="add">＋ 処理を追加</button>
-      </details><button>保存する</button><button type="button" id="new">新規用語</button><button type="button"
-        id="delete">この用語を削除</button>
-    </form>
-    <h2>読み取りテスト</h2><textarea id="sample" placeholder="例：カウンターブラスト①、ソウルブラスト(2)"></textarea><button
-      id="test">保存前の設定で試す</button>
-    <pre id="result"></pre>
-    <h2>JSON</h2><button id="export">公開JSONに上書き保存</button><label>JSONから一覧を置き換える<input id="import" type="file"
-        accept=".json"></label>
-    <p>登録した用語は「公開JSONに上書き保存」で公開用ファイルに反映できます。</p>
-    <p id="status" role="status"></p></details><a href="../VG-rule.html">ルール紹介に戻る</a>
+    <details id="legacy-term-editor">
+      <summary>従来の詳細フォーム：カード移動・表裏の処理を設定する</summary>
+      <p>上のカード別登録とは別の用語処理設定です。従来の設定を編集する場合に開いてください。</p>
+      <p>用語の意味と処理を共通登録します。保存後、次に開くファイトに反映されます。</p>
+      <p>枚数は「①」「１」「(2)」「【3】」にも対応。発動条件や能力全体の文章解釈は別途必要です。</p>
+      <label>登録済み用語<select id="saved">
+          <option value="">新規登録</option>
+        </select></label>
+      <section class="quick">
+        <h2>① よく使う処理から選ぶ</h2>
+        <p>ボタンを押すと設定が入ります。新しい用語は、近い処理を選んで名前を変更できます。登録済みの同名用語は現在の設定を開きます。</p>
+        <div id="presets"></div>
+      </section>
+      <form id="editor"><label>用語名<input id="name" required></label>
+        <details>
+          <summary>別の呼び方も登録する（任意）</summary><label>別表記（1行ずつ）<textarea id="aliases"></textarea></label>
+        </details>
+        <label>枚数の指定<select id="number">
+            <option value="suffix">用語の後ろの数字を参照する</option>
+            <option value="fixed">固定枚数</option>
+          </select></label><label>固定枚数<input id="amount" type="number" min="1" max="100" value="1" required></label>
+        <h2>② 内容を確認して保存</h2>
+        <p id="summary" class="summary" aria-live="polite"></p>
+        <details id="advanced">
+          <summary>詳細設定・独自の処理を作る</summary>
+          <p>処理の順番や移動先を変更できます。</p>
+          <div id="steps"></div><button type="button" id="add">＋ 処理を追加</button>
+        </details><button>保存する</button><button type="button" id="new">新規用語</button><button type="button"
+          id="delete">この用語を削除</button>
+      </form>
+      <h2>読み取りテスト</h2><textarea id="sample" placeholder="例：カウンターブラスト①、ソウルブラスト(2)"></textarea><button
+        id="test">保存前の設定で試す</button>
+      <pre id="result"></pre>
+      <h2>JSON</h2><button id="export">公開JSONに上書き保存</button><label>JSONから一覧を置き換える<input id="import" type="file"
+          accept=".json"></label>
+      <p>登録した用語は「公開JSONに上書き保存」で公開用ファイルに反映できます。</p>
+      <p id="status" role="status"></p>
+    </details><a href="../VG-rule.html">ルール紹介に戻る</a>
   </main>
   <script src="ability-vocabulary-data.js?v=kakugetsu-marker"></script>
   <script src="ability-vocabulary.js?v=ai-vocabulary-register"></script>
   <script src="ability-terms.js"></script>
   <dialog id="ability-preview" aria-labelledby="ability-preview-title">
-    <header><h2 id="ability-preview-title">盤面で処理を確認</h2><form method="dialog"><button>登録画面に戻る</button></form></header>
+    <header>
+      <h2 id="ability-preview-title">盤面で処理を確認</h2>
+      <form method="dialog"><button>登録画面に戻る</button></form>
+    </header>
     <details>
       <summary>処理メモと実際に使う能力文</summary>
       <p><strong id="ability-preview-notes-label">保存した処理内容</strong><br><span id="ability-preview-notes"></span></p>
       <p id="ability-preview-original"><strong>カードの原文</strong><br><span id="ability-preview-text"></span></p>
-      <p id="ability-preview-override" hidden><strong id="ability-preview-execution-label">実行に使う登録文</strong><br><span id="ability-preview-execution"></span></p>
+      <p id="ability-preview-override" hidden><strong id="ability-preview-execution-label">実行に使う登録文</strong><br><span
+          id="ability-preview-execution"></span></p>
     </details>
     <label hidden>発動する能力 <select id="ability-preview-variant"></select></label>
     <div id="ability-preview-board"></div>
