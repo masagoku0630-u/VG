@@ -6,20 +6,20 @@ const missionStories = {
   '01': {
     background: '',
     actors: [
-      {name:'員弁ナオ', image:'../VGデッキ作成/キャラクター画像/員弁ナオ/員弁ナオ.webp', y:6, height:130},
+      { name: '員弁ナオ', image: '../VGデッキ作成/キャラクター画像/員弁ナオ/員弁ナオ.webp', y: 6, height: 130 },
     ],
     lines: [
-      {speaker:'員弁ナオ', text:'よし、来たね。じゃあ始めよう!'},
+      { speaker: '員弁ナオ', text: 'よし、来たね。じゃあ始めよう!' },
     ],
     // WIN・LOSEの後の会話。actors と background は省略すると開始時の設定を使用。
     win: {
       lines: [
-        {speaker:'員弁ナオ', text:'そこまで読んでたんだ。いいファイトだったよ！'}
+        { speaker: '員弁ナオ', text: 'そこまで読んでたんだ。いいファイトだったよ！' }
       ]
     },
     lose: {
       lines: [
-        {speaker:'員弁ナオ', text:'惜しかったね。'}
+        { speaker: '員弁ナオ', text: '惜しかったね。' }
       ]
     }
   }
@@ -27,5 +27,5 @@ const missionStories = {
 // 名前ごとに、問いかけ・再挑戦の返事・戻る時の返事を設定。
 // 各 win / lose に choiceSpeaker を指定すると、最後の話者以外にも変更できる。
 const missionChoiceLines = {
-  '員弁ナオ': {question:'もう一度挑戦する？', retry:'そう来なくっちゃ！', leave:'また挑戦してね！'}
+  '員弁ナオ': { question: 'もう一度挑戦する？', retry: 'そう来なくっちゃ！', leave: 'また挑戦してね！' }
 };

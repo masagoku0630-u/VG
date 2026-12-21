@@ -20,12 +20,12 @@
   const exactMatches = new Map();
   const blocks = new Map();
   const rules = card => {
-    const grouped=new Map();
-    for(const rule of MissionTextCompiler.compile(card.effect,registrations)){
-      if(!grouped.has(rule.text))grouped.set(rule.text,[]);
+    const grouped = new Map();
+    for (const rule of MissionTextCompiler.compile(card.effect, registrations)) {
+      if (!grouped.has(rule.text)) grouped.set(rule.text, []);
       grouped.get(rule.text).push(rule);
     }
-    return [...grouped.values()].map(variants=>({...(variants.find(rule=>!rule.ok)||variants[0]),variants}));
+    return [...grouped.values()].map(variants => ({ ...(variants.find(rule => !rule.ok) || variants[0]), variants }));
   };
   const executable = rows => rows.length > 0 && rows.every(rule => rule.ok);
   function done(card) {
@@ -34,16 +34,16 @@
   }
   const source = () => blocks.get(selected)?.[blockIndex];
   const normalizeSearch = text => text.normalize('NFKC').toLowerCase();
-  const filters = {format:'', affiliations:[], grades:[], cardTypes:[], triggers:[]};
+  const filters = { format: '', affiliations: [], grades: [], cardTypes: [], triggers: [] };
   const filterGroups = {
-    format:'ability-regulation-buttons', affiliations:'ability-affiliation-buttons', grades:'ability-grade-buttons',
-    cardTypes:'ability-type-buttons', triggers:'ability-trigger-buttons'
+    format: 'ability-regulation-buttons', affiliations: 'ability-affiliation-buttons', grades: 'ability-grade-buttons',
+    cardTypes: 'ability-type-buttons', triggers: 'ability-trigger-buttons'
   };
 
   function setFilterButtons(key, choices) {
-    $(filterGroups[key]).replaceChildren(...choices.map(choice=>{
-      const [value,label] = Array.isArray(choice) ? choice : [choice,choice];
-      const control = button(label,()=>{
+    $(filterGroups[key]).replaceChildren(...choices.map(choice => {
+      const [value, label] = Array.isArray(choice) ? choice : [choice, choice];
+      const control = button(label, () => {
         if (key === 'format') {
           filters.format = filters.format === value ? '' : value;
           resetAffiliations();
@@ -51,7 +51,7 @@
           const values = filters[key];
           const index = values.indexOf(value);
           if (index === -1) values.push(value);
-          else values.splice(index,1);
+          else values.splice(index, 1);
         }
         updateFilterButtons();
         renderCards();
@@ -65,24 +65,24 @@
     const clans = VGCardMetadata.usesClan(filters.format);
     filters.affiliations.length = 0;
     $('ability-affiliation-label').textContent = clans ? 'クラン' : '国家';
-    setFilterButtons('affiliations',clans ? VGCardMetadata.listClans : VGCardMetadata.listNations);
+    setFilterButtons('affiliations', clans ? VGCardMetadata.listClans : VGCardMetadata.listNations);
   }
 
   function updateFilterButtons() {
-    for (const [key,id] of Object.entries(filterGroups)) {
+    for (const [key, id] of Object.entries(filterGroups)) {
       for (const control of $(id).children) {
-        const {value} = control.dataset;
+        const { value } = control.dataset;
         if (key === 'format') {
           control.setAttribute('aria-pressed', String(filters.format === value));
           continue;
         }
         const trigger = key === 'triggers';
-        control.hidden = trigger && VGCardMetadata.hidesTrigger(filters.format,value);
+        control.hidden = trigger && VGCardMetadata.hidesTrigger(filters.format, value);
         control.disabled = control.hidden ||
-          ((key === 'cardTypes' || trigger) && !VGCardMetadata.gradeAllowsFilter(filters.grades,trigger ? 'triggerType' : 'cardType',value)) ||
+          ((key === 'cardTypes' || trigger) && !VGCardMetadata.gradeAllowsFilter(filters.grades, trigger ? 'triggerType' : 'cardType', value)) ||
           (trigger && filters.cardTypes.length > 0 && !filters.cardTypes.includes('トリガーユニット'));
         const index = filters[key].indexOf(value);
-        if (control.disabled && index !== -1) filters[key].splice(index,1);
+        if (control.disabled && index !== -1) filters[key].splice(index, 1);
         control.setAttribute('aria-pressed', String(filters[key].includes(value)));
       }
     }
@@ -91,30 +91,32 @@
   function scrollToProcessing() {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (source()) {
-      $('ability-block-form').focus({preventScroll:true});
-      $('ability-block-notes').scrollIntoView({block:'center',behavior:reduced ? 'auto' : 'smooth'});
-    } else $('ability-selected').scrollIntoView({block:'start',behavior:reduced ? 'auto' : 'smooth'});
+      $('ability-block-form').focus({ preventScroll: true });
+      $('ability-block-notes').scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
+    } else $('ability-selected').scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
   }
 
   function renderCards() {
-    const criteria = {...filters,keyword:VGCardMetadata.searchText($('ability-card-search').value).trim(),
-      nameOnly:$('ability-card-name-only').checked};
+    const criteria = {
+      ...filters, keyword: VGCardMetadata.searchText($('ability-card-search').value).trim(),
+      nameOnly: $('ability-card-name-only').checked
+    };
     const pack = $('ability-pack-filter').value;
     const filter = $('ability-filter').value;
     const found = cards.filter(card => (!pack || getCardSet(card.cardId) === pack) &&
-      VGCardMetadata.matchesListFilters(card,criteria) &&
+      VGCardMetadata.matchesListFilters(card, criteria) &&
       (filter === 'all' || (filter === 'done') === done(card)));
     $('ability-load-status').textContent = `${found.length}件${found.length > 60 ? '（先頭60件を表示）' : ''}`;
     $('ability-card-results').replaceChildren(...found.slice(0, 60).map(card => {
       const entry = button('', () => {
         selected = card;
         blockIndex = 0;
-        $('ability-card-results').querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed','false');
-        entry.setAttribute('aria-pressed','true');
+        $('ability-card-results').querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+        entry.setAttribute('aria-pressed', 'true');
         renderSelection();
         scrollToProcessing();
       });
-      entry.setAttribute('aria-pressed',String(card === selected));
+      entry.setAttribute('aria-pressed', String(card === selected));
       if (card.image) {
         const image = el('img');
         image.src = card.image;
@@ -143,28 +145,28 @@
     if ($('ability-timing-settings').hidden) return null;
     let canonical = $('ability-timing-event').value;
     if (!canonical) return null;
-    if (canonical==='このユニットがライドされた時') canonical=MissionTextCompiler.formatRideTiming({
-      name:$('ability-ride-name').value,nameMode:$('ability-ride-name-mode').value,grade:$('ability-ride-grade').value,gradeMode:$('ability-ride-grade-mode').value
+    if (canonical === 'このユニットがライドされた時') canonical = MissionTextCompiler.formatRideTiming({
+      name: $('ability-ride-name').value, nameMode: $('ability-ride-name-mode').value, grade: $('ability-ride-grade').value, gradeMode: $('ability-ride-grade-mode').value
     });
-    const phrase=$('ability-timing-phrase').value.normalize('NFKC').trim().replace(/[,、]$/u,'');
-    if (canonical==='このユニットがライドされた時') {
-      const target=MissionTextCompiler.readRideTarget(phrase);
-      if (target) canonical=MissionTextCompiler.formatRideTiming(target);
+    const phrase = $('ability-timing-phrase').value.normalize('NFKC').trim().replace(/[,、]$/u, '');
+    if (canonical === 'このユニットがライドされた時') {
+      const target = MissionTextCompiler.readRideTarget(phrase);
+      if (target) canonical = MissionTextCompiler.formatRideTiming(target);
     }
-    return {phrase,canonical};
+    return { phrase, canonical };
   }
 
   function renderTiming() {
     const text = source(), timing = draftTiming();
     const status = $('ability-timing-status');
     if (!text || $('ability-timing-settings').hidden) return;
-    $('ability-ride-target').hidden=$('ability-timing-event').value!=='このユニットがライドされた時';
+    $('ability-ride-target').hidden = $('ability-timing-event').value !== 'このユニットがライドされた時';
     if (timing) {
-      const rule=MissionTextCompiler.timingRule(text,timing);
-      status.textContent=rule.ok ? '登録する発動タイミング　'+timing.canonical+'。同じ発動文の未対応能力にも適用されます。' : MissionTextCompiler.failureMessage(rule);
+      const rule = MissionTextCompiler.timingRule(text, timing);
+      status.textContent = rule.ok ? '登録する発動タイミング　' + timing.canonical + '。同じ発動文の未対応能力にも適用されます。' : MissionTextCompiler.failureMessage(rule);
     } else {
-      const rule=MissionTextCompiler.compileLine(text);
-      status.textContent=rule.reason==='発動タイミングが未対応' ? '原文の発動部分に対応するタイミングを選んでください。' : '原文から発動タイミングを判定します。';
+      const rule = MissionTextCompiler.compileLine(text);
+      status.textContent = rule.reason === '発動タイミングが未対応' ? '原文の発動部分に対応するタイミングを選んでください。' : '原文から発動タイミングを判定します。';
     }
   }
 
@@ -173,69 +175,69 @@
     const notes = $('ability-block-notes').value.trim();
     const saved = registrations.get(text);
     const timing = draftTiming();
-    const clarifications=[...draftClarifications].filter(([,explanation])=>explanation.trim())
-      .map(([fragment,explanation])=>({fragment,explanation:explanation.trim()}));
-    const changed=JSON.stringify(clarifications)!==JSON.stringify(saved?.clarifications || []);
+    const clarifications = [...draftClarifications].filter(([, explanation]) => explanation.trim())
+      .map(([fragment, explanation]) => ({ fragment, explanation: explanation.trim() }));
+    const changed = JSON.stringify(clarifications) !== JSON.stringify(saved?.clarifications || []);
     let legacy = !clearLegacyExecution && saved?.execution && saved.execution !== saved.notes &&
       !changed && (!saved.ai || notes === saved.notes) ? saved.execution : '';
-    if (saved?.ai && legacy && !MissionTextCompiler.compileReplacement(legacy,text,timing)?.ok) legacy='';
+    if (saved?.ai && legacy && !MissionTextCompiler.compileReplacement(legacy, text, timing)?.ok) legacy = '';
     const editingLegacyMemo = legacy && notes === saved.notes;
-    const enteredRule = MissionTextCompiler.compileReplacement(notes, text,timing);
-    const matchesOriginal = MissionTextCompiler.compareSummary(notes,MissionTextCompiler.mappedTiming(text,timing)||text) === true;
+    const enteredRule = MissionTextCompiler.compileReplacement(notes, text, timing);
+    const matchesOriginal = MissionTextCompiler.compareSummary(notes, MissionTextCompiler.mappedTiming(text, timing) || text) === true;
     let execution = legacy;
     if (!editingLegacyMemo) {
       if (matchesOriginal || notes === text) execution = '';
       else if (enteredRule?.ok) execution = notes;
-      const clarified=MissionTextCompiler.compileClarifications(text,notes,timing,clarifications);
-      if (clarified?.ok) execution=clarified.text;
+      const clarified = MissionTextCompiler.compileClarifications(text, notes, timing, clarifications);
+      if (clarified?.ok) execution = clarified.text;
     }
-    const registration = {text, notes, execution};
+    const registration = { text, notes, execution };
     if (saved?.ai && execution && execution === legacy) registration.ai = true;
-    if (timing) registration.timing=timing;
-    if (clarifications.length) registration.clarifications=clarifications;
+    if (timing) registration.timing = timing;
+    if (clarifications.length) registration.clarifications = clarifications;
     return registration;
   }
 
   function updateClarificationRequirement() {
-    $('ability-block-notes').required=![...draftClarifications.values()].some(value=>value.trim());
+    $('ability-block-notes').required = ![...draftClarifications.values()].some(value => value.trim());
   }
 
   function clarificationEditor(fragment, showFragment = true) {
-    const editor=el('div');editor.className='ability-clarification';
-    if (showFragment) editor.append(el('p','補足する箇所'),el('pre',fragment));
-    const label=el('label','この箇所の意味・処理を補足');
-    const input=el('textarea');
-    input.dataset.fragment=fragment;
-    input.placeholder='例：山札の一番上のカードを1枚、手札に加える。';
-    input.value=draftClarifications.get(fragment) || '';
-    input.rows=2;
-    input.oninput=()=>{
-      draftClarifications.set(fragment,input.value);
+    const editor = el('div'); editor.className = 'ability-clarification';
+    if (showFragment) editor.append(el('p', '補足する箇所'), el('pre', fragment));
+    const label = el('label', 'この箇所の意味・処理を補足');
+    const input = el('textarea');
+    input.dataset.fragment = fragment;
+    input.placeholder = '例：山札の一番上のカードを1枚、手札に加える。';
+    input.value = draftClarifications.get(fragment) || '';
+    input.rows = 2;
+    input.oninput = () => {
+      draftClarifications.set(fragment, input.value);
       updateClarificationRequirement();
     };
     label.append(input);
-    const save=button('補足を保存して再判定',()=>{
-      if (!input.value.trim()) {input.focus();return;}
+    const save = button('補足を保存して再判定', () => {
+      if (!input.value.trim()) { input.focus(); return; }
       $('ability-block-form').requestSubmit();
     });
-    editor.append(label,save);
+    editor.append(label, save);
     return editor;
   }
 
   function focusClarification(fragment) {
-    if (!draftClarifications.has(fragment)) draftClarifications.set(fragment,'');
+    if (!draftClarifications.has(fragment)) draftClarifications.set(fragment, '');
     renderDraft();
-    const input=[...$('ability-block-form').querySelectorAll('textarea[data-fragment]')].find(field=>field.dataset.fragment===fragment);
+    const input = [...$('ability-block-form').querySelectorAll('textarea[data-fragment]')].find(field => field.dataset.fragment === fragment);
     input?.focus();
   }
 
   function renderDraft() {
     if (!source()) return;
-    const {text, notes, execution, ai, timing, clarifications} = draftRegistration();
+    const { text, notes, execution, ai, timing, clarifications } = draftRegistration();
     const usesSavedExecution = execution && execution !== notes;
-    const canExecute = MissionTextCompiler.compileReplacement(execution, text,timing)?.ok;
-    const sourceRule=MissionTextCompiler.compileSource(text,timing);
-    const summaryMatches = MissionTextCompiler.compareSummary(notes,MissionTextCompiler.mappedTiming(text,timing)||text);
+    const canExecute = MissionTextCompiler.compileReplacement(execution, text, timing)?.ok;
+    const sourceRule = MissionTextCompiler.compileSource(text, timing);
+    const summaryMatches = MissionTextCompiler.compareSummary(notes, MissionTextCompiler.mappedTiming(text, timing) || text);
     let message;
     if (canExecute) {
       message = ai ? 'ファイトではAIで解釈した実行文を使います。' : clarifications?.length ? '補足を反映した能力文をファイトで使えます。' :
@@ -250,28 +252,28 @@
     }
     const plan = $('ability-input-plan');
     if (plan.textContent !== message) plan.textContent = message;
-    const draftDiagnostic=$('ability-draft-diagnostic');
+    const draftDiagnostic = $('ability-draft-diagnostic');
     draftDiagnostic.replaceChildren();
-    draftDiagnostic.hidden=!!(canExecute || sourceRule.ok || summaryMatches===true);
-    let activeFragment='';
+    draftDiagnostic.hidden = !!(canExecute || sourceRule.ok || summaryMatches === true);
+    let activeFragment = '';
     if (!draftDiagnostic.hidden) {
-      const editing=notes && notes!==text;
-      const clarified=MissionTextCompiler.compileClarifications(text,notes,timing,clarifications);
-      const failure=clarified || (editing ? MissionTextCompiler.compileReplacement(notes,text,timing) || {ok:false,text:notes,rest:notes,reason:'処理内容を1件の能力文にまとめてください。'} : sourceRule);
+      const editing = notes && notes !== text;
+      const clarified = MissionTextCompiler.compileClarifications(text, notes, timing, clarifications);
+      const failure = clarified || (editing ? MissionTextCompiler.compileReplacement(notes, text, timing) || { ok: false, text: notes, rest: notes, reason: '処理内容を1件の能力文にまとめてください。' } : sourceRule);
       if (!failure.ok) {
-        const diagnostic=diagnosticBlock(failure,clarified?'補足を反映した文章':editing?'入力した処理内容':'カードの原文');
-        activeFragment=MissionTextCompiler.diagnose(failure).fragment;
-        if (activeFragment) diagnostic.append(clarificationEditor(activeFragment,false));
+        const diagnostic = diagnosticBlock(failure, clarified ? '補足を反映した文章' : editing ? '入力した処理内容' : 'カードの原文');
+        activeFragment = MissionTextCompiler.diagnose(failure).fragment;
+        if (activeFragment) diagnostic.append(clarificationEditor(activeFragment, false));
         draftDiagnostic.append(diagnostic);
       }
-      else draftDiagnostic.hidden=true;
+      else draftDiagnostic.hidden = true;
     }
-    const otherClarifications=$('ability-clarifications');
+    const otherClarifications = $('ability-clarifications');
     otherClarifications.replaceChildren();
     for (const fragment of draftClarifications.keys()) {
-      if (fragment!==activeFragment) otherClarifications.append(clarificationEditor(fragment));
+      if (fragment !== activeFragment) otherClarifications.append(clarificationEditor(fragment));
     }
-    otherClarifications.hidden=!otherClarifications.childElementCount;
+    otherClarifications.hidden = !otherClarifications.childElementCount;
     updateClarificationRequirement();
     $('ability-draft-legacy').hidden = !usesSavedExecution;
     $('ability-draft-legacy-text').textContent = usesSavedExecution ? execution : '';
@@ -289,7 +291,7 @@
       detail.append(el('summary', candidate.text.split('\n')[0]));
       if (candidate.text.includes('\n')) detail.append(el('p', candidate.text));
       if (candidate.notes) detail.append(el('p', candidate.notes), button('処理案として入力', () => draftNotes(candidate.notes)));
-      for (const {fragment,explanation} of candidate.clarifications || []) detail.append(el('p',fragment+' → '+explanation));
+      for (const { fragment, explanation } of candidate.clarifications || []) detail.append(el('p', fragment + ' → ' + explanation));
       section.append(detail);
     }
   }
@@ -329,23 +331,23 @@
       $('ability-block-match').textContent = `このカードを含む${count}件のカードに同じ能力文があります。保存した処理は全件に反映されます。`;
       if (resetDraft) {
         clearLegacyExecution = false;
-        draftClarifications=new Map((registration?.clarifications || []).map(item=>[item.fragment,item.explanation]));
+        draftClarifications = new Map((registration?.clarifications || []).map(item => [item.fragment, item.explanation]));
         $('ability-block-notes').value = registration?.notes || '';
         $('ability-block-status').textContent = registration ? '登録済み' : '';
-        const timing = MissionTextCompiler.configuredTiming(text,registrations);
+        const timing = MissionTextCompiler.configuredTiming(text, registrations);
         const settings = $('ability-timing-settings');
-        settings.hidden=aiHeader(text)?.kind!=='自';
-        $('ability-timing-phrase').value=timing?.phrase || MissionTextCompiler.timingPhrase(text);
-        const rideTarget=MissionTextCompiler.readRideTarget(timing?.canonical || MissionTextCompiler.timingPhrase(text));
-        $('ability-timing-event').value=timing ? (rideTarget?'このユニットがライドされた時':timing.canonical) : '';
-        $('ability-ride-name').value=rideTarget?.name || '';
-        $('ability-ride-name-mode').value=rideTarget?.nameMode || 'contains';
-        $('ability-ride-grade').value=rideTarget?.grade??'';
-        $('ability-ride-grade-mode').value=rideTarget?.gradeMode || 'exact';
-        settings.open=!!timing || MissionTextCompiler.compileLine(text).reason==='発動タイミングが未対応';
+        settings.hidden = aiHeader(text)?.kind !== '自';
+        $('ability-timing-phrase').value = timing?.phrase || MissionTextCompiler.timingPhrase(text);
+        const rideTarget = MissionTextCompiler.readRideTarget(timing?.canonical || MissionTextCompiler.timingPhrase(text));
+        $('ability-timing-event').value = timing ? (rideTarget ? 'このユニットがライドされた時' : timing.canonical) : '';
+        $('ability-ride-name').value = rideTarget?.name || '';
+        $('ability-ride-name-mode').value = rideTarget?.nameMode || 'contains';
+        $('ability-ride-grade').value = rideTarget?.grade ?? '';
+        $('ability-ride-grade-mode').value = rideTarget?.gradeMode || 'exact';
+        settings.open = !!timing || MissionTextCompiler.compileLine(text).reason === '発動タイミングが未対応';
       }
       $('ability-block-delete').hidden = !registration;
-      $('ability-block-preview').hidden = !registration || !rows[blockIndex]?.ok || ['restriction','deckRule'].includes(rows[blockIndex]?.event);
+      $('ability-block-preview').hidden = !registration || !rows[blockIndex]?.ok || ['restriction', 'deckRule'].includes(rows[blockIndex]?.event);
       renderDraft();
       renderSimilar(text);
     }
@@ -360,19 +362,19 @@
     $('vocab-save-status').textContent = '';
   }
 
-  function diagnosticBlock(result,label,canClarify=false) {
-    const issue=MissionTextCompiler.diagnose(result);
-    const detail=el('div');detail.className='ability-diagnostic';
-    detail.append(el('strong',label+'　'+issue.category+'が未対応'),el('p',issue.reason));
-    if(issue.fragment)detail.append(el('p','解釈が止まった箇所'),el('pre',issue.fragment));
-    if(issue.terms.length)detail.append(el('p','未登録の用語候補　'+issue.terms.join('、')));
-    detail.append(el('p',issue.detail));
-    if(result.rest && issue.fragment && result.rest!==issue.fragment) {
-      const remaining=el('details');
-      remaining.append(el('summary','解釈できていない文章全体'),el('pre',result.rest));
+  function diagnosticBlock(result, label, canClarify = false) {
+    const issue = MissionTextCompiler.diagnose(result);
+    const detail = el('div'); detail.className = 'ability-diagnostic';
+    detail.append(el('strong', label + '　' + issue.category + 'が未対応'), el('p', issue.reason));
+    if (issue.fragment) detail.append(el('p', '解釈が止まった箇所'), el('pre', issue.fragment));
+    if (issue.terms.length) detail.append(el('p', '未登録の用語候補　' + issue.terms.join('、')));
+    detail.append(el('p', issue.detail));
+    if (result.rest && issue.fragment && result.rest !== issue.fragment) {
+      const remaining = el('details');
+      remaining.append(el('summary', '解釈できていない文章全体'), el('pre', result.rest));
       detail.append(remaining);
     }
-    if(canClarify && issue.fragment) detail.append(button('この箇所に補足する',()=>focusClarification(issue.fragment)));
+    if (canClarify && issue.fragment) detail.append(button('この箇所に補足する', () => focusClarification(issue.fragment)));
     return detail;
   }
 
@@ -395,15 +397,15 @@
     section.append(el('summary', 'この能力の処理状況'));
     const activation = MissionTextCompiler.describeActivation(row.text);
     if (activation) section.append(el('p', activation));
-    const saved=registrations.get(row.text);
+    const saved = registrations.get(row.text);
     if (saved?.notes) section.append(el('p', '処理内容は保存済みです。'));
     if (saved?.clarifications?.length) section.append(el('p', `補足 ${saved.clarifications.length}件を保存済みです。`));
-    const timing = MissionTextCompiler.configuredTiming(row.text,registrations);
-    if (timing) section.append(el('p', '登録した発動タイミング　'+timing.canonical));
+    const timing = MissionTextCompiler.configuredTiming(row.text, registrations);
+    if (timing) section.append(el('p', '登録した発動タイミング　' + timing.canonical));
     section.append(el('p', row.registered ? '登録した能力文を自動処理に使用します。' : row.ok ? '原文から発動条件と処理を読み取れます。' : `自動処理未対応：${row.reason}`));
     if (!row.ok) {
-      for(const {label,result} of [{label:'カードの原文',result:row},...(row.attempts||[])]) {
-        section.append(diagnosticBlock(result,label,true));
+      for (const { label, result } of [{ label: 'カードの原文', result: row }, ...(row.attempts || [])]) {
+        section.append(diagnosticBlock(result, label, true));
       }
       section.append(el('p', '条件・コスト・動作を処理内容欄で確認してください。'));
     }
@@ -432,13 +434,13 @@
   let previewRequest;
   function openPreview() {
     const saved = registrations.get(source());
-    const timing = MissionTextCompiler.configuredTiming(source(),registrations);
-    const registration = saved && (timing ? {...saved,timing} : saved);
+    const timing = MissionTextCompiler.configuredTiming(source(), registrations);
+    const registration = saved && (timing ? { ...saved, timing } : saved);
     const program = selected && rules(selected)[blockIndex];
     if (!registration || !program?.ok) return;
     const examples = new Map();
-    const orderNames = {magic: new Set(), other: new Set()};
-    const steps = program.variants.flatMap(rule=>rule.steps);
+    const orderNames = { magic: new Set(), other: new Set() };
+    const steps = program.variants.flatMap(rule => rule.steps);
     for (const step of steps) {
       if (step.steps) steps.push(...step.steps);
       if (step.options) steps.push(...step.options);
@@ -446,10 +448,10 @@
     const tokenName = name => normalizeSearch(name).replace(/\s/g, '');
     const tokens = new Set(steps.filter(step => step.op === 'externalCall').map(step => tokenName(step.name)));
     const needsOrders = steps.some(step => step.op === 'placeOrder');
-    const searchOrder = steps.find(step => ['searchOrderToDrop','searchDeckOrderToDrop'].includes(step.op));
-    const needsKakugetsu = steps.some(step=>step.placeKakugetsuMarker || step.op==='standMarkedRear'||step.op==='markedRearProtection'||(step.op==='searchOrder'&&step.subtype==='赫月'));
-    const orderTokens=new Set(steps.filter(step=>step.op==='placeOrderToken').map(step=>tokenName(step.name)));
-    const namedCall = steps.find(step=>step.op==='call' && step.nameIncludes);
+    const searchOrder = steps.find(step => ['searchOrderToDrop', 'searchDeckOrderToDrop'].includes(step.op));
+    const needsKakugetsu = steps.some(step => step.placeKakugetsuMarker || step.op === 'standMarkedRear' || step.op === 'markedRearProtection' || (step.op === 'searchOrder' && step.subtype === '赫月'));
+    const orderTokens = new Set(steps.filter(step => step.op === 'placeOrderToken').map(step => tokenName(step.name)));
+    const namedCall = steps.find(step => step.op === 'call' && step.nameIncludes);
     const callNames = new Set();
     const needsEnergy = steps.some(step => step.op === 'cost' && step.zone === 'energy');
     const vanguardCondition = program.condition?.kind === 'ownVanguard' ? program.condition : null;
@@ -462,21 +464,21 @@
       if (vanguardCondition && card.cardType === 'ノーマルユニット' && Number(card.grade) >= vanguardCondition.min &&
         normalizeSearch(card.name).includes(normalizeSearch(vanguardCondition.name)) &&
         !examples.has('condition-vanguard')) examples.set('condition-vanguard', card);
-      if (program.rideTo && card.cardType==='ノーマルユニット' && MissionTextCompiler.matchesRideTarget(program.rideTo,card.name,card.grade) &&
-        Number(card.grade)>=Number(selected.grade) && Number(card.grade)<=Number(selected.grade)+1 &&
-        !examples.has('ride-target')) examples.set('ride-target',card);
+      if (program.rideTo && card.cardType === 'ノーマルユニット' && MissionTextCompiler.matchesRideTarget(program.rideTo, card.name, card.grade) &&
+        Number(card.grade) >= Number(selected.grade) && Number(card.grade) <= Number(selected.grade) + 1 &&
+        !examples.has('ride-target')) examples.set('ride-target', card);
       if ((card.cardType === 'トークン' && tokens.has(tokenName(card.name))) ||
         (card.cardType === 'トークンセットオーダー' && orderTokens.has(tokenName(card.name))) ||
         (needsEnergy && card.name === 'エネルギージェネレーター')) examples.set(card.cardId, card);
       if (searchOrder && !examples.has('search-order')) {
         const order = VGCardMetadata.normalizeOrderSubtype(card);
-        if (order.orderSubtype?.split('/').some(value => searchOrder.subtypes.includes(value))) examples.set('search-order',order);
+        if (order.orderSubtype?.split('/').some(value => searchOrder.subtypes.includes(value))) examples.set('search-order', order);
       }
-      if (needsKakugetsu && !examples.has('kakugetsu-order') && VGCardMetadata.isKakugetsuOrder(card)) examples.set('kakugetsu-order',card);
-      if (namedCall && callNames.size<namedCall.count && !callNames.has(card.name) && /ユニット/.test(card.cardType||'') &&
-        Number(card.grade)>=(namedCall.minGrade||0) && (namedCall.maxGrade==null||Number(card.grade)<=namedCall.maxGrade) && card.name.includes(namedCall.nameIncludes)) {
+      if (needsKakugetsu && !examples.has('kakugetsu-order') && VGCardMetadata.isKakugetsuOrder(card)) examples.set('kakugetsu-order', card);
+      if (namedCall && callNames.size < namedCall.count && !callNames.has(card.name) && /ユニット/.test(card.cardType || '') &&
+        Number(card.grade) >= (namedCall.minGrade || 0) && (namedCall.maxGrade == null || Number(card.grade) <= namedCall.maxGrade) && card.name.includes(namedCall.nameIncludes)) {
         callNames.add(card.name);
-        examples.set(card.cardId,card);
+        examples.set(card.cardId, card);
       }
       if (needsOrders && String(card.cardType || '').startsWith('セットオーダー')) {
         const order = VGCardMetadata.normalizeOrderSubtype(card);
@@ -487,22 +489,22 @@
         }
       }
     }
-    previewRequest = {type: 'vg-ability-preview-start', card: selected, registration, examples: [...examples.values()],variantIndex:0};
-    const variants=$('ability-preview-variant');
-    const eventLabels={attack:'アタックした時',vanguardBattleEnd:'ヴァンガードのバトル終了時',enter:'リアガードに登場した時',guardianEnter:'ガーディアンに置かれた時'};
-    variants.replaceChildren(...program.variants.map((rule,index)=>new Option(eventLabels[rule.event]||rule.event,index)));
-    variants.parentElement.hidden=program.variants.length<2;
-    variants.onchange=()=>{
-      previewRequest.variantIndex=Number(variants.value);
+    previewRequest = { type: 'vg-ability-preview-start', card: selected, registration, examples: [...examples.values()], variantIndex: 0 };
+    const variants = $('ability-preview-variant');
+    const eventLabels = { attack: 'アタックした時', vanguardBattleEnd: 'ヴァンガードのバトル終了時', enter: 'リアガードに登場した時', guardianEnter: 'ガーディアンに置かれた時' };
+    variants.replaceChildren(...program.variants.map((rule, index) => new Option(eventLabels[rule.event] || rule.event, index)));
+    variants.parentElement.hidden = program.variants.length < 2;
+    variants.onchange = () => {
+      previewRequest.variantIndex = Number(variants.value);
       setPreviewResult('確認用の盤面を準備しています。');
-      previewBoard.firstElementChild?.contentWindow?.postMessage(previewRequest,location.origin);
+      previewBoard.firstElementChild?.contentWindow?.postMessage(previewRequest, location.origin);
     };
     $('ability-preview-title').textContent = selected.name + 'の処理を盤面で確認';
     const unified = program.registered && (!registration.execution || registration.notes === registration.execution);
     const matchesOriginal = registration.notes === registration.text;
     const usesNotes = unified || (!program.registered && matchesOriginal);
     $('ability-preview-notes-label').textContent = usesNotes ? '実行に使う処理内容' : '保存した処理内容';
-    $('ability-preview-notes').textContent = [registration.notes || registration.text,...(registration.clarifications||[]).map(item=>item.fragment+' → '+item.explanation)].join('\n');
+    $('ability-preview-notes').textContent = [registration.notes || registration.text, ...(registration.clarifications || []).map(item => item.fragment + ' → ' + item.explanation)].join('\n');
     $('ability-preview-text').textContent = registration.text;
     $('ability-preview-original').hidden = matchesOriginal;
     $('ability-preview-execution').textContent = registration.execution;
@@ -535,35 +537,35 @@
   });
   $('ability-block-preview').onclick = openPreview;
   $('ability-block-notes').oninput = renderDraft;
-  $('ability-timing-event').replaceChildren(new Option('原文・共通登録から自動判定',''),
-    ...MissionTextCompiler.timingChoices.map(([value,label])=>new Option(label,value)));
-  $('ability-timing-event').onchange=renderDraft;
-  $('ability-timing-phrase').oninput=renderDraft;
-  $('ability-ride-name').oninput=renderDraft;
-  for(const id of ['ability-ride-name-mode','ability-ride-grade','ability-ride-grade-mode']) $(id).onchange=renderDraft;
-  $('ability-timing-save').onclick=async()=>{
-    const card=selected,text=source(),timing=draftTiming(),control=$('ability-timing-save');
+  $('ability-timing-event').replaceChildren(new Option('原文・共通登録から自動判定', ''),
+    ...MissionTextCompiler.timingChoices.map(([value, label]) => new Option(label, value)));
+  $('ability-timing-event').onchange = renderDraft;
+  $('ability-timing-phrase').oninput = renderDraft;
+  $('ability-ride-name').oninput = renderDraft;
+  for (const id of ['ability-ride-name-mode', 'ability-ride-grade', 'ability-ride-grade-mode']) $(id).onchange = renderDraft;
+  $('ability-timing-save').onclick = async () => {
+    const card = selected, text = source(), timing = draftTiming(), control = $('ability-timing-save');
     if (!text || control.disabled || $('ability-block-save').disabled) return;
-    control.disabled=true;
+    control.disabled = true;
     try {
       if (timing) {
-        const rule=MissionTextCompiler.timingRule(text,timing);
+        const rule = MissionTextCompiler.timingRule(text, timing);
         if (!rule.ok) throw Error(rule.reason);
       }
-      const previous=registrations.get(text);
-      if (!timing && !previous) {renderTiming();return;}
-      const row=previous?{...previous}:{text,notes:'',execution:''};
-      if (timing) row.timing=timing;
-      else {delete row.timing;if (!row.notes && row.execution) row.notes=row.execution;}
-      await AbilityBlocks.update([row.notes || row.timing || row.clarifications?.length ? row : {text,deleted:true}]);
-      registrations=AbilityBlocks.snapshot();
+      const previous = registrations.get(text);
+      if (!timing && !previous) { renderTiming(); return; }
+      const row = previous ? { ...previous } : { text, notes: '', execution: '' };
+      if (timing) row.timing = timing;
+      else { delete row.timing; if (!row.notes && row.execution) row.notes = row.execution; }
+      await AbilityBlocks.update([row.notes || row.timing || row.clarifications?.length ? row : { text, deleted: true }]);
+      registrations = AbilityBlocks.snapshot();
       await markReadyCard(card);
       refresh(false);
-      if (source()===text) $('ability-timing-status').textContent=timing
+      if (source() === text) $('ability-timing-status').textContent = timing
         ? '発動タイミングを保存しました。同じ発動文の未対応能力にも適用されます。'
         : '原文・共通登録から自動判定する設定を保存しました。';
-    } catch(error) {if(source()===text)$('ability-timing-status').textContent=error.message;}
-    finally {control.disabled=false;}
+    } catch (error) { if (source() === text) $('ability-timing-status').textContent = error.message; }
+    finally { control.disabled = false; }
   };
   $('ability-block-copy-source').onclick = () => {
     clearLegacyExecution = true;
@@ -595,40 +597,40 @@
   ];
 
   const basicTermDefinitions = [
-    ['【自】','能力文で指定された出来事が起きたときに発動する自動能力。条件を満たす場合、このファイトではコストや選択がない処理は強制発動する。'],
-    ['【起】','自分のメインフェイズに任意で発動する起動能力。'],
-    ['【永】','能力文で指定された条件・場所・期間を満たす間、適用される永続能力。'],
-    ['ドライブチェック','通常はヴァンガードのアタック時にドライブの数だけ山札の上のカードを順に公開し、トリガーを処理して手札に加える。'],
-    ['ダメージチェック','ヴァンガードがダメージを受けたとき、山札の上のカードを1枚ずつ公開してトリガーを処理し、ダメージゾーンに置く。'],
-    ['スタンド','ユニットやカードを縦向きの状態にする。'],
-    ['レスト','ユニットやカードを横向きの状態にする。'],
-    ['ブースト','後列のユニットをレストして、同じ縦列の前列のアタックにそのパワーを加える。'],
-    ['アタック','アタックするユニットをレストし、相手の対象ユニットとバトルする。'],
-    ['ガード','ガーディアンサークルに置いたカードのシールドを使ってアタックを防ぐ。'],
-    ['ドロー','山札の一番上から指定枚数を手札に加える。'],
-    ['インターセプト','ガード時に条件を満たす前列のリアガードをガーディアンサークルに移してガードする。'],
-    ['ペルソナライド','条件を満たして同名のヴァンガードにライドしたとき、1枚引き、そのターン中、自分の前列のユニットすべてのパワーを+10000する。'],
-    ['ドライブ','ドライブチェックを行う回数。増減はアタック時に行うチェックの数に適用する。'],
-    ['クリティカル','アタックがヴァンガードにヒットしたときに与えるダメージの数。'],
-    ['ヴァンガードサークル','自分のヴァンガードがいる中央前列のサークル。表記は(V)またはV。'],
-    ['リアガードサークル','自分のリアガードがいるサークル。表記は(R)またはR。前列と後列がある。'],
-    ['ガーディアンサークル','ガード中のガーディアンを置くサークル。表記は(G)またはG。'],
-    ['ソウル','ヴァンガードの下に重ねられているカード。'],
-    ['ドロップ','退却したユニットや捨てたカードなどを置く領域。'],
-    ['バインドゾーン','バインドしたカードを置く領域。'],
-    ['オーダーゾーン','セットオーダーを配置し、そこにあるカードの能力を使う領域。'],
-    ['ダメージゾーン','ダメージチェックで置かれたカードの領域。カードは表向きか裏向きの状態を持つ。'],
-    ['トリガーゾーン','ドライブチェックやダメージチェックで公開されたカードを処理中に置く領域。'],
-    ['ノーマルオーダー','主にメインフェイズにプレイし、効果を解決するオーダー。'],
-    ['ブリッツオーダー','主に相手のバトル中のガード時にプレイするオーダー。'],
-    ['セットオーダー','プレイしてオーダーゾーンに置くオーダー。魔法オーダーもこの種類に含まれる。'],
-    ['エネルギーチャージ','指定された数のエネルギーを増やす。'],
-    ['クリティカルトリガー','トリガー効果のパワー増加に加え、ユニットのクリティカルを増やす。'],
-    ['ドロートリガー','トリガー効果のパワー増加に加え、1枚引く。'],
-    ['フロントトリガー','自分の前列のユニットすべてのパワーを増やす。'],
-    ['ヒールトリガー','トリガー効果のパワー増加に加え、条件を満たすとダメージゾーンから1枚ドロップに置く。'],
-    ['オーバートリガー','チェックで出たとき特別な処理を行うトリガー。効果を処理して除外される。']
-  ].map(([term,meaning])=>({term,meaning,canonical:term}));
+    ['【自】', '能力文で指定された出来事が起きたときに発動する自動能力。条件を満たす場合、このファイトではコストや選択がない処理は強制発動する。'],
+    ['【起】', '自分のメインフェイズに任意で発動する起動能力。'],
+    ['【永】', '能力文で指定された条件・場所・期間を満たす間、適用される永続能力。'],
+    ['ドライブチェック', '通常はヴァンガードのアタック時にドライブの数だけ山札の上のカードを順に公開し、トリガーを処理して手札に加える。'],
+    ['ダメージチェック', 'ヴァンガードがダメージを受けたとき、山札の上のカードを1枚ずつ公開してトリガーを処理し、ダメージゾーンに置く。'],
+    ['スタンド', 'ユニットやカードを縦向きの状態にする。'],
+    ['レスト', 'ユニットやカードを横向きの状態にする。'],
+    ['ブースト', '後列のユニットをレストして、同じ縦列の前列のアタックにそのパワーを加える。'],
+    ['アタック', 'アタックするユニットをレストし、相手の対象ユニットとバトルする。'],
+    ['ガード', 'ガーディアンサークルに置いたカードのシールドを使ってアタックを防ぐ。'],
+    ['ドロー', '山札の一番上から指定枚数を手札に加える。'],
+    ['インターセプト', 'ガード時に条件を満たす前列のリアガードをガーディアンサークルに移してガードする。'],
+    ['ペルソナライド', '条件を満たして同名のヴァンガードにライドしたとき、1枚引き、そのターン中、自分の前列のユニットすべてのパワーを+10000する。'],
+    ['ドライブ', 'ドライブチェックを行う回数。増減はアタック時に行うチェックの数に適用する。'],
+    ['クリティカル', 'アタックがヴァンガードにヒットしたときに与えるダメージの数。'],
+    ['ヴァンガードサークル', '自分のヴァンガードがいる中央前列のサークル。表記は(V)またはV。'],
+    ['リアガードサークル', '自分のリアガードがいるサークル。表記は(R)またはR。前列と後列がある。'],
+    ['ガーディアンサークル', 'ガード中のガーディアンを置くサークル。表記は(G)またはG。'],
+    ['ソウル', 'ヴァンガードの下に重ねられているカード。'],
+    ['ドロップ', '退却したユニットや捨てたカードなどを置く領域。'],
+    ['バインドゾーン', 'バインドしたカードを置く領域。'],
+    ['オーダーゾーン', 'セットオーダーを配置し、そこにあるカードの能力を使う領域。'],
+    ['ダメージゾーン', 'ダメージチェックで置かれたカードの領域。カードは表向きか裏向きの状態を持つ。'],
+    ['トリガーゾーン', 'ドライブチェックやダメージチェックで公開されたカードを処理中に置く領域。'],
+    ['ノーマルオーダー', '主にメインフェイズにプレイし、効果を解決するオーダー。'],
+    ['ブリッツオーダー', '主に相手のバトル中のガード時にプレイするオーダー。'],
+    ['セットオーダー', 'プレイしてオーダーゾーンに置くオーダー。魔法オーダーもこの種類に含まれる。'],
+    ['エネルギーチャージ', '指定された数のエネルギーを増やす。'],
+    ['クリティカルトリガー', 'トリガー効果のパワー増加に加え、ユニットのクリティカルを増やす。'],
+    ['ドロートリガー', 'トリガー効果のパワー増加に加え、1枚引く。'],
+    ['フロントトリガー', '自分の前列のユニットすべてのパワーを増やす。'],
+    ['ヒールトリガー', 'トリガー効果のパワー増加に加え、条件を満たすとダメージゾーンから1枚ドロップに置く。'],
+    ['オーバートリガー', 'チェックで出たとき特別な処理を行うトリガー。効果を処理して除外される。']
+  ].map(([term, meaning]) => ({ term, meaning, canonical: term }));
 
   // 公式の基礎ルールと、現在のミッションファイトの扱いを能力解釈用に記述する。
   const aiBasicRules = [
@@ -648,23 +650,23 @@
   ];
 
   function aiVocabulary() {
-    const entries=new Map([...basicTermDefinitions,...AbilityVocabulary.all()].map(row=>[row.term.normalize('NFKC'),row]));
+    const entries = new Map([...basicTermDefinitions, ...AbilityVocabulary.all()].map(row => [row.term.normalize('NFKC'), row]));
     for (const row of AbilityVocabulary.aiTerms()) {
-      const key=row.term.normalize('NFKC');
-      const registered=entries.get(key);
-      entries.set(key,{term:row.term,meaning:row.meaning,canonical:registered?.canonical || row.term});
+      const key = row.term.normalize('NFKC');
+      const registered = entries.get(key);
+      entries.set(key, { term: row.term, meaning: row.meaning, canonical: registered?.canonical || row.term });
     }
     return [...entries.values()];
   }
 
   function termReferenceLines(rows) {
-    return rows.map(row=>`「${row.term}」の意味：${row.meaning}`+(row.canonical!==row.term?`　処理表現：${row.canonical}`:'')).join('\n');
+    return rows.map(row => `「${row.term}」の意味：${row.meaning}` + (row.canonical !== row.term ? `　処理表現：${row.canonical}` : '')).join('\n');
   }
 
   function gameRulesPrompt(focus = '') {
-    const matches=word=>!focus || focus.normalize('NFKC').includes(word.normalize('NFKC'));
-    const dictionary=aiVocabulary().filter(row=>matches(row.term)||matches(row.canonical));
-    const rules=focus ? [
+    const matches = word => !focus || focus.normalize('NFKC').includes(word.normalize('NFKC'));
+    const dictionary = aiVocabulary().filter(row => matches(row.term) || matches(row.canonical));
+    const rules = focus ? [
       'スタンド→ドロー→ライド→メイン→バトル→エンド。ダメージ6枚または山札切れで敗北。ライドされた旧ヴァンガードはソウルに置く。',
       '【自】は指定の出来事で発動、【起】はメインフェイズ、【永】は条件・期間・範囲内で適用。V/R/Gは各サークル。ターン1回、ディヴァインスキル、強制・任意を保持する。',
       'アタック、ブースト、ガード、ドライブチェック、ダメージチェック、バトル終了の順に処理。バトル中だけの効果はそのバトル終了で失い、ターン中の効果はエンドで失う。',
@@ -677,24 +679,24 @@
       '辞書に意味が記載されている用語は、その定義が既知の情報です。自分の事前知識にない用語であっても、記載された意味に従って解釈してください。',
       '特に【カウンターブラスト】【ソウルブラスト】【エネルギーブラスト】のコストを別のコストと取り違えないでください。原文のコスト名と枚数は能力文でもそのまま維持してください。',
       '用語処理の number は suffix=直後の指定枚数、fixed=固定枚数、op は move=移動、flip=表裏の反転、source/destination は移動元/移動先、face は up=表、down=裏、any=指定なし、selection は top=上から、choose=選択です。',
-      JSON.stringify({基本ルール:rules,登録されている用語辞書:dictionary,登録されている用語処理:termActions.filter(row=>[row.name,...row.aliases].some(matches))})
+      JSON.stringify({ 基本ルール: rules, 登録されている用語辞書: dictionary, 登録されている用語処理: termActions.filter(row => [row.name, ...row.aliases].some(matches)) })
     ].join('\n');
   }
 
   function aiContext(text, notes, timing, clarifications = []) {
-    const input = [text, notes, timing?.canonical || '',...clarifications.flatMap(item=>[item.fragment,item.explanation])].join('\n').normalize('NFKC');
+    const input = [text, notes, timing?.canonical || '', ...clarifications.flatMap(item => [item.fragment, item.explanation])].join('\n').normalize('NFKC');
     const matches = word => input.includes(word.normalize('NFKC'));
     const vocabulary = aiVocabulary().filter(row => matches(row.term) || matches(row.canonical));
     const normalized = AbilityVocabulary.normalize(input);
-    const mapped = MissionTextCompiler.mappedTiming(text,timing);
+    const mapped = MissionTextCompiler.mappedTiming(text, timing);
     return {
       登録済みの共通用語: vocabulary,
-      登録済みの用語処理: termActions.filter(row => [row.name,...row.aliases].some(matches)),
-      ...(normalized!==input?{用語の処理表現を反映した文章:normalized}:{}),
+      登録済みの用語処理: termActions.filter(row => [row.name, ...row.aliases].some(matches)),
+      ...(normalized !== input ? { 用語の処理表現を反映した文章: normalized } : {}),
       能力の基本ルール: MissionTextCompiler.describeActivation(text),
-      未対応箇所の補足: clarifications.map(item=>({該当箇所:item.fragment,意味と処理:item.explanation})),
+      未対応箇所の補足: clarifications.map(item => ({ 該当箇所: item.fragment, 意味と処理: item.explanation })),
       登録した発動タイミング: timing?.canonical || '',
-      ...(mapped && mapped!==text?{発動タイミング反映後:mapped}:{})
+      ...(mapped && mapped !== text ? { 発動タイミング反映後: mapped } : {})
     };
   }
 
@@ -705,7 +707,7 @@
   }
 
   function isContextError(error) {
-    return error?.name==='QuotaExceededError' || /remaining available context|context(?: window| length| size)|読み込み容量|応答用の容量/u.test(String(error?.message||'').toLowerCase());
+    return error?.name === 'QuotaExceededError' || /remaining available context|context(?: window| length| size)|読み込み容量|応答用の容量/u.test(String(error?.message || '').toLowerCase());
   }
 
   async function openAI(request, report, focus = '') {
@@ -718,13 +720,15 @@
       ? '内蔵AIのモデルをダウンロードしています。' : '基本ルールと登録済み用語をAIに読み込ませています。');
     // EdgeとChromeの共通のPrompt APIを利用する。
     try {
-      const options={signal:request.signal, monitor:monitor => {
-        monitor.addEventListener('downloadprogress', event => report('内蔵AIのモデルをダウンロード中 ' + Math.round(event.loaded * 100) + '%'));
-      }};
+      const options = {
+        signal: request.signal, monitor: monitor => {
+          monitor.addEventListener('downloadprogress', event => report('内蔵AIのモデルをダウンロード中 ' + Math.round(event.loaded * 100) + '%'));
+        }
+      };
       // 別タブで更新された用語処理も、新しいAIセッションに取り込む。
-      try {termActions=await AbilityTerms.load();} catch(error) {console.warn(error.message);}
+      try { termActions = await AbilityTerms.load(); } catch (error) { console.warn(error.message); }
       request.signal.throwIfAborted();
-      options.initialPrompts=[{role:'system',content:gameRulesPrompt(focus)}];
+      options.initialPrompts = [{ role: 'system', content: gameRulesPrompt(focus) }];
       return await model.create(options);
     } catch (error) {
       if (request.signal.aborted) throw error;
@@ -733,73 +737,73 @@
     }
   }
 
-  function relevantAIExamples(text,limit) {
-    const valid=aiExamples.filter(example=>MissionTextCompiler.compileLine(example).ok);
-    const entries=new Map(valid.map(example=>[example,{text:example,notes:example}]));
-    const nearby=AbilityBlocks.similar(text,entries).map(row=>row.text);
-    const kind=aiHeader(text)?.kind;
-    return [...new Set([...nearby,...valid.filter(example=>aiHeader(example)?.kind===kind),...valid])].slice(0,limit);
+  function relevantAIExamples(text, limit) {
+    const valid = aiExamples.filter(example => MissionTextCompiler.compileLine(example).ok);
+    const entries = new Map(valid.map(example => [example, { text: example, notes: example }]));
+    const nearby = AbilityBlocks.similar(text, entries).map(row => row.text);
+    const kind = aiHeader(text)?.kind;
+    return [...new Set([...nearby, ...valid.filter(example => aiHeader(example)?.kind === kind), ...valid])].slice(0, limit);
   }
 
   async function askAI(request, report, focus, buildPrompt, options = {}) {
-    const modes=['full','compact','focused'];
+    const modes = ['full', 'compact', 'focused'];
     for (const mode of modes) {
       let session;
       try {
-        session=await openAI(request,report,mode==='focused'?focus:'');
-        const prompt=buildPrompt(mode);
-        const measure=session.measureContextUsage || session.measureInputUsage;
-        const capacity=session.contextWindow ?? session.inputQuota;
-        const consumed=session.contextUsage ?? session.inputUsage;
-        if(measure && Number.isFinite(capacity) && Number.isFinite(consumed)) {
+        session = await openAI(request, report, mode === 'focused' ? focus : '');
+        const prompt = buildPrompt(mode);
+        const measure = session.measureContextUsage || session.measureInputUsage;
+        const capacity = session.contextWindow ?? session.inputQuota;
+        const consumed = session.contextUsage ?? session.inputUsage;
+        if (measure && Number.isFinite(capacity) && Number.isFinite(consumed)) {
           let size;
-          try {size=await measure.call(session,prompt,{...options,signal:request.signal});}
-          catch(error) {if(request.signal.aborted || isContextError(error))throw error;}
-          if(size+256>capacity-consumed && mode!=='focused')throw Error('AIの応答用の容量が不足しています。');
+          try { size = await measure.call(session, prompt, { ...options, signal: request.signal }); }
+          catch (error) { if (request.signal.aborted || isContextError(error)) throw error; }
+          if (size + 256 > capacity - consumed && mode !== 'focused') throw Error('AIの応答用の容量が不足しています。');
         }
-        return await session.prompt(prompt,{...options,signal:request.signal});
-      } catch(error) {
-        if(request.signal.aborted || !isContextError(error))throw error;
-        if(mode==='focused')throw Error('AIが一度に扱える文章量を超えました。対象能力の原文と補足が収まるよう、文章量を確認してください。');
+        return await session.prompt(prompt, { ...options, signal: request.signal });
+      } catch (error) {
+        if (request.signal.aborted || !isContextError(error)) throw error;
+        if (mode === 'focused') throw Error('AIが一度に扱える文章量を超えました。対象能力の原文と補足が収まるよう、文章量を確認してください。');
         report('AIの容量に合わせて、資料を絞って新しいセッションで再試行しています。');
-      } finally {session?.destroy();}
+      } finally { session?.destroy(); }
     }
   }
 
   const aiHeader = value => MissionTextCompiler.readHeader(String(value).normalize('NFKC').replace(/[ \t]*\r?\n[ \t]*/g, '').trim());
 
   function printedResourceCosts(text) {
-    const normalize=AbilityVocabulary.normalize(text);
-    const costs=[...normalize.matchAll(/【コスト】\[[^\]]*\]/gu)];
-    return costs.flatMap(cost=>[...cost[0].matchAll(/【(カウンターブラスト|ソウルブラスト|エネルギーブラスト)】\s*\((\d+)\)/gu)]
-      .map(match=>[match[1],Number(match[2])]));
+    const normalize = AbilityVocabulary.normalize(text);
+    const costs = [...normalize.matchAll(/【コスト】\[[^\]]*\]/gu)];
+    return costs.flatMap(cost => [...cost[0].matchAll(/【(カウンターブラスト|ソウルブラスト|エネルギーブラスト)】\s*\((\d+)\)/gu)]
+      .map(match => [match[1], Number(match[2])]));
   }
 
-  function verifiedAIExecution(execution, text,timing) {
-    const rule = MissionTextCompiler.compileReplacement(execution, text,timing);
+  function verifiedAIExecution(execution, text, timing) {
+    const rule = MissionTextCompiler.compileReplacement(execution, text, timing);
     if (!rule?.ok) {
-      const error=Error(MissionTextCompiler.failureMessage(rule) || '能力文を1件にまとめてください。');
-      error.diagnostic=rule;
+      const error = Error(MissionTextCompiler.failureMessage(rule) || '能力文を1件にまとめてください。');
+      error.diagnostic = rule;
       throw error;
     }
     const sourceHeader = aiHeader(text), resultHeader = aiHeader(rule.text);
-    const activation = header => header && [header.kind,header.once,header.divine,header.phantom];
+    const activation = header => header && [header.kind, header.once, header.divine, header.phantom];
     if (!sourceHeader?.zones || JSON.stringify(activation(sourceHeader)) !== JSON.stringify(activation(resultHeader)) ||
-      (!timing && JSON.stringify(sourceHeader.zones)!==JSON.stringify(resultHeader?.zones))) {
-      const headerText=value=>String(value||'').normalize('NFKC').split(':')[0];
-      const differences=[];
-      if(sourceHeader?.kind!==resultHeader?.kind) differences.push('【自】【起】【永】の種別');
-      if(sourceHeader?.once!==resultHeader?.once) differences.push('【ターン1回】');
-      if(sourceHeader?.divine!==resultHeader?.divine) differences.push('ディヴァインスキル');
-      if(sourceHeader?.phantom!==resultHeader?.phantom) differences.push('ファントムスキル');
-      if(!timing && JSON.stringify(sourceHeader?.zones)!==JSON.stringify(resultHeader?.zones)) differences.push('有効なサークル');
-      throw Error('原文の発動形式・サークル・回数制限を保持してください。'+(differences.length?'一致しない項目　'+differences.join('、')+'。':'')+'原文「'+headerText(text)+'」、AIの実行文「'+headerText(rule.text)+'」。');
+      (!timing && JSON.stringify(sourceHeader.zones) !== JSON.stringify(resultHeader?.zones))) {
+      const headerText = value => String(value || '').normalize('NFKC').split(':')[0];
+      const differences = [];
+      if (sourceHeader?.kind !== resultHeader?.kind) differences.push('【自】【起】【永】の種別');
+      if (sourceHeader?.once !== resultHeader?.once) differences.push('【ターン1回】');
+      if (sourceHeader?.divine !== resultHeader?.divine) differences.push('ディヴァインスキル');
+      if (sourceHeader?.phantom !== resultHeader?.phantom) differences.push('ファントムスキル');
+      if (!timing && JSON.stringify(sourceHeader?.zones) !== JSON.stringify(resultHeader?.zones)) differences.push('有効なサークル');
+      throw Error('原文の発動形式・サークル・回数制限を保持してください。' + (differences.length ? '一致しない項目　' + differences.join('、') + '。' : '') + '原文「' + headerText(text) + '」、AIの実行文「' + headerText(rule.text) + '」。');
     }
-    const sourceCosts=printedResourceCosts(text);
-    const outputCosts=printedResourceCosts(rule.text);
-    if(sourceCosts.length && JSON.stringify(sourceCosts)!==JSON.stringify(outputCosts)) {
-      const describe=costs=>costs.map(([name,count])=>name+'('+count+')').join('、');
-      throw Error('原文のコストと一致しません。原文「'+describe(sourceCosts)+'」、AIの実行文「'+(describe(outputCosts)||'記載なし')+'」。');
+    const sourceCosts = printedResourceCosts(text);
+    const outputCosts = printedResourceCosts(rule.text);
+    if (sourceCosts.length && JSON.stringify(sourceCosts) !== JSON.stringify(outputCosts)) {
+      const describe = costs => costs.map(([name, count]) => name + '(' + count + ')').join('、');
+      throw Error('原文のコストと一致しません。原文「' + describe(sourceCosts) + '」、AIの実行文「' + (describe(outputCosts) || '記載なし') + '」。');
     }
     const steps = [...rule.steps];
     for (const step of steps) {
@@ -813,29 +817,29 @@
   }
 
   async function interpretWithAI(registration, request, report) {
-    const {text, notes, timing, clarifications} = registration;
+    const { text, notes, timing, clarifications } = registration;
     if (!aiHeader(text)?.zones) throw Error(MissionTextCompiler.failureMessage(MissionTextCompiler.compileLine(text)));
     const references = AbilityBlocks.similar(text, registrations).flatMap(row => {
-      const [program] = MissionTextCompiler.compile(row.text, new Map([[row.text,row]]));
-      return program?.ok ? [{原文:row.text,登録内容:row.notes,補足:row.clarifications || [],実行文:row.execution || row.text}] : [];
+      const [program] = MissionTextCompiler.compile(row.text, new Map([[row.text, row]]));
+      return program?.ok ? [{ 原文: row.text, 登録内容: row.notes, 補足: row.clarifications || [], 実行文: row.execution || row.text }] : [];
     });
-    const focus=[text,notes,timing?.canonical || '',...(clarifications || []).flatMap(item=>[item.fragment,item.explanation])].join('\n');
-    const responseConstraint = {type:'object',properties:{execution:{type:'string'},reason:{type:'string'}},required:['execution','reason'],additionalProperties:false};
-    let feedback='';
+    const focus = [text, notes, timing?.canonical || '', ...(clarifications || []).flatMap(item => [item.fragment, item.explanation])].join('\n');
+    const responseConstraint = { type: 'object', properties: { execution: { type: 'string' }, reason: { type: 'string' } }, required: ['execution', 'reason'], additionalProperties: false };
+    let feedback = '';
     for (let attempt = 0; attempt < 2; attempt++) {
       request.signal.throwIfAborted();
-      const response=await askAI(request,report,focus,mode=>{
-        const context=aiContext(text,notes,timing,clarifications);
+      const response = await askAI(request, report, focus, mode => {
+        const context = aiContext(text, notes, timing, clarifications);
         report('AIが処理内容を自動実行用の能力文に変換しています。');
         return [
           'ヴァンガードの原文・補足から実行可能な日本語の能力文1件を作成してください。種別、サークル、発動条件、コスト名と枚数、回数制限、任意選択、対象、処理順、持続期間、強制効果をすべて保持してください。',
           '登録済み用語を使用します。処理を省略せず、未対応ならexecutionを空文字にし、reasonに該当箇所と理由を短く書いてください。',
-          ...(mode==='full'?['この能力に関係する用語の定義',termReferenceLines(context.登録済みの共通用語)]:[]),
+          ...(mode === 'full' ? ['この能力に関係する用語の定義', termReferenceLines(context.登録済みの共通用語)] : []),
           feedback,
-          JSON.stringify({原文:text,...context,処理内容:notes,表記例:relevantAIExamples(text,mode==='full'?4:mode==='compact'?1:0),似ている登録例:mode==='full'?references:[]}),
+          JSON.stringify({ 原文: text, ...context, 処理内容: notes, 表記例: relevantAIExamples(text, mode === 'full' ? 4 : mode === 'compact' ? 1 : 0), 似ている登録例: mode === 'full' ? references : [] }),
           'JSON {"execution":"能力文","reason":"未対応の理由"} のみ回答してください。'
         ].filter(Boolean).join('\n');
-      },{responseConstraint});
+      }, { responseConstraint });
       let result;
       try { result = JSON.parse(response); }
       catch {
@@ -844,7 +848,7 @@
         continue;
       }
       if (!result || typeof result.execution !== 'string' || !result.execution.trim()) throw Error(result?.reason || 'AIで実行できる形に変換できませんでした。');
-      try { return verifiedAIExecution(result.execution.trim(),text,timing); }
+      try { return verifiedAIExecution(result.execution.trim(), text, timing); }
       catch (error) {
         if (attempt) throw error;
         feedback = '前の能力文を実行できません。理由：' + error.message + '\n原文と条件を保持してください。';
@@ -863,28 +867,28 @@
     save.disabled = true;
     try {
       if (registration.timing) {
-        const rule=MissionTextCompiler.timingRule(text,registration.timing);
+        const rule = MissionTextCompiler.timingRule(text, registration.timing);
         if (!rule.ok) throw Error(MissionTextCompiler.failureMessage(rule));
       }
-      const [program] = MissionTextCompiler.compile(text, new Map([[text,registration]]));
+      const [program] = MissionTextCompiler.compile(text, new Map([[text, registration]]));
       if (!program?.ok && (registration.notes || registration.clarifications?.length) && !(clearLegacyExecution && registrations.get(text)?.execution && !registration.clarifications?.length)) {
         generation?.abort();
         const request = new AbortController();
         generation = request;
         $('ability-generate').disabled = true;
         const report = message => { if (generation === request && source() === text) $('ability-block-status').textContent = message; };
-        const conversion = interpretWithAI(registration,request,report).then(execution=>({execution}),error=>({error}));
+        const conversion = interpretWithAI(registration, request, report).then(execution => ({ execution }), error => ({ error }));
         try {
           // 初回のモデル準備中でも、入力済みの文章を先に保存しておく。
           await AbilityBlocks.update([registration]);
-          const {execution,error} = await conversion;
+          const { execution, error } = await conversion;
           if (!request.signal.aborted && execution) {
-            const converted = {...registration,execution,ai:true};
-            if (await AbilityBlocks.updateIfCurrent(converted,registration)) registration = converted;
+            const converted = { ...registration, execution, ai: true };
+            if (await AbilityBlocks.updateIfCurrent(converted, registration)) registration = converted;
             else aiError = ' AI変換中に登録内容が変更されました。';
           } else if (!request.signal.aborted && error) {
             aiError = ' AI変換：' + error.message;
-            aiDiagnostic=error.diagnostic;
+            aiDiagnostic = error.diagnostic;
           }
         } catch (error) {
           request.abort();
@@ -900,13 +904,13 @@
       const reviewed = await markReadyCard(card);
       refresh(source() === text);
       if (source() === text) {
-        const result=rules(selected)[blockIndex];
+        const result = rules(selected)[blockIndex];
         const ready = result?.ok;
-        const savedFailure=result?.attempts?.at(-1);
+        const savedFailure = result?.attempts?.at(-1);
         $('ability-block-status').textContent = '保存しました。同じ能力文のカードにも反映されました。' +
-          (registration.ai && ready ? ' AIで解釈した能力文を自動処理に反映しました。' : ready ? ' 自動処理にも反映されました。' : ' 自動処理未対応　'+(savedFailure?savedFailure.label+'　':'')+MissionTextCompiler.failureMessage(savedFailure?.result || result)) + aiError +
+          (registration.ai && ready ? ' AIで解釈した能力文を自動処理に反映しました。' : ready ? ' 自動処理にも反映されました。' : ' 自動処理未対応　' + (savedFailure ? savedFailure.label + '　' : '') + MissionTextCompiler.failureMessage(savedFailure?.result || result)) + aiError +
           (reviewed ? '' : ' 確認記録を保存できませんでした。');
-        if (!ready && aiDiagnostic) $('ability-parts').firstElementChild?.append(diagnosticBlock(aiDiagnostic,'AIが変換した文章',true));
+        if (!ready && aiDiagnostic) $('ability-parts').firstElementChild?.append(diagnosticBlock(aiDiagnostic, 'AIが変換した文章', true));
         if (selected === card) openPreview();
       }
     } catch (error) { $('ability-block-status').textContent = error.message; }
@@ -917,7 +921,7 @@
     const text = source();
     if (!text || !confirm('同じ能力文のすべてのカードから登録を削除しますか？')) return;
     try {
-      await AbilityBlocks.update([{text, deleted: true}]);
+      await AbilityBlocks.update([{ text, deleted: true }]);
       refresh(source() === text);
       if (source() === text) $('ability-block-status').textContent = '登録を削除しました。';
     } catch (error) { $('ability-block-status').textContent = error.message; }
@@ -934,18 +938,18 @@
     $('ability-generate').disabled = true;
     status.textContent = '内蔵AIを準備しています。初回はモデルのダウンロードが必要な場合があります。';
     try {
-      const examples = AbilityBlocks.similar(text, registrations).map(row => ({原文: row.text, 処理: row.notes, 補足:row.clarifications || []}));
-      const notesInput=$('ability-block-notes').value.trim();
-      const timing=draftTiming(),clarifications=draftRegistration().clarifications;
-      const focus=[text,notesInput,timing?.canonical || '',...(clarifications || []).flatMap(item=>[item.fragment,item.explanation])].join('\n');
-      const notes = (await askAI(request,message=>{if(generation===request)status.textContent=message;},focus,mode=>{
-        status.textContent='処理案を作成しています。';
-        const context=aiContext(text,notesInput,timing,clarifications);
+      const examples = AbilityBlocks.similar(text, registrations).map(row => ({ 原文: row.text, 処理: row.notes, 補足: row.clarifications || [] }));
+      const notesInput = $('ability-block-notes').value.trim();
+      const timing = draftTiming(), clarifications = draftRegistration().clarifications;
+      const focus = [text, notesInput, timing?.canonical || '', ...(clarifications || []).flatMap(item => [item.fragment, item.explanation])].join('\n');
+      const notes = (await askAI(request, message => { if (generation === request) status.textContent = message; }, focus, mode => {
+        status.textContent = '処理案を作成しています。';
+        const context = aiContext(text, notesInput, timing, clarifications);
         return [
           '原文・補足と登録済み用語を根拠に、ヴァンガードの能力の短い手順案を日本語で書いてください。発動条件、任意選択、コスト、対象、枚数、処理順、期間を保持してください。',
           '不明な箇所は要確認とし、原文にない処理や条件を追加しないでください。',
-          ...(mode==='full'?[termReferenceLines(context.登録済みの共通用語)]:[]),
-          JSON.stringify({対象の原文:text,入力済みの処理内容:notesInput,...context,参考例:mode==='full'?examples:[]})
+          ...(mode === 'full' ? [termReferenceLines(context.登録済みの共通用語)] : []),
+          JSON.stringify({ 対象の原文: text, 入力済みの処理内容: notesInput, ...context, 参考例: mode === 'full' ? examples : [] })
         ].join('\n');
       })).trim();
       if (request.signal.aborted) return;
@@ -963,46 +967,46 @@
   };
 
   function chooseAITerm(text) {
-    $('ai-vocab-term').value=text;
-    const row=aiVocabulary().find(item=>item.term.normalize('NFKC')===text.trim().normalize('NFKC'));
-    $('ai-vocab-meaning').value=row?.meaning || '';
-    $('ai-vocab-status').textContent='';
+    $('ai-vocab-term').value = text;
+    const row = aiVocabulary().find(item => item.term.normalize('NFKC') === text.trim().normalize('NFKC'));
+    $('ai-vocab-meaning').value = row?.meaning || '';
+    $('ai-vocab-status').textContent = '';
   }
 
   function options() {
     $('vocab-options').replaceChildren(...AbilityVocabulary.all().map(row => new Option(row.meaning, row.term)));
-    const entries=aiVocabulary();
-    $('ai-vocab-options').replaceChildren(...entries.map(row=>new Option(row.meaning,row.term)));
-    const remaining=new Map(entries.map(row=>[row.term.normalize('NFKC'),row]));
-    const rows=[];
+    const entries = aiVocabulary();
+    $('ai-vocab-options').replaceChildren(...entries.map(row => new Option(row.meaning, row.term)));
+    const remaining = new Map(entries.map(row => [row.term.normalize('NFKC'), row]));
+    const rows = [];
     for (const saved of AbilityVocabulary.aiTerms().reverse()) {
-      const key=saved.term.normalize('NFKC');
+      const key = saved.term.normalize('NFKC');
       rows.push(remaining.get(key));
       remaining.delete(key);
     }
     rows.push(...remaining.values());
-    $('ai-vocab-count').textContent=`AIが参照する用語一覧（${rows.length}件）`;
-    $('ai-vocab-list').replaceChildren(...rows.map(row=>{
-      const line=el('tr');
-      const term=el('td');
-      term.append(button(row.term,()=>{chooseAITerm(row.term);$('ai-vocab-meaning').focus();}));
-      line.append(term,el('td',row.meaning));
+    $('ai-vocab-count').textContent = `AIが参照する用語一覧（${rows.length}件）`;
+    $('ai-vocab-list').replaceChildren(...rows.map(row => {
+      const line = el('tr');
+      const term = el('td');
+      term.append(button(row.term, () => { chooseAITerm(row.term); $('ai-vocab-meaning').focus(); }));
+      line.append(term, el('td', row.meaning));
       return line;
     }));
   }
 
-  $('ai-vocab-term').oninput=()=>chooseAITerm($('ai-vocab-term').value);
-  $('ai-vocab-form').onsubmit=event=>{
+  $('ai-vocab-term').oninput = () => chooseAITerm($('ai-vocab-term').value);
+  $('ai-vocab-form').onsubmit = event => {
     event.preventDefault();
     try {
-      const term=$('ai-vocab-term').value.trim();
-      AbilityVocabulary.saveAI({term,meaning:$('ai-vocab-meaning').value.trim()});
+      const term = $('ai-vocab-term').value.trim();
+      AbilityVocabulary.saveAI({ term, meaning: $('ai-vocab-meaning').value.trim() });
       options();
-      $('ai-vocab-table-wrap').scrollTop=0;
+      $('ai-vocab-table-wrap').scrollTop = 0;
       chooseAITerm('');
       refresh(false);
-      $('ai-vocab-status').textContent=`「${term}」をAI用語辞書に登録しました。以降の能力解釈に反映されます。`;
-    } catch(error) {$('ai-vocab-status').textContent=error.message;}
+      $('ai-vocab-status').textContent = `「${term}」をAI用語辞書に登録しました。以降の能力解釈に反映されます。`;
+    } catch (error) { $('ai-vocab-status').textContent = error.message; }
   };
   $('ability-card-search').oninput = renderCards;
   $('ability-card-name-only').onchange = renderCards;
@@ -1014,23 +1018,23 @@
     $('ability-pack-filter').value = '';
     $('ability-filter').value = 'all';
     filters.format = '';
-    for (const values of [filters.grades,filters.cardTypes,filters.triggers]) values.length = 0;
+    for (const values of [filters.grades, filters.cardTypes, filters.triggers]) values.length = 0;
     resetAffiliations();
     updateFilterButtons();
     renderCards();
   };
-  setFilterButtons('format',[['D','Dスタンダード'],['V','Vスタンダード'],['legacy','それ以前のカード']]);
+  setFilterButtons('format', [['D', 'Dスタンダード'], ['V', 'Vスタンダード'], ['legacy', 'それ以前のカード']]);
   resetAffiliations();
-  setFilterButtons('grades',['0','1','2','3','4','5','10','11']);
-  setFilterButtons('cardTypes',['ノーマルユニット','トリガーユニット','Gユニット','ノーマルオーダー','ブリッツオーダー',
-    'セットオーダー','ライドデッキクレスト','マーカー','トークン','トークンセットオーダー','エネルギー']);
-  setFilterButtons('triggers',['クリティカル','ドロー','フロント','ヒール','オーバー','スタンド']);
+  setFilterButtons('grades', ['0', '1', '2', '3', '4', '5', '10', '11']);
+  setFilterButtons('cardTypes', ['ノーマルユニット', 'トリガーユニット', 'Gユニット', 'ノーマルオーダー', 'ブリッツオーダー',
+    'セットオーダー', 'ライドデッキクレスト', 'マーカー', 'トークン', 'トークンセットオーダー', 'エネルギー']);
+  setFilterButtons('triggers', ['クリティカル', 'ドロー', 'フロント', 'ヒール', 'オーバー', 'スタンド']);
   updateFilterButtons();
   $('vocab-term').oninput = () => chooseTerm($('vocab-term').value);
   $('vocab-save').onclick = async () => {
     const card = selected;
     try {
-      AbilityVocabulary.save({term: $('vocab-term').value.trim(), meaning: $('vocab-meaning').value.trim(), canonical: $('vocab-canonical').value.trim()});
+      AbilityVocabulary.save({ term: $('vocab-term').value.trim(), meaning: $('vocab-meaning').value.trim(), canonical: $('vocab-canonical').value.trim() });
       options();
       chooseTerm('');
       const reviewed = await markReadyCard(card);
@@ -1054,8 +1058,8 @@
   $('vocab-export').onclick = async () => {
     try {
       await AbilityBlocks.refreshLocal();
-      const data = {...await AbilityVocabulary.exportData(), blocks: [...AbilityBlocks.snapshot().values()]};
-      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'}));
+      const data = { ...await AbilityVocabulary.exportData(), blocks: [...AbilityBlocks.snapshot().values()] };
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
       const download = el('a');
       download.href = url;
       download.download = 'ability-card-settings.json';
@@ -1093,7 +1097,7 @@
         exactMatches.get(text).add(card.cardId);
       }
     }
-    populateVGPackOptions($('ability-pack-filter'),cards);
+    populateVGPackOptions($('ability-pack-filter'), cards);
     refresh();
   }
 
@@ -1124,7 +1128,7 @@
     AbilityTerms.load().then(setTermActions).catch(error => console.warn(error.message))
   ]);
   try {
-    const response = await CardCatalog.fetch('../VGカードリスト/cards_data.json', {cache: 'no-store'});
+    const response = await CardCatalog.fetch('../VGカードリスト/cards_data.json', { cache: 'no-store' });
     if (!response.ok) throw Error('読み込み失敗');
     const data = await response.json();
     loadCards(await CardCatalog.withLocal(Array.isArray(data) ? data : data.cards, 'VanguardCardDB'));

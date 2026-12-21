@@ -13,7 +13,7 @@ const AbilityTerms = (() => {
     } return rows;
   }
   async function load() { const raw = localStorage.getItem(key); if (raw !== null) return validate(JSON.parse(raw)); const res = await fetch('ability-terms.json', { cache: 'no-store' }); if (!res.ok) throw Error('用語JSONを読み込めません'); return validate(await res.json()); }
-  function save(rows) { localStorage.setItem(key, JSON.stringify(validate(rows))); if(typeof window!=="undefined")window.dispatchEvent(new CustomEvent("ability-terms-saved",{detail:rows})); }
+  function save(rows) { localStorage.setItem(key, JSON.stringify(validate(rows))); if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("ability-terms-saved", { detail: rows })); }
   function parse(text, rows) {
     const input = norm(text), out = [], matches = [];
     for (const term of rows) for (const alias of [term.name, ...term.aliases]) { const word = norm(alias); let pos = 0; while ((pos = input.indexOf(word, pos)) >= 0) { matches.push({ term, pos, end: pos + word.length }); pos += word.length; } }
@@ -37,12 +37,12 @@ const AbilityTerms = (() => {
       if (!Array.isArray(selected) || selected.length !== match.amount || new Set(selected).size !== selected.length || selected.some(i => !eligible.some(x => x.index === i))) throw Error('選択枚数を確認してください');
       if (step.op === 'flip') { for (const i of selected) step.face === 'up' ? draft.damageDown.add(i) : draft.damageDown.delete(i); }
       else {
-        const moved = selected.map(i => list[i]);selected.forEach(i=>motions.push({id:list[i],from:step.source,index:i,to:step.destination})); for (const i of [...selected].sort((a, b) => b - a)) list.splice(i, 1);
+        const moved = selected.map(i => list[i]); selected.forEach(i => motions.push({ id: list[i], from: step.source, index: i, to: step.destination })); for (const i of [...selected].sort((a, b) => b - a)) list.splice(i, 1);
         if (step.source === 'damage') draft.damageDown = new Set([...draft.damageDown].filter(i => !selected.includes(i)).map(i => i - selected.filter(j => j < i).length));
         draft[step.destination].push(...moved);
       }
     }
-    for (const zone of zones) who[zone] = draft[zone]; who.damageDown = draft.damageDown; if(onMoves)await onMoves(motions); return true;
+    for (const zone of zones) who[zone] = draft[zone]; who.damageDown = draft.damageDown; if (onMoves) await onMoves(motions); return true;
   }
   return { load, save, validate, parse, execute };
 })();

@@ -264,7 +264,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .product-card { transition: none; }
+  .product-card {
+    transition: none;
+  }
 }
 
 
@@ -860,8 +862,7 @@
   text-align: center;
   white-space: normal;
   transform:
-    translate(-50%, -50%)
-    rotate(-15deg);
+    translate(-50%, -50%) rotate(-15deg);
   pointer-events: none;
   z-index: 10;
 }
@@ -1034,37 +1035,39 @@
 
 }
 
-  /* ========================================
+/* ========================================
    タブレット
 ======================================== */
 
-  @media (min-width: 769px) and (max-width: 1100px) {
+@media (min-width: 769px) and (max-width: 1100px) {
 
-    .site-logo {
-      min-width: 220px;
-    }
-
-
-    .global-nav a {
-      padding: 0 13px;
-
-      font-size: 13px;
-    }
-
-
-    .product-grid {
-      --columns: 3;
-    }
-
-
-    .footer-inner {
-      grid-template-columns:
-        repeat(2, 1fr);
-    }
-
+  .site-logo {
+    min-width: 220px;
   }
 
-.release-year-tab[hidden] { display: none; }
+
+  .global-nav a {
+    padding: 0 13px;
+
+    font-size: 13px;
+  }
+
+
+  .product-grid {
+    --columns: 3;
+  }
+
+
+  .footer-inner {
+    grid-template-columns:
+      repeat(2, 1fr);
+  }
+
+}
+
+.release-year-tab[hidden] {
+  display: none;
+}
 
 .product-affiliation-filter {
   display: flex;
@@ -1073,6 +1076,7 @@
   gap: 8px 12px;
   margin: 16px 0 24px;
 }
+
 .product-affiliation-filter select {
   max-width: 100%;
   min-width: 0;
@@ -1084,8 +1088,22 @@
 }
 
 /* 商品の収録国家・収録クラン。長い名称もスマホ幅で折り返す。 */
-.product-affiliations { display:flex; flex-direction:column; align-items:center; gap:5px; margin:0 0 12px; text-align:center; font-size:13px; line-height:1.6; }
-.product-affiliation-label { font-weight:700; color:#333; }
+.product-affiliations {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 12px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.product-affiliation-label {
+  font-weight: 700;
+  color: #333;
+}
+
 .product-affiliation-name {
   max-width: 100%;
   padding: 0;
@@ -1095,6 +1113,7 @@
   color: #28394e;
   overflow-wrap: anywhere;
 }
+
 .product-clans .product-affiliation-name {
   white-space: nowrap;
   font-size: min(13px, calc((var(--card-width) - 36px) / var(--clan-length, 1)));
@@ -1106,23 +1125,55 @@
   white-space: nowrap;
   overflow-wrap: normal;
 }
+
 @media (max-width: 768px) {
+
   .product-info .price,
-  .product-info .product-clans { margin-inline: -9px; }
+  .product-info .product-clans {
+    margin-inline: -9px;
+  }
+
   .product-clans .product-affiliation-name {
     font-size: min(13px, calc((var(--card-width) - 8px) / var(--clan-length, 1)));
   }
+
   .product-card .price strong {
     font-size: min(12px, calc((var(--card-width) - 8px) / 19.5));
   }
 }
 
 @media (max-width: 600px) {
-  .main-content { width: calc(100% - 24px); }
-  .product-grid { --column-gap: 10px; }
-  .product-info { --info-padding-inline: 8px; padding-inline: 8px; }
-  .sort-area { flex-wrap: wrap; gap: 8px; }
-  .sort-area select { min-width: 0; max-width: 100%; font-size: 16px; }
-  .product-affiliation-filter select { width: 100%; font-size: 16px; }
-  .product-clans .product-affiliation-name { white-space: normal; font-size: 11px; }
+  .main-content {
+    width: calc(100% - 24px);
+  }
+
+  .product-grid {
+    --column-gap: 10px;
+  }
+
+  .product-info {
+    --info-padding-inline: 8px;
+    padding-inline: 8px;
+  }
+
+  .sort-area {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .sort-area select {
+    min-width: 0;
+    max-width: 100%;
+    font-size: 16px;
+  }
+
+  .product-affiliation-filter select {
+    width: 100%;
+    font-size: 16px;
+  }
+
+  .product-clans .product-affiliation-name {
+    white-space: normal;
+    font-size: 11px;
+  }
 }

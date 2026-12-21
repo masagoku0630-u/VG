@@ -8,11 +8,11 @@ const AbilityBlocks = (() => {
   const dress = /^(?:x[- ]?overDress|overDress)\b(?:[ \t]*[-‐‑–—―－:：]|$)/iu;
   const prefixedAbility = /^【[^】]+】[ \t]*[-‐‑–—―－][ \t]*【[自起永]】/u;
   const inlineEffect = /^(?:【(?:コスト|ソウルチャージ|カウンターチャージ|エネルギーチャージ)】)/u;
-  const closingMarks = new Map([['「','」'], ['『','』'], ['（','）'], ['(',')']]);
+  const closingMarks = new Map([['「', '」'], ['『', '』'], ['（', '）'], ['(', ')']]);
   let published = [];
   let drafts = [];
   const draftStorage = (operation, write = false) =>
-    BrowserData.request('vanguard.abilityBlocks', 'blocks', operation, {write, keyPath: 'text'});
+    BrowserData.request('vanguard.abilityBlocks', 'blocks', operation, { write, keyPath: 'text' });
 
   function split(effect = '') {
     const source = normalizeSource(String(effect || ''));
@@ -32,7 +32,7 @@ const AbilityBlocks = (() => {
           const newline = source.indexOf('\n', index);
           const after = source.slice(index, newline < 0 ? source.length : newline);
           if (standard.test(after) || prefixedAbility.test(after) || dress.test(after) ||
-              (lineStart && namedAbility.test(after) && !inlineEffect.test(after))) finish(index);
+            (lineStart && namedAbility.test(after) && !inlineEffect.test(after))) finish(index);
         }
       }
       if (closingMarks.has(char)) closers.push(closingMarks.get(char));
@@ -50,13 +50,13 @@ const AbilityBlocks = (() => {
     if (!Array.isArray(rows)) throw Error('能力ブロックの一覧を読み込めません。');
     const keys = new Set();
     return rows.map(row => {
-      const {text, notes, execution, deleted, ai, timing, clarifications} = row || {};
+      const { text, notes, execution, deleted, ai, timing, clarifications } = row || {};
       if (typeof text !== 'string' || !text || text !== normalizeSource(text) || keys.has(text)) {
         throw Error('能力ブロックの原文が空か、重複しています。');
       }
       keys.add(text);
-      if (allowDeleted && deleted === true) return {text, deleted};
-      if (timing && (typeof timing.phrase!=='string' || !timing.phrase.trim() || typeof timing.canonical!=='string' || !timing.canonical.trim())) {
+      if (allowDeleted && deleted === true) return { text, deleted };
+      if (timing && (typeof timing.phrase !== 'string' || !timing.phrase.trim() || typeof timing.canonical !== 'string' || !timing.canonical.trim())) {
         throw Error('発動タイミングの登録内容を確認してください。');
       }
       if (clarifications !== undefined && (!Array.isArray(clarifications) || clarifications.some(item =>
@@ -66,12 +66,12 @@ const AbilityBlocks = (() => {
       if (typeof notes !== 'string' || (!notes.trim() && !timing && !clarifications?.length) || typeof execution !== 'string') {
         throw Error('能力ブロックの処理内容を確認してください。');
       }
-      const registration = {text, notes: notes.trim(), execution: execution.trim()};
+      const registration = { text, notes: notes.trim(), execution: execution.trim() };
       if (ai === true && registration.execution) registration.ai = true;
-      if (timing) registration.timing={phrase:timing.phrase.trim(),canonical:timing.canonical.trim()};
+      if (timing) registration.timing = { phrase: timing.phrase.trim(), canonical: timing.canonical.trim() };
       if (clarifications?.length) {
-        registration.clarifications=clarifications.map(({fragment,explanation})=>({fragment:fragment.trim(),explanation:explanation.trim()}));
-        if (new Set(registration.clarifications.map(item=>item.fragment)).size!==registration.clarifications.length) throw Error('同じ箇所の補足が重複しています。');
+        registration.clarifications = clarifications.map(({ fragment, explanation }) => ({ fragment: fragment.trim(), explanation: explanation.trim() }));
+        if (new Set(registration.clarifications.map(item => item.fragment)).size !== registration.clarifications.length) throw Error('同じ箇所の補足が重複しています。');
       }
       return registration;
     });
@@ -108,7 +108,7 @@ const AbilityBlocks = (() => {
   }
 
   async function loadPublished() {
-    const response = await fetch(filename, {cache: 'no-cache'});
+    const response = await fetch(filename, { cache: 'no-cache' });
     if (!response.ok) throw Error('公開済みの能力ブロックを読み込めません。');
     published = validate(await response.json());
   }
@@ -200,11 +200,11 @@ const AbilityBlocks = (() => {
       const other = grams(row.text);
       const overlap = [...other].filter(pair => target.has(pair)).length;
       const score = 2 * overlap / (target.size + other.size);
-      return score >= 0.55 ? [{row, score}] : [];
-    }).sort((a, b) => b.score - a.score).slice(0, 3).map(({row}) => row);
+      return score >= 0.55 ? [{ row, score }] : [];
+    }).sort((a, b) => b.score - a.score).slice(0, 3).map(({ row }) => row);
   }
 
-  return {split, load, refreshLocal, snapshot, update, updateIfCurrent, validate, publish, similar};
+  return { split, load, refreshLocal, snapshot, update, updateIfCurrent, validate, publish, similar };
 })();
 
 if (typeof module !== 'undefined') module.exports = AbilityBlocks;
