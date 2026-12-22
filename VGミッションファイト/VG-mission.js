@@ -879,7 +879,8 @@
     }
     if(!MissionAbilities.apply(state,cards,rule,choice,entered,cost,battle.skills))return;
     if(!choice.skip&&rule.kind==='call')battle.skills?.recordAbilityCall(own,choice.slot,rule.cardId,choice.source==='vanguard');
-    await animateSkillMotions(motions);render();
+    try { await animateSkillMotions(motions); }
+    finally { await renderSkillResult(); }
     if(!choice.skip && rule.kind==='ride') await riddenAbilities(state.turn);
     if(!choice.skip && ['ride','call'].includes(rule.kind)) {
       await entryAbilities(choice.slot,[...aiChain,rule.id]);
@@ -951,6 +952,7 @@
     const wasInert=board.inert;board.inert=true;
     const placements = motions.filter(motion => motion.to === 'order');
     const targets = new Map();
+    const landed = new Map();
     try {
       for (const side of new Set(placements.map(motion => motion.side))) refreshOrderPiles(side);
       for (const motion of placements) {
@@ -974,9 +976,12 @@
             await Promise.all(stack.map((img,i)=>img.animate([{transform:baseTransform},{transform:'translate(calc(-50% + '+(i-1)*width*.65+'px),-55%) rotate('+(facing+(i-1)*12)+'deg)'},{transform:baseTransform}],{duration:300,iterations:3,delay:i*35,easing:'ease-in-out',fill:'both'}).finished));
           }finally{stack.forEach(img=>img.remove());}return;
         }
-        const unit = positions[from] && fieldUnit(side,from);
+        const sourceKey = side+'|'+from;
+        const parked = landed.get(sourceKey);
+        const landedSource = parked && parked.id === id ? parked.img : null;
+        const unit = !landedSource && positions[from] ? fieldUnit(side,from) : null;
         const source = unit?.dataset.cardId === id ? unit : null;
-        const sourceRect = source?.querySelector('.unit-face')?.getBoundingClientRect();
+        const sourceRect = landedSource?.getBoundingClientRect() || source?.querySelector('.unit-face')?.getBoundingClientRect();
         const a = motion.sourcePoint || (sourceRect
           ? {x:sourceRect.left+sourceRect.width/2, y:sourceRect.top+sourceRect.height/2}
           : abilityPoint(side,from,motion.index));
@@ -986,12 +991,21 @@
         const img = new Image();
         img.src = side === 'opponent' && to === 'hand' ? backImage : cards.get(id)?.image || backImage;
         img.alt='';img.className='ability-card-flight';
+        await img.decode().catch(()=>{});
         Object.assign(img.style,{position:'fixed',left:b.x+'px',top:b.y+'px',width:width+'px',height:height+'px',objectFit:'contain',pointerEvents:'none',zIndex:20});board.append(img);
+        if (landedSource) {landedSource.remove();landed.delete(sourceKey);}
         source?.remove();
+        let keep = false;
         try{await img.animate([{transform:`translate(calc(-50% + ${a.x-b.x}px),calc(-50% + ${a.y-b.y}px)) rotate(${originAngle}deg)`},{transform:`translate(-50%,-50%) rotate(${facing}deg)`}],{duration:520,easing:'ease-in-out',fill:'forwards'}).finished;
+          if (summon && positions[to]) {
+            const key = side+'|'+to;
+            landed.get(key)?.img.remove();
+            landed.set(key,{id,img});
+            keep = true;
+          }
           if(summon){const ring=document.createElement('span');ring.className='summon-ring';Object.assign(ring.style,{position:'fixed',left:b.x+'px',top:b.y+'px',width:width*1.4+'px',height:width*1.4+'px',zIndex:21,pointerEvents:'none'});board.append(ring);try{await ring.animate([{transform:'translate(-50%,-50%) scale(.4)',opacity:0},{transform:'translate(-50%,-50%) scale(1)',opacity:1},{transform:'translate(-50%,-50%) scale(1.5)',opacity:0}],{duration:440}).finished;}finally{ring.remove();}}
         } finally {
-          img.remove();
+          if (!keep) img.remove();
           if (target) target.style.visibility = '';
         }
       }
@@ -1016,9 +1030,16 @@
         }
       }
     } finally {
+      for (const {img} of landed.values()) img.remove();
       for (const target of targets.values()) target.style.visibility = '';
       board.inert = wasInert;
     }
+  }
+  async function renderSkillResult() {
+    const wasInert = board.inert;
+    board.inert = true;
+    try { await render(); }
+    finally { board.inert = wasInert; }
   }
   let skillBusy=false;
   async function skillChoice(side,title,options,optional,finishLabel){
@@ -1047,7 +1068,7 @@
           await animateSkillMotions(battle.state.skillMotions);
         }
       } finally {
-        battle.state.skillMotions=[];render();
+        battle.state.skillMotions=[];await renderSkillResult();
       }
       if(!changed)document.querySelector('#battleStatus').textContent='能力は解決しませんでした（キャンセル、またはコスト・対象が不足）。';
       const entries=changed&&!abilityDemo?(battle.state.skillEntries||[]):[];battle.state.skillEntries=[];
@@ -1427,7 +1448,7 @@
         camera.cancel();
         board.classList.remove("check-zoom");
         const {reading,damageIndex}=await applyEffect();
-        displayPower(reading);
+        await displayPower(reading);
         if (damageIndex !== undefined) {
           const landing = {
             ...end,
@@ -1626,9 +1647,11 @@
     while(!choice) choice=await pickFieldUnit('回復するダメージを1枚選択','player',candidates);
     return choice.index;
   }
-  function selectHand(indices,summary,caption,mulligan=false,fieldOptions=[]) {
+  function selectHand(indices,summary,caption,mulligan=false,fieldOptions=[],warningForSelection) {
     const chosen=new Set(), panel=document.createElement('div'), text=document.createElement('span');
     panel.className='hand-decision';
+    const warning=document.createElement('strong');
+    warning.className='guard-warning-text';warning.setAttribute('role','alert');warning.hidden=true;
     const elements=Array.from(hand.children),keys=elements.map((_,i)=>i);
     const fieldButtons=[...field.querySelectorAll('button')],disabled=fieldButtons.map(b=>b.disabled);
     for(const o of fieldOptions){const el=field.querySelector('[data-unit-side="player"][data-unit-slot="'+o.slot+'"]');if(el){elements.push(el);keys.push(o.index);}}
@@ -1643,8 +1666,16 @@
     controls.inert=true;hand.inert=false;
     field.inert=!fieldOptions.length;
     board.inert=false;
-    function update(){text.textContent=summary([...chosen]);if(exchange) exchange.disabled=!chosen.size;}
-    let confirm,exchange;
+    let confirm,exchange,warningConfirmed=false;
+    function update(){
+      const selection=[...chosen];
+      text.textContent=summary(selection);
+      const message=warningForSelection?.(selection);
+      warning.textContent=message||'';warning.hidden=!message;
+      panel.classList.toggle('guard-warning',!!message);
+      warningConfirmed=false;confirm.textContent=caption;
+      if(exchange) exchange.disabled=!chosen.size;
+    }
     return new Promise(resolve=>{
       elements.forEach((el,i)=>{
         el.disabled=!indices.includes(keys[i]);
@@ -1662,8 +1693,15 @@
         fieldButtons.forEach((b,i)=>b.disabled=disabled[i]);
         panel.remove();for(const [el,inert] of previousInert)el.inert=inert;board.inert=wasBoardInert;resolve([...chosen]);
       }
-      confirm=button(caption,()=>{if(mulligan) chosen.clear();finish();});
-      panel.append(text,confirm);
+      confirm=button(caption,()=>{
+        if (!warning.hidden && !warningConfirmed) {
+          warningConfirmed=true;
+          confirm.textContent='不足したまま確定';
+          return;
+        }
+        if(mulligan) chosen.clear();finish();
+      });
+      panel.append(text,warning,confirm);
       if(mulligan){exchange=button('選択したカードを交換',finish);panel.append(exchange);}
       board.append(panel);update();
     });
@@ -1702,13 +1740,21 @@
   function chooseGuard(slot,incoming,target) {
     if (!incoming.options.length) return [];
     const base=incoming.defense??battle.power(battle.state.player,target);
-    return selectHand(incoming.options.map(c=>c.index),indices=>{
+    const guardReading = indices => {
       const defense=base+incoming.options.reduce((sum,c)=>sum+(indices.includes(c.index)?c.shield:0),0);
       const perfect=incoming.hitPrevented||incoming.options.some(c=>indices.includes(c.index)&&c.perfectGuard);
+      return {defense,perfect};
+    };
+    return selectHand(incoming.options.map(c=>c.index),indices=>{
+      const {defense,perfect}=guardReading(indices);
       displayPower({slot:target,targetSlot:slot,units:{player:{[target]:defense},opponent:{[slot]:incoming.strength}}});
       return '手札またはインターセプトできるユニットを選択：'+(incoming.additional?'追加ガード ':'ガード ')+indices.length+'枚　'+
         (perfect?'（完全ガード能力あり）':indices.length ? (defense>incoming.strength?'（現時点で防げます）':'（現時点では届きません）') : incoming.additional?'（追加なし）':'（ノーガード）');
-    },incoming.additional?'追加ガードを確定':'ガードを確定',false,incoming.options.filter(o=>o.source==='field'));
+    },incoming.additional?'追加ガードを確定':'ガードを確定',false,incoming.options.filter(o=>o.source==='field'),indices=>{
+      const {defense,perfect}=guardReading(indices);
+      if (perfect || defense>incoming.strength || (!indices.length&&!incoming.additional)) return '';
+      return 'ガード値不足！ 攻撃 '+incoming.strength.toLocaleString()+' / 防御 '+defense.toLocaleString()+'（能力解決前）';
+    });
   }
   function chooseAttacker(slot) {
     selected = selected === slot ? null : slot;
@@ -1728,8 +1774,32 @@
     document.querySelector('#battleStatus').textContent = available && !selectedBooster ? '真後ろを選んでブースト、または相手の前列を選んで攻撃' : selected ? '攻撃する相手の前列ユニットを選択' : '攻撃する自分の前列ユニットを選択';
     displayPower(null);
   }
-  function displayPower(reading) {
+  let powerRenderBattle;
+  function unitPowerKey(element) {
+    const {unitSide,unitSlot,cardId}=element.dataset;
+    return unitSide+'|'+unitSlot+'|'+cardId;
+  }
+  function animatePowerGain(unit,badge,amount) {
+    const gain=document.createElement('span');
+    gain.className='power-gain';gain.textContent='+'+amount.toLocaleString();
+    gain.setAttribute('aria-hidden','true');
+    gain.style.left=unit.style.left;gain.style.top=unit.style.top;
+    field.append(gain);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return new Promise(resolve=>setTimeout(()=>{gain.remove();resolve();},700));
+    }
+    badge.animate([{scale:'1',filter:'brightness(1)'},{scale:'1.2',filter:'brightness(1.7)'},{scale:'1',filter:'brightness(1)'}],
+      {duration:600,easing:'ease-out'});
+    return gain.animate([
+      {transform:'translate(-50%,-40%) scale(.75)',opacity:0},
+      {transform:'translate(-50%,-95%) scale(1.12)',opacity:1,offset:.2},
+      {transform:'translate(-50%,-110%) scale(1)',opacity:1,offset:.72},
+      {transform:'translate(-50%,-145%) scale(1)',opacity:0}
+    ],{duration:950,easing:'ease-out',fill:'both'}).finished.catch(()=>{}).finally(()=>gain.remove());
+  }
+  function displayPower(reading,previousPowers) {
     document.querySelector('.fight-power').hidden = !selected && !reading;
+    const animations=[];
     for (const side of ['opponent','player']) {
       const slot = side === 'player' ? (reading?.slot || selected) : reading?.targetSlot;
       const data = battle.state[side];
@@ -1737,8 +1807,16 @@
         const key = element.dataset.unitSlot;
         const badge = element.querySelector('.power');
         badge.hidden = data.locked.has(key);
-        const value = reading?.units[side][key] ?? battle.power(data,key);
+        const actualPower=battle.power(data,key);
+        const previousPower=previousPowers
+          ? previousPowers.get(unitPowerKey(element)) ?? Number(cards.get(element.dataset.cardId)?.power)
+          : Number(element.dataset.actualPower);
+        element.dataset.actualPower=actualPower;
+        const value = reading?.units[side][key] ?? actualPower;
         badge.textContent = value.toLocaleString();
+        if (Number.isFinite(previousPower) && actualPower>previousPower && !badge.hidden && badge.style.visibility!=='hidden') {
+          animations.push(animatePowerGain(element,badge,actualPower-previousPower));
+        }
       }
       document.querySelector('#power-' + side).hidden = !slot;
       if (!slot) continue;
@@ -1755,6 +1833,7 @@
       }
 
     }
+    return Promise.all(animations);
   }
   let energyRenderBattle;
   function burstEnergy(node, side) {
@@ -1838,6 +1917,11 @@
     }));
   }
   function render(openingStage) {
+    const previousPowers=powerRenderBattle===battle
+      ? new Map([...field.querySelectorAll('[data-unit-side][data-unit-slot]')].map(unit=>[unitPowerKey(unit),Number(unit.dataset.actualPower)]))
+      : undefined;
+    if (powerRenderBattle!==battle) field.querySelectorAll('.power-gain').forEach(el=>el.remove());
+    powerRenderBattle=battle;
     handSelection = null;
     handAction.hidden = true;
     selected = null; selectedBooster = null; inspected = null; inspectButton.disabled = true;
@@ -1999,7 +2083,7 @@
       document.querySelector((direction>0?'.player':'.opponent')+'.hud span').textContent =
         'DAMAGE '+data.damage.length+' / 6　手札 '+data.hand.length;
     }
-    displayPower(null);
+    const powerAnimations=displayPower(null,previousPowers);
     renderEnemyHand(state.opponent.hand.length);
     state.player.hand.forEach((id,index)=>{
       const card=cards.get(id), el=button('',()=>{const riding = state.phase === 'ride' && battle.canRide(id, false);
@@ -2022,6 +2106,7 @@
       }), img=new Image();
       img.src=card.image; img.alt=card.name; el.append(img); hand.append(el);
     });
+    return powerAnimations;
   }
   const playmat = 'mission-playmat.svg';
   const background=new Image(); background.src=playmat; background.className='battle-background'; background.alt='対戦盤面'; field.append(background);

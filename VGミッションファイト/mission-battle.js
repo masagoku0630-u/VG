@@ -198,7 +198,7 @@ const MissionBattle = (() => {
         return { slot, targetSlot, units,hitPrevented:skills?.isHitPrevented(opponent,targetSlot)||false };
       }
       const declared = reading();
-      if(opponent===state.player && view.chooseGuards)manualGuards=await view.chooseGuards(slot,{strength,support,options:guardOptions(opponent,targetSlot)},targetSlot);
+      if(opponent===state.player && view.chooseGuards)manualGuards=await view.chooseGuards(slot,{strength,support,options:guardOptions(opponent,targetSlot),hitPrevented:skills?.isHitPrevented(opponent,targetSlot)},targetSlot);
       const manual = Array.isArray(manualGuards);
       let learningChoice;
       const playerGuardContext = opponent === state.player ? {
