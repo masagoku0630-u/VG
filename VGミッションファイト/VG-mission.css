@@ -9,7 +9,35 @@
 .unit{position:absolute;width:9%;height:29%;transform:translate(-50%,-50%);display:flex;justify-content:center;align-items:center}
 .unit img{height:100%;max-width:100%;object-fit:contain;transform:none}
 .unit .power{font-size:clamp(8px,1.3vh,16px);bottom:-10%;line-height:1;background:#061009c9;padding:1px 4px;border-radius:3px}
-.power-gain{position:absolute;z-index:10;pointer-events:none;white-space:nowrap;transform:translate(-50%,-95%);color:#ffef9c;font-weight:900;font-size:clamp(14px,2.2vw,30px);line-height:1.05;padding:.18em .4em;border:2px solid #ffda72;border-radius:.3em;background:#144438f5;box-shadow:0 0 15px #6dffaa,0 2px 5px #000;text-shadow:0 2px 3px #001b0f;font-variant-numeric:tabular-nums}
+.stat-gain{position:absolute;z-index:10;pointer-events:none;transform:translate(-50%,-95%);display:grid;justify-items:center;gap:3px;white-space:nowrap;font-weight:900;font-size:clamp(14px,2.2vw,30px);line-height:1.05;font-variant-numeric:tabular-nums}
+.stat-gain span{padding:.18em .4em;border:2px solid;border-radius:.3em;text-shadow:0 2px 3px #001b0f;box-shadow:0 2px 5px #000}
+.stat-gain .power-gain{color:#ffef9c;border-color:#ffda72;background:#144438f5;box-shadow:0 0 15px #6dffaa,0 2px 5px #000}
+.stat-gain .critical-gain{color:#fff5b5;border-color:#ff9b78;background:#681d31f5;box-shadow:0 0 15px #ff7f6b,0 2px 5px #000;font-size:.78em}
+.critical-badge{position:absolute;top:0;right:-9%;z-index:2;border:1px solid #ffce82;border-radius:.8em;padding:.13em .4em;color:#fff1a7;background:#651b2cf5;box-shadow:0 0 6px #ff9767;font-size:clamp(9px,1.15vw,17px);font-weight:900;line-height:1;white-space:nowrap;pointer-events:none}
+#field .opponent-unit .critical-badge{transform:rotate(180deg)}
+.critical-reading{display:block;color:#ffcb88;font-weight:700;font-size:.9em;line-height:1.2}
+.critical-badge[hidden],.critical-reading[hidden]{display:none}
+dialog.skill-activation{position:fixed;inset:0;margin:auto;width:min(860px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);padding:42px clamp(12px,2.2vw,26px) clamp(12px,2.2vw,26px);overflow:hidden;border:2px solid #6dceff;border-radius:10px;background:linear-gradient(110deg,#102c4af5,#081a24f7);box-shadow:0 0 24px #37bfff99,0 5px 20px #000b;color:#fff}
+dialog.skill-activation[open]{display:grid;grid-template-columns:clamp(84px,25vw,220px) minmax(0,1fr);align-items:center;gap:clamp(10px,2.2vw,26px);animation:skill-activation-in .2s ease-out}
+.skill-activation::backdrop{background:#000a}
+@keyframes skill-activation-in{from{opacity:0;scale:.94}to{opacity:1;scale:1}}
+@media(prefers-reduced-motion:reduce){dialog.skill-activation[open]{animation:none}}
+.skill-activation[data-side="opponent"]{border-color:#ff868e;background:linear-gradient(110deg,#4c1826f5,#201019f7);box-shadow:0 0 24px #ff687c99,0 5px 20px #000b}
+.skill-activation.special-skill{border-color:#ffe795;box-shadow:0 0 26px #ffd667,0 5px 20px #000b}
+.skill-activation.phantom-skill{border-color:#ff5268;background:linear-gradient(110deg,#70182bf7,#24090ff7);box-shadow:0 0 26px #ff354f,0 5px 20px #000b}
+.skill-activation img{width:100%;height:auto;max-width:none;max-height:calc(100dvh - 100px);object-fit:contain;margin:0;filter:drop-shadow(0 4px 8px #0009)}
+.skill-activation .skill-activation-content{min-width:0;min-height:0;max-height:calc(100dvh - 100px);display:flex;flex-direction:column;gap:6px;overflow-wrap:anywhere}
+.skill-activation .skill-activation-content>:not(.skill-effect){flex-shrink:0}
+.skill-activation .skill-close{position:absolute;top:5px;right:7px;width:34px;height:34px;padding:0;border:1px solid #ffffff70;background:#ffffff0d;border-radius:5px;color:white;font-size:26px;line-height:1;cursor:pointer}
+.skill-activation .skill-close:hover{background:#ffffff29}
+.skill-activation small{font-size:clamp(11px,1.2vw,15px);color:#a9e2ff;font-weight:800}
+.skill-activation[data-side="opponent"] small{color:#ffb6bd}.skill-activation.special-skill small{color:#ffe795}
+.skill-activation.phantom-skill small{color:#ff8e9c}
+.skill-activation h2{margin:0;padding:0;font-size:clamp(16px,2vw,24px);line-height:1.3}
+.skill-activation .skill-timing{font-size:clamp(11px,1.2vw,14px);color:#e0e9f3}
+.skill-activation .skill-effect{flex:1;min-height:0;margin:4px 0 0;padding:10px 12px;overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;border:1px solid #ffffff40;border-radius:5px;background:#08131aa8;font-size:clamp(12px,1.55vw,17px);line-height:1.65;color:#fff}
+.skill-source-active{outline:3px solid #ffe99a;outline-offset:2px;filter:brightness(1.28) drop-shadow(0 0 8px #ffdc72)!important}
+.skill-source-active.phantom-source-active{outline-color:#ff5268;filter:brightness(1.28) drop-shadow(0 0 10px #ff354f)!important}
 .phase{top:8px;left:16px;transform:none;filter:none;border:0}.phase h1{font-size:24px;display:inline-block;margin-right:12px}.phase small{display:block;font-size:9px}.phase span{font-size:10px}
 .hud{padding:6px 12px;min-width:0;gap:2px;font-size:11px}.opponent{right:12px;top:8px}.player{left:12px;bottom:55px}
 .hand{height:90px;bottom:45px;width:300px;left:50%;transform:translateX(-50%)}

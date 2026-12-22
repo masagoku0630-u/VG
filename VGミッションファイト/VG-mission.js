@@ -879,7 +879,17 @@
     }
     if(!MissionAbilities.apply(state,cards,rule,choice,entered,cost,battle.skills))return;
     if(!choice.skip&&rule.kind==='call')battle.skills?.recordAbilityCall(own,choice.slot,rule.cardId,choice.source==='vanguard');
-    try { await animateSkillMotions(motions); }
+    try {
+      if (!choice.skip) {
+        const selectedCard=cards.get(choice.id)?.name;
+        const costText=rule.cb?'【コスト】[【カウンターブラスト】(1)]することで、':'';
+        const origin=MissionAbilities.movement(rule.kind)?'あなたの'+MissionAbilities.zones[rule.from]+'から':(rule.target==='enemy'?'相手の':'あなたの')+'リアガードから';
+        const action={call:'(R)にコールする',ride:'(V)にライドする',set:'オーダーゾーンに置く',retire:'退却させる',bind:'バインドする',lock:'呪縛する'}[rule.kind];
+        const effectText=action?costText+origin+'「'+selectedCard+'」を1枚選び、'+action+'。':MissionAbilities.labels[rule.kind];
+        await presentSkillActivation({side:state.turn,id:rule.cardId,slot:source,event:rule.trigger==='enter'?'enter':'main',effectText});
+      }
+      await animateSkillMotions(motions);
+    }
     finally { await renderSkillResult(); }
     if(!choice.skip && rule.kind==='ride') await riddenAbilities(state.turn);
     if(!choice.skip && ['ride','call'].includes(rule.kind)) {
@@ -926,6 +936,64 @@
   }
   function fieldUnit(side, slot) {
     return field.querySelector('[data-unit-side="'+side+'"][data-unit-slot="'+slot+'"]');
+  }
+  function skillSourceImage(rule) {
+    const {side,slot,id,sourceZone,sourceIndex,normalIndex,orderIndex}=rule;
+    if (slot==='crest') return board.querySelector('.generator-'+side+' img');
+    if (orderIndex!=null) return orderImage(side,orderIndex);
+    if (sourceZone==='hand') {
+      const handSource=handCard(side,normalIndex??sourceIndex);
+      return handSource?.querySelector('img') || handSource;
+    }
+    if (sourceZone==='drop'||sourceZone==='damage') {
+      return field.querySelector('.board-pile.'+sourceZone+'[data-side="'+side+'"] img[data-pile-index="'+(sourceIndex??normalIndex)+'"]');
+    }
+    if (positions[slot]) {
+      const unit=fieldUnit(side,slot);
+      if (unit?.dataset.cardId===id) return unit.querySelector('.unit-face');
+      if (rule.event==='ridden') return unit?.querySelector('.soul-under');
+    }
+    return null;
+  }
+  async function presentSkillActivation(rule) {
+    const card=cards.get(rule.id);
+    if (!card) return;
+    const special=rule.divine||rule.program?.divine?'ディヴァインスキル':rule.program?.phantom||rule.text?.startsWith('【ファントムスキル】')?'ファントムスキル':'';
+    const phantom=special==='ファントムスキル';
+    const timing={main:'メインフェイズ',attack:'アタック時',unitAttack:'ユニットのアタック時',attacked:'アタックされた時',boost:'ブースト時',enter:'登場時',ridden:'ライドされた時',rideDiscard:'ライドコスト',handDiscard:'手札から捨てられた時',guardianEnter:'ガーディアン登場時',battleStart:'バトルフェイズ開始時',battleEnd:'バトル終了時',vanguardBattleEnd:'ヴァンガードのバトル終了時',boostEnd:'ブーストしたバトル終了時',turnEnd:'ターン終了時'}[rule.event];
+    const kind=special || (rule.event==='normalOrder'||rule.event==='blitz'?'オーダー':rule.event==='main'?'起動能力':'自動能力');
+    const banner=document.createElement('dialog');
+    banner.className='skill-activation';banner.dataset.side=rule.side;
+    if (phantom) banner.classList.add('phantom-skill');
+    else if (special) banner.classList.add('special-skill');
+    banner.setAttribute('aria-labelledby','skill-activation-name');
+    const close=button('×',null);close.className='skill-close';close.setAttribute('aria-label','閉じる');
+    const art=new Image();art.src=card.image||backImage;art.alt=card.name;
+    const text=document.createElement('div');text.className='skill-activation-content';
+    const heading=document.createElement('small');heading.textContent=(rule.side==='player'?'自分':'相手')+'の'+kind+' 発動';
+    const name=document.createElement('h2');name.id='skill-activation-name';name.textContent=card.name;
+    text.append(heading,name);
+    if (timing) {const detail=document.createElement('span');detail.className='skill-timing';detail.textContent=timing;text.append(detail);}
+    const effect=document.createElement('p');effect.className='skill-effect';effect.tabIndex=0;
+    const isOrder=rule.event==='normalOrder'||rule.event==='blitz';
+    effect.textContent=rule.effectText||rule.text||rule.program?.text||(isOrder?card.effect:'')||rule.title||'能力を発動する。';
+    text.append(effect);
+    banner.append(close,art,text);document.body.append(banner);
+    const source=skillSourceImage(rule),wasInert=board.inert;
+    source?.classList.add('skill-source-active');
+    if (phantom) source?.classList.add('phantom-source-active');
+    board.inert=true;
+    try {
+      await new Promise(resolve=>{
+        const dismiss=()=>{banner.close();resolve();};
+        close.onclick=dismiss;
+        banner.addEventListener('cancel',event=>{event.preventDefault();dismiss();},{once:true});
+        banner.addEventListener('close',resolve,{once:true});
+        banner.showModal();close.focus();
+      });
+    } finally {
+      source?.classList.remove('skill-source-active','phantom-source-active');banner.remove();board.inert=wasInert;
+    }
   }
   async function animateUnitOrientation(side, slot, rested) {
     const unit = fieldUnit(side,slot);
@@ -1065,6 +1133,7 @@
       try {
         if(changed) {
           onMotions?.(battle.state.skillMotions);
+          await presentSkillActivation(rule);
           await animateSkillMotions(battle.state.skillMotions);
         }
       } finally {
@@ -1393,36 +1462,54 @@
       field.append(pile);
     }
   }
-  async function revealCheck({id,label,side},applyEffect) {
+  function createCheckPresentation() {
     const arena = field.closest('.arena');
-    const status = document.querySelector('#battleStatus');
-    const flyer = document.createElement('div');
-    flyer.className = 'check-flight';
-    flyer.setAttribute('aria-hidden','true');
-    const back = new Image(), face = new Image();
-    back.src = backImage;
-    face.className = 'check-face';
-    flyer.append(back, face);
-    field.append(flyer);
-    const wasInert = arena.inert;
-    arena.inert = true;
-    const directionToCheck=side==='player'?1:-1;
-    board.classList.add("check-zoom");
-    const baseTransform=getComputedStyle(field).transform;
-    const origin=baseTransform==="none" ? "" : baseTransform;
-    const camera=field.animate([
-      {transform:baseTransform},
-      {transform:origin+' scale(1.65) translate('+(-directionToCheck*30.9)+'%,'+(-directionToCheck*6)+'%)'}
-    ],{duration:matchMedia('(prefers-reduced-motion: reduce)').matches?1:360,easing:'ease-in-out',fill:'both'});
-    try {
-      {
+    let camera=null,zoomSide=null;
+    function cancelZoom() {
+      camera?.cancel();camera=null;zoomSide=null;
+      board.classList.remove('check-zoom');
+    }
+    async function finishZoom() {
+      if (!camera) return;
+      try {camera.reverse();await camera.finished;}
+      finally {cancelZoom();}
+    }
+    async function startZoom(side) {
+      if (camera && zoomSide===side) return;
+      if (camera) await finishZoom();
+      const direction=side==='player'?1:-1;
+      board.classList.add('check-zoom');
+      const baseTransform=getComputedStyle(field).transform;
+      const origin=baseTransform==='none'?'':baseTransform;
+      camera=field.animate([
+        {transform:baseTransform},
+        {transform:origin+' scale(1.65) translate('+(-direction*30.9)+'%,'+(-direction*6)+'%)'}
+      ],{duration:matchMedia('(prefers-reduced-motion: reduce)').matches?1:360,easing:'ease-in-out',fill:'both'});
+      zoomSide=side;
+    }
+    async function reveal({id,label,side,number,total,hasMore},applyEffect) {
+      const status = document.querySelector('#battleStatus');
+      const flyer = document.createElement('div');
+      flyer.className = 'check-flight';
+      flyer.setAttribute('aria-hidden','true');
+      const back = new Image(), face = new Image();
+      back.src = backImage;
+      face.className = 'check-face';
+      flyer.append(back, face);
+      field.append(flyer);
+      const wasInert = arena.inert;
+      arena.inert = true;
+      try {
+        await startZoom(side);
         const direction = side === 'player' ? 1 : -1;
         const facing = direction === 1 ? 0 : 180;
         const card = cards.get(id);
+        const isTrigger=card.cardType==='トリガーユニット';
+        const caption=total>1?label+' '+number+'/'+total:label;
         flyer.style.visibility = 'hidden';
         face.src = card.image;
         await Promise.all([back.decode(), face.decode()]).catch(()=>{});
-        status.textContent = label;
+        status.textContent = caption;
         const start = {
           left: (50 + direction * 30.9) + '%',
           top: (50 + direction * 19.1) + '%',
@@ -1440,13 +1527,11 @@
           easing: 'ease-in-out', fill:'both'
         });
         await motion.finished;
-        status.textContent = label + '　' + card.name;
+        status.textContent = caption + '　' + card.name;
         await new Promise(resolve => setTimeout(resolve, 850));
-        if(mission?.learn && card.cardType==='トリガーユニット') await LearnFight.coach(mission,card.triggerType+'トリガー');
-        camera.reverse();
-        await camera.finished;
-        camera.cancel();
-        board.classList.remove("check-zoom");
+        if(mission?.learn && isTrigger) await LearnFight.coach(mission,card.triggerType+'トリガー');
+        // 通常カードが連続する間は同じ画角を使い、トリガーの効果選択前に盤面全体へ戻す。
+        if(isTrigger || !hasMore) await finishZoom();
         const {reading,damageIndex}=await applyEffect();
         await displayPower(reading);
         if (damageIndex !== undefined) {
@@ -1464,13 +1549,12 @@
           slide.cancel();
         }
         motion.cancel();
+      } finally {
+        flyer.remove();
+        arena.inert = wasInert;
       }
-    } finally {
-      camera.cancel();
-      board.classList.remove("check-zoom");
-      flyer.remove();
-      arena.inert = wasInert;
     }
+    return {reveal,finish:finishZoom,cancel:cancelZoom};
   }
   async function* guardAnimation({guardians, guardIndices, guardSources=[], defendingSide, declared, guarded}) {
     const arena = field.closest('.arena');
@@ -1585,10 +1669,12 @@
   async function resolveAttack(action) {
     const wasInert = board.inert;
     board.inert=true;
+    const checkPresentation=createCheckPresentation();
     let animation;
     try {
       const result=await action({
         chooseGuards:chooseGuard,
+        skillActivation:presentSkillActivation,
         guardianAbilities:ctx=>skillEvent('guardianEnter',ctx),
         guardSource(side,choice){
           const sourceElement=choice.source==='field'?fieldUnit(side,choice.slot):choice.source==='deck'?field.querySelector('.hidden-pile[data-side="'+side+'"][data-zone="deck"]'):handCard(side,choice.index);
@@ -1620,13 +1706,13 @@
           return moveToZone(id,pile?.querySelectorAll('img')[index],side,'drop');
         },
         async damagePlaced(){if(mission?.learn)await LearnFight.coach(mission,'初ダメージ');},
-        reveal:revealCheck, chooseHeal, refreshPiles
+        reveal:checkPresentation.reveal, checksFinished:checkPresentation.finish, chooseHeal, refreshPiles
       });
       if(animation) await animation.next();
       return result;
     } finally {
       try { await animation?.return(); }
-      finally { field.querySelector('.attack-arrow')?.remove(); board.inert=wasInert; }
+      finally { checkPresentation.cancel();field.querySelector('.attack-arrow')?.remove(); board.inert=wasInert; }
     }
   }
   function refreshPiles(){
@@ -1774,22 +1860,27 @@
     document.querySelector('#battleStatus').textContent = available && !selectedBooster ? '真後ろを選んでブースト、または相手の前列を選んで攻撃' : selected ? '攻撃する相手の前列ユニットを選択' : '攻撃する自分の前列ユニットを選択';
     displayPower(null);
   }
-  let powerRenderBattle;
-  function unitPowerKey(element) {
+  let statsRenderBattle;
+  function unitStatKey(element) {
     const {unitSide,unitSlot,cardId}=element.dataset;
     return unitSide+'|'+unitSlot+'|'+cardId;
   }
-  function animatePowerGain(unit,badge,amount) {
-    const gain=document.createElement('span');
-    gain.className='power-gain';gain.textContent='+'+amount.toLocaleString();
+  function animateStatGains(unit,gains) {
+    const gain=document.createElement('div');
+    gain.className='stat-gain';
     gain.setAttribute('aria-hidden','true');
     gain.style.left=unit.style.left;gain.style.top=unit.style.top;
+    for (const {kind,text} of gains) {
+      const label=document.createElement('span');label.className=kind+'-gain';label.textContent=text;gain.append(label);
+    }
     field.append(gain);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
       return new Promise(resolve=>setTimeout(()=>{gain.remove();resolve();},700));
     }
-    badge.animate([{scale:'1',filter:'brightness(1)'},{scale:'1.2',filter:'brightness(1.7)'},{scale:'1',filter:'brightness(1)'}],
-      {duration:600,easing:'ease-out'});
+    for (const {badge} of gains) {
+      badge.animate([{scale:'1',filter:'brightness(1)'},{scale:'1.2',filter:'brightness(1.7)'},{scale:'1',filter:'brightness(1)'}],
+        {duration:600,easing:'ease-out'});
+    }
     return gain.animate([
       {transform:'translate(-50%,-40%) scale(.75)',opacity:0},
       {transform:'translate(-50%,-95%) scale(1.12)',opacity:1,offset:.2},
@@ -1797,7 +1888,7 @@
       {transform:'translate(-50%,-145%) scale(1)',opacity:0}
     ],{duration:950,easing:'ease-out',fill:'both'}).finished.catch(()=>{}).finally(()=>gain.remove());
   }
-  function displayPower(reading,previousPowers) {
+  function displayPower(reading,previousStats) {
     document.querySelector('.fight-power').hidden = !selected && !reading;
     const animations=[];
     for (const side of ['opponent','player']) {
@@ -1806,17 +1897,30 @@
       for (const element of field.querySelectorAll('[data-unit-side=' + side + ']')) {
         const key = element.dataset.unitSlot;
         const badge = element.querySelector('.power');
+        const criticalBadge=element.querySelector('.critical-badge');
         badge.hidden = data.locked.has(key);
         const actualPower=battle.power(data,key);
-        const previousPower=previousPowers
-          ? previousPowers.get(unitPowerKey(element)) ?? Number(cards.get(element.dataset.cardId)?.power)
+        const critical=1+(data.critical[key]||0);
+        const previous=previousStats?.get(unitStatKey(element));
+        const previousPower=previousStats
+          ? previous?.power ?? Number(cards.get(element.dataset.cardId)?.power)
           : Number(element.dataset.actualPower);
+        const previousCritical=previousStats ? previous?.critical ?? 1 : Number(element.dataset.actualCritical);
         element.dataset.actualPower=actualPower;
+        element.dataset.actualCritical=critical;
         const value = reading?.units[side][key] ?? actualPower;
         badge.textContent = value.toLocaleString();
+        criticalBadge.textContent='★ '+critical;
+        criticalBadge.setAttribute('aria-label','クリティカル '+critical);
+        criticalBadge.hidden=critical<=1||badge.hidden||badge.style.visibility==='hidden';
+        const gains=[];
         if (Number.isFinite(previousPower) && actualPower>previousPower && !badge.hidden && badge.style.visibility!=='hidden') {
-          animations.push(animatePowerGain(element,badge,actualPower-previousPower));
+          gains.push({kind:'power',badge,text:'+'+(actualPower-previousPower).toLocaleString()});
         }
+        if (Number.isFinite(previousCritical) && critical>previousCritical && !criticalBadge.hidden) {
+          gains.push({kind:'critical',badge:criticalBadge,text:'★ クリティカル +'+(critical-previousCritical)});
+        }
+        if (gains.length) animations.push(animateStatGains(element,gains));
       }
       document.querySelector('#power-' + side).hidden = !slot;
       if (!slot) continue;
@@ -1826,6 +1930,9 @@
       panel.querySelector('small').textContent = unit?.name || '未配置';
       const value = reading ? reading.units[side][slot] : battle.power(state,slot) + (side === 'player' && selectedBooster ? battle.power(state,selectedBooster) : 0);
       panel.querySelector('b').textContent = unit ? value.toLocaleString() : '—';
+      const criticalReading=panel.querySelector('.critical-reading');
+      criticalReading.hidden=!unit;
+      criticalReading.textContent=unit?'クリティカル '+(1+(state.critical[slot]||0)):'';
       if (!reading) {
         const badge = field.querySelector('[data-slot=' + slot + '] .power');
         if (badge) badge.textContent = value.toLocaleString();
@@ -1917,11 +2024,11 @@
     }));
   }
   function render(openingStage) {
-    const previousPowers=powerRenderBattle===battle
-      ? new Map([...field.querySelectorAll('[data-unit-side][data-unit-slot]')].map(unit=>[unitPowerKey(unit),Number(unit.dataset.actualPower)]))
+    const previousStats=statsRenderBattle===battle
+      ? new Map([...field.querySelectorAll('[data-unit-side][data-unit-slot]')].map(unit=>[unitStatKey(unit),{power:Number(unit.dataset.actualPower),critical:Number(unit.dataset.actualCritical)}]))
       : undefined;
-    if (powerRenderBattle!==battle) field.querySelectorAll('.power-gain').forEach(el=>el.remove());
-    powerRenderBattle=battle;
+    if (statsRenderBattle!==battle) field.querySelectorAll('.stat-gain').forEach(el=>el.remove());
+    statsRenderBattle=battle;
     handSelection = null;
     handAction.hidden = true;
     selected = null; selectedBooster = null; inspected = null; inspectButton.disabled = true;
@@ -2062,13 +2169,14 @@
         el.style.left = (680+direction*(x-480))/1360*100+'%';
         el.style.top = (481+direction*(y-45))/962*100+'%';
         const img = new Image(); img.className = 'unit-face'; img.src = el.disabled ? backImage : card.image; img.alt = el.disabled ? '呪縛カード' : card.name;
-        const power = document.createElement('span'); power.className='power'; power.textContent=battle.power(data,slot).toLocaleString()+(data.critical[slot]?' ★'+(1+data.critical[slot]):'');
+        const power = document.createElement('span'); power.className='power'; power.textContent=battle.power(data,slot).toLocaleString();
+        const criticalBadge=document.createElement('span');criticalBadge.className='critical-badge';criticalBadge.hidden=true;
         if (slot==='vanguard' && openingStage==='faceDown') {
           img.src=backImage;
           img.alt='裏向きのファーストヴァンガード';
           power.style.visibility='hidden';
         }
-        el.append(img,power);
+        el.append(img,power,criticalBadge);
         const isVanguard = slot === 'vanguard';
         const beneath = cards.get(isVanguard ? data.soul.at(-1) : data.markers?.[slot]?.filter(id=>!VGCardMetadata.isKakugetsuOrder(cards.get(id))).at(-1));
         if (beneath) {
@@ -2083,7 +2191,7 @@
       document.querySelector((direction>0?'.player':'.opponent')+'.hud span').textContent =
         'DAMAGE '+data.damage.length+' / 6　手札 '+data.hand.length;
     }
-    const powerAnimations=displayPower(null,previousPowers);
+    const statAnimations=displayPower(null,previousStats);
     renderEnemyHand(state.opponent.hand.length);
     state.player.hand.forEach((id,index)=>{
       const card=cards.get(id), el=button('',()=>{const riding = state.phase === 'ride' && battle.canRide(id, false);
@@ -2106,7 +2214,7 @@
       }), img=new Image();
       img.src=card.image; img.alt=card.name; el.append(img); hand.append(el);
     });
-    return powerAnimations;
+    return statAnimations;
   }
   const playmat = 'mission-playmat.svg';
   const background=new Image(); background.src=playmat; background.className='battle-background'; background.alt='対戦盤面'; field.append(background);

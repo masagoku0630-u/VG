@@ -5,7 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>ミッションファイト | ヴァンガード</title>
-  <link rel="stylesheet" href="VG-mission.css?v=guard-call-power-feedback">
+  <link rel="stylesheet" href="VG-mission.css?v=skill-effect-dialog">
   <link rel="stylesheet" href="../assets/fight-landscape.css?v=mobile-landscape">
 <script src="../assets/card-catalog.js?v=revalidate-on-reload" data-card-folder="../VGカードリスト/"></script></head>
 
@@ -24,8 +24,8 @@
         <h1>MAIN</h1><span>盤面プレビュー</span>
       </header>
       <aside hidden class="fight-power" aria-label="パワー比較" aria-live="polite">
-        <div id="power-opponent">相手のパワー<b>—</b><small></small></div>
-        <div id="power-player">自分のパワー<b>—</b><small></small></div>
+        <div id="power-opponent">相手のパワー<b>—</b><span class="critical-reading" hidden></span><small></small></div>
+        <div id="power-player">自分のパワー<b>—</b><span class="critical-reading" hidden></span><small></small></div>
       </aside>
     </div>
     <div class="opponent hud"><b>OPPONENT</b><span>DAMAGE <strong>0 / 6</strong>　手札 0</span></div>
@@ -135,12 +135,12 @@
   <script src="mission-text-compiler.js?v=akina-fated-star"></script>
   <script src="../VGカードリスト/card-metadata.js?v=kakugetsu-marker"></script>
   <script src="mission-text-runtime.js?v=optional-call-count"></script>
-  <script src="mission-skill-engine.js?v=optional-call-count"></script>
+  <script src="mission-skill-engine.js?v=skill-effect-dialog"></script>
   <script src="../VGデッキ作成/VG-Deck-rules.js?v=sentinel-limit"></script>
-  <script src="mission-battle.js?v=guard-call-power-feedback"></script>
+  <script src="mission-battle.js?v=continuous-check-zoom"></script>
   <script src="ability-preview.js?v=akina-fated-star"></script>
   <script src="../assets/fight-landscape.js?v=mobile-landscape"></script>
-  <script src="VG-mission.js?v=guard-call-power-feedback"></script>
+  <script src="VG-mission.js?v=continuous-check-zoom"></script>
 </body>
 
 </html>

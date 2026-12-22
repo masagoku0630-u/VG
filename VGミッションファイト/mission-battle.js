@@ -257,6 +257,7 @@ const MissionBattle = (() => {
             if(at<0||opponent.energy<2||!(skills?skills.canPlayOrder(opponent,id):!opponent.blitzPlayed))continue;
             handIndices.splice(at,1);opponent.drop.push(...opponent.hand.splice(at,1));opponent.energy-=2;opponent.blitzPlayed=true;playedBlitz=true;
             skills?.recordOrderPlay(opponent,id);
+            await view.skillActivation?.({side:defendingSide,id,event:'blitz',sourceZone:'hand',sourceIndex:index});
             const top=opponent.deck[0];if(!top)continue;
             const eligible=guardEligible(top);
             const decision=defendingSide==='player'&&view.chooseBlitz?await view.chooseBlitz(top,eligible):eligible;
@@ -321,7 +322,7 @@ const MissionBattle = (() => {
         };
       }
       await view.guard?.({ guardians, guardIndices, guardSources, defendingSide, declared: orient(declared), guarded: orient(guarded) });
-      async function check(who, destination, label) {
+      async function check(who, destination, label, number, total) {
         // トリガーが出ない問題では、チェック可能な先頭の通常カードをめくる。
         const noTriggers = mission.objective?.includes('トリガーは出ない');
         const index = noTriggers && !who.fixedDeckOrder ? who.deck.findIndex(id => cards.get(id)?.cardType !== 'トリガーユニット') : 0;
@@ -386,7 +387,8 @@ const MissionBattle = (() => {
             }
             return { reading: orient(reading()), damageIndex: finalZone === 'damage' ? who.damage.length : undefined };
           }
-          if (view.reveal) await view.reveal({ id, label, side: who === state.player ? 'player' : 'opponent' }, applyEffect);
+          const hasMore = number < total && who.deck.length > 0 && (destination !== 'damage' || who.damage.length < 5);
+          if (view.reveal) await view.reveal({ id, label, side: who === state.player ? 'player' : 'opponent', number, total, hasMore }, applyEffect);
           else await applyEffect();
           checks.push({
             id, label, reading: reading(), side: who === player ? 'player' : 'opponent',
@@ -402,9 +404,18 @@ const MissionBattle = (() => {
         }
         if (!state.result && !who.deck.length) state.result = who === state.player ? '山札切れで敗北' : '相手の山札切れ';
       }
+      async function runChecks(who, destination, label, count) {
+        try {
+          for (let number = 1; number <= count && !state.result; number++) {
+            await check(who, destination, label, number, count);
+          }
+        } finally {
+          await view.checksFinished?.();
+        }
+      }
       if (slot === 'vanguard'||player.rearDrive) {
         const drives = (skills?skills.drive(player,slot):Math.max(0,(Number(attacker.grade)>=3?2:1)+(player.driveDelta||0)));
-        for (let i = 0; i < drives && !state.result; i++) await check(player, 'hand', 'ドライブチェック');
+        await runChecks(player, 'hand', 'ドライブチェック', drives);
       }
       const blocked = skills?.isHitPrevented(opponent,targetSlot)||defense>strength;
       if (learningChoice && opponent === state.opponent) state.learningSteps.push({
@@ -422,9 +433,7 @@ const MissionBattle = (() => {
           from:targetSlot,to:'drop',pileIndex:opponent.drop.length-1});
       } else if (!state.result && !blocked) {
         const hits = 1 + (player.critical[slot] || 0);
-        for (let n = 0; n < hits && !state.result; n++) {
-          await check(opponent, 'damage', 'ダメージチェック');
-        }
+        await runChecks(opponent, 'damage', 'ダメージチェック', hits);
       } else if (!state.result) log.push('アタックはヒットしませんでした。');
 
       finishGuardians();

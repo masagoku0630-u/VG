@@ -210,18 +210,19 @@ const MissionSkillEngine = (() => {
       }
       for (const [slot, id] of Object.entries(who.field)) {
         if (!id || who.locked.has(slot) || (ctx.slot && ctx.slot !== slot)) continue; const text = card(id).effect || '', n = name(id);
+        const abilityText = fragment => programs(text).find(program => program.text?.includes(fragment))?.text;
         if (slot === 'vanguard' && event === 'attack' && ctx.targetSlot === 'vanguard') {
-          if (n === vita) add({ id, slot, kind: 'rez-call', title: 'アタック時：ドロップからコール', vita: n === vita, optional: true });
-          if (n === ras && who.release?.vanguard) add({ id, slot, kind: 'ras-attack', title: '邪竜解放：前列を退却・パワー+10000', once: true });
+          if (n === vita) add({ id, slot, kind: 'rez-call', title: 'アタック時：ドロップからコール', effectText: abilityText('それぞれ異なるグレードを2枚まで選び'), vita: n === vita, optional: true });
+          if (n === ras && who.release?.vanguard) add({ id, slot, kind: 'ras-attack', title: '邪竜解放：前列を退却・パワー+10000', effectText: abilityText('前列のリアガードすべてを退却')?.split('そのバトル終了時、')[0], once: true });
         }
         if (slot === 'vanguard' && event === 'battleEnd' && n === ras) {
           if (who.damage.length > who.damageDown.size) {
-            if (who.rasPending) add({ id, slot, kind: 'ras-end', title: 'CB①：後列を退却・スタンド・ドライブ-2', optional: true });
-            if (who.rasStood === state.turnNumber) add({ id, slot, kind: 'ras-divine', title: 'ディヴァインスキル：CB①でスタンド・ドライブ+2', divine: true, optional: true });
+            if (who.rasPending) add({ id, slot, kind: 'ras-end', title: 'CB①：後列を退却・スタンド・ドライブ-2', effectText: abilityText('前列のリアガードすべてを退却')?.match(/そのバトル終了時、[\s\S]+/)?.[0], optional: true });
+            if (who.rasStood === state.turnNumber) add({ id, slot, kind: 'ras-divine', title: 'ディヴァインスキル：CB①でスタンド・ドライブ+2', effectText: abilityText('そのターン中、ドライブ+2'), divine: true, optional: true });
           }
         }
-        if (slot === 'vanguard' && event === 'main' && state.turn === side && state.phase === 'main' && who.soul.length && (n === rez || granted(who, slot).length)) add({ id, slot, kind: 'rez-divine', title: 'ディヴァインスキル：SB①・クリティカルを山札へ戻す・ドライブ+1', divine: true });
-        if (event === 'turnEnd' && modifiers(who, slot).some(m => m.soelEnd)) add({ id, slot, kind: 'program', title: 'ターン終了時：ソウルに置く', text: '救護の翼 ソエル：ターン終了時', program: { steps: [{ op: 'moveSelfSoul' }] }, optional: false });
+        if (slot === 'vanguard' && event === 'main' && state.turn === side && state.phase === 'main' && who.soul.length && (n === rez || granted(who, slot).length)) add({ id, slot, kind: 'rez-divine', title: 'ディヴァインスキル：SB①・クリティカルを山札へ戻す・ドライブ+1', effectText: n === rez ? abilityText('あなたのドロップから【クリティカル】すべてを山札に戻してシャッフル') : granted(who, slot)[0], divine: true });
+        if (event === 'turnEnd' && modifiers(who, slot).some(m => m.soelEnd)) add({ id, slot, kind: 'program', title: 'ターン終了時：ソウルに置く', text: '救護の翼 ソエル：ターン終了時', effectText: 'そのターン終了時、このユニットをソウルに置く。', program: { steps: [{ op: 'moveSelfSoul' }] }, optional: false });
         addPrograms(slot, id);
         // 単純な起／自能力のみ全体を照合。残りの文章を読み飛ばして一部分だけ実行しない。
         for (const program of programs(text)) {
