@@ -108,10 +108,12 @@
 .unit.can-boost img{outline:2px dashed gold}
 
 .board-pile.order-pile{width:11%;height:15%}.order-pile img{top:50%;width:65%;height:95%}
-.board-pile.magic-order-pile {
+.magic-order-pile, .generator-by-magic {
   /* 盤面の横に収まる間隔とし、横向きのカードにも余白を残す。 */
   --magic-order-gap: min(12%, calc((50vw - 35.85% - .5rem) / (var(--magic-order-lanes) - .5)));
   --magic-order-offset: calc(var(--magic-order-gap) * var(--magic-order-lane));
+}
+.board-pile.magic-order-pile {
   width: calc(var(--magic-order-gap) * .9);
   height: auto;
   aspect-ratio: 1;
@@ -121,6 +123,17 @@
 .magic-order-pile img {width:71%;height:100%;}
 .magic-barrier-pile[data-side="player"] {top:75.3%;}
 .magic-barrier-pile[data-side="opponent"] {top:24.7%;}
+
+#field .generator-by-magic {
+  --magic-order-lane:1;
+  --magic-order-lanes:3;
+  width:min(11.2%, calc(var(--magic-order-gap) * .9));
+  height:auto;
+  aspect-ratio:1.46;
+  z-index:1;
+}
+#field .generator-by-magic.generator-player {left:calc(14.15% - var(--magic-order-offset));top:75.3%;}
+#field .generator-by-magic.generator-opponent {left:calc(85.85% + var(--magic-order-offset));top:24.7%;}
 
 #phase-banner{position:absolute;z-index:12;inset:39% 0 auto;text-align:center;pointer-events:none;padding:1em;background:linear-gradient(90deg,transparent,#fff2ddec 30% 70%,transparent);border-block:3px solid #fd5185;color:#161420;animation:phase-in .3s ease-out}
 #phase-banner small,#phase-banner strong{display:block;font-weight:900;font-style:italic}#phase-banner small{color:#ab174c}#phase-banner strong{font-size:clamp(24px,5vw,72px)}
@@ -504,6 +517,13 @@ dialog.card-target-picker::backdrop {background:transparent;}
 .energy-orbs{inset:auto 8% calc(100% + 38px);gap:5px}
 .energy-orb{background:radial-gradient(circle at 35% 30%,#fff 0 12%,var(--energy-light) 25%,var(--energy-main) 55%,var(--energy-dark) 85%);box-shadow:0 0 5px #fff,0 0 10px var(--energy-glow);border-color:var(--energy-light)}
 .energy-count{bottom:calc(100% + 2px);font-size:clamp(10px,.85vw,15px);border-color:var(--energy-main);color:var(--energy-light)}
+/* 結界の端より外側にエネルギー表示を出し、狭い画面でもカードに重ねない。 */
+#field .generator-by-magic .energy-orbs {grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;}
+#field .generator-by-magic .energy-orb {width:min(100%,clamp(5px,1vw,18px));}
+#field .generator-by-magic.generator-player .energy-count {top:calc(123% + 2px);bottom:auto;left:auto;right:0;transform:none;}
+#field .generator-by-magic.generator-player .energy-orbs {top:calc(123% + 25px);bottom:auto;}
+#field .generator-by-magic.generator-opponent .energy-count {bottom:calc(123% + 2px);left:0;transform:none;}
+#field .generator-by-magic.generator-opponent .energy-orbs {bottom:calc(123% + 25px);}
 .energy-spark{position:fixed;z-index:10000;width:6px;height:6px;border-radius:50%;background:#bfffff;box-shadow:0 0 8px #20dfff;pointer-events:none}
 .energy-spark.opponent{background:#ffd1d6;box-shadow:0 0 8px #ff2845}
 

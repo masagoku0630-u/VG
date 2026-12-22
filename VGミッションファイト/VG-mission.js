@@ -1271,8 +1271,11 @@
     renderOrders(battle.state[side].order,side==='player'?1:-1);
   }
 
+  function isMagicBarrier(card) {
+    return card && VGCardMetadata.number(card) === 'DZ-BT17/T02';
+  }
+
   function renderOrders(orders,direction) {
-    if (!orders.length) return;
     const side = direction === 1 ? 'player' : 'opponent';
     const abilitiesAt = index => side === 'player' ? mainCardAbilities('order:'+index) : [];
     function showOrders() {
@@ -1312,14 +1315,13 @@
     }
 
     const magic = [], other = [], barriers = [];
-    const hasMagic = orders.some(order => VGCardMetadata.isMagicOrder(cards.get(order.cardId)));
     orders.forEach((order,index) => {
       const card = cards.get(order.cardId);
       if (VGCardMetadata.isMagicOrder(card)) {
         const grade = Number(card.grade);
         const lane = [1,2,3].includes(grade) ? 3-grade : 3;
         magic.push({order,index,lane});
-      } else if (hasMagic && VGCardMetadata.number(card) === 'DZ-BT17/T02') {
+      } else if (isMagicBarrier(card)) {
         barriers.push({order,index});
       } else other.push({order,index});
     });
@@ -1329,11 +1331,23 @@
       entry.lane = Math.max(entry.lane,nextLane);
       nextLane = entry.lane+1;
     }
-    function createLanePile(lane) {
+    const laneCount = Math.max(3,nextLane);
+    const arena = field.closest('.arena');
+    const generator = arena.querySelector('.generator-'+side);
+    if (generator) {
+      const who = battle.state[side];
+      const usesMagicOrders = generator.classList.contains('generator-by-magic') || magic.length > 0 || barriers.length > 0 ||
+        [who.deck,who.hand,who.drop,who.bind].some(ids => ids?.some(id => VGCardMetadata.isMagicOrder(cards.get(id))));
+      generator.classList.toggle('generator-by-magic',usesMagicOrders);
+      if (usesMagicOrders) {
+        if (generator.parentElement !== field) field.append(generator);
+      } else if (generator.parentElement !== arena) arena.append(generator);
+    }
+    function createLanePile(lane, lanes = laneCount) {
       const pile = basePile();
       pile.classList.add('magic-order-pile');
       pile.style.setProperty('--magic-order-lane',lane);
-      pile.style.setProperty('--magic-order-lanes',Math.max(3,nextLane));
+      pile.style.setProperty('--magic-order-lanes',lanes);
       return pile;
     }
     for (const entry of magic) {
@@ -1343,8 +1357,7 @@
       field.append(pile);
     }
     if (barriers.length) {
-      const gradeOne = magic.find(entry => Number(cards.get(entry.order.cardId).grade) === 1);
-      const pile = createLanePile(gradeOne?.lane ?? 2);
+      const pile = createLanePile(2,3);
       pile.classList.add('magic-barrier-pile');
       pile.setAttribute('aria-label','オーダーゾーン '+cards.get(barriers[0].order.cardId).name);
       for (const entry of barriers) appendOrder(pile,entry,50,true);
@@ -1799,7 +1812,18 @@
       const count = document.createElement('span');count.className = 'energy-count';count.textContent = 'エネルギー ' + energy;
       el.setAttribute('aria-label', image.alt + '：エネルギー' + energy);
       el.append(orbs, count);
-      arena.append(el);
+      // ライド前・結界を置く前から、最初のデッキ構成で魔法デッキの配置を予約する。
+      const initialIds = [
+        ...Object.values(deck?.field || {}),
+        ...['ride','remainingRide','main','remainingMain','remainingDeck','hand','damage','soul','drop','bind','order']
+          .flatMap(zone => (deck?.[zone] || []).map(entry => entry.cardId))
+      ];
+      const usesMagicOrders = initialIds.some(id => {
+        const card = cards.get(id);
+        return card && (VGCardMetadata.isMagicOrder(card) || isMagicBarrier(card) || /ベルクレア|ゼーリス/.test(card.name));
+      });
+      el.classList.toggle('generator-by-magic',usesMagicOrders);
+      (usesMagicOrders ? field : arena).append(el);
     }
   }
   function handCard(side,index) {
