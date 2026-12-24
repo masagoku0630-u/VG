@@ -177,13 +177,19 @@ const LearnFight = (() => {
   const entries = list => (list || []).map(e => ({ cardId: e.cardNumber, count: e.quantity ?? 1 }));
   function prepare(recipe, cards, format = LearnFormats.get('D')) {
     const ride = entries(recipe.rideDeck), main = entries(recipe.mainDeck);
+    const mainCount = main.reduce((total, entry) => total + entry.count, 0);
     if (format.useRideDeck) {
       const starter = ride.find(e => isStarter(cards.get(e.cardId)));
-      if (!starter || main.reduce((n, e) => n + e.count, 0) < 7 || [...main, ...ride].some(e => !cards.has(e.cardId))) return null;
+      if (!starter || mainCount < 7 || [...main, ...ride].some(e => !cards.has(e.cardId))) return null;
+      if (VGDeckRules.historicRecipe(recipe.title)) {
+        const rideCount = ride.reduce((total, entry) => total + entry.count, 0);
+        const slots = VGDeckRules.rideLineSlots(cards.get(starter.cardId), recipe.nation);
+        if (mainCount !== VGDeckRules.mainTarget(null, false) || rideCount !== slots.length) return null;
+      }
       return { field: { vanguard: starter.cardId }, remainingMain: main, remainingRide: ride.filter(e => e !== starter), ride };
     }
     const starter = main.find(e => isStarter(cards.get(e.cardId)));
-    if (!starter || main.reduce((n, e) => n + e.count, 0) < 8 || main.some(e => !cards.has(e.cardId))) return null;
+    if (!starter || mainCount < 8 || main.some(e => !cards.has(e.cardId))) return null;
     starter.count--;
     return { field: { vanguard: starter.cardId }, remainingMain: main.filter(e => e.count > 0), remainingRide: [] };
   }
@@ -302,7 +308,7 @@ const LearnFight = (() => {
     const prepared = recipes.filter(r => LearnFormats.forRecipe(r) === format.label)
       .map(recipe => ({ recipe, board: prepare(recipe, cards, format) }))
       .filter(deck => deck.board);
-    const opponents = customDecks ? prepared : prepared.filter(({ recipe }) => !/(?:overDress|will\s*\+\s*Dress)/i.test(recipe.title));
+    const opponents = prepared;
     if (customDecks) {
       document.querySelector('#learn-player-label').textContent = '自分のデッキ';
       document.querySelector('#learn-enemy-label').textContent = '相手のデッキ';

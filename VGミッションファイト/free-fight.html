@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="free-fight-service" content="https://vg-free-fight-server.classicaloes64.chatgpt.site/free-fight-api/">
+  <title>フリーファイト | ヴァンガード</title>
+  <link rel="stylesheet" href="free-fight.css">
+  <link rel="stylesheet" href="free-fight-chat.css">
+  <script src="../assets/card-catalog.js?v=revalidate-on-reload" data-card-folder="../VGカードリスト/"></script>
+</head>
+<body class="free-fight">
+  <header class="free-header">
+    <div>
+      <a href="../VG-rule.html#free-fight-title">‹ ルール紹介</a>
+      <h1>フリーファイト</h1>
+    </div>
+    <nav aria-label="対戦方法">
+      <a id="mode-npc" href="?mode=npc">NPC対戦</a>
+      <a id="mode-online" href="?mode=online">オンライン対戦</a>
+    </nav>
+  </header>
+  <main>
+    <section id="setup" class="free-panel" aria-labelledby="setup-title">
+      <h2 id="setup-title">ファイトの準備</h2>
+      <p id="setup-status" role="status">デッキを読み込み中…</p>
+      <p id="public-online" hidden><a href="https://vg-free-fight-server.classicaloes64.chatgpt.site/">オンライン対戦の公開ページを開く</a></p>
+      <div id="online-entry" class="free-actions" hidden>
+        <button class="primary" id="choose-create" type="button">ルームを作る</button>
+        <button id="choose-join" type="button">パスコードで参加</button>
+      </div>
+      <form id="passcode-form" hidden>
+        <label>パスコード<input id="room-code" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="8文字のパスコード" required></label>
+        <button class="primary" type="submit">ルームを確認</button>
+      </form>
+      <form id="setup-form" hidden>
+        <label>レギュレーション<select id="format"></select></label>
+        <div class="setup-decks">
+          <fieldset>
+            <legend>自分のデッキ</legend>
+            <label>種類<select id="own-category"></select></label>
+            <label>デッキ<select id="own-deck" required></select></label>
+            <div id="local-decks" hidden>
+              <p>このブラウザに保存したデッキが表示されます。 <a href="../VGデッキ作成/VG-Deck-top.html#savedDeckTitle">デッキ作成を開く</a></p>
+              <label>デッキJSONを取り込む<input id="import-deck" type="file" accept=".json,application/json"></label>
+            </div>
+          </fieldset>
+          <fieldset id="npc-options" hidden>
+            <legend>NPCのデッキ</legend>
+            <label>種類<select id="npc-category"></select></label>
+            <label>デッキ<select id="npc-deck" required></select></label>
+          </fieldset>
+          <fieldset id="online-options" hidden>
+            <legend>オンライン対戦</legend>
+            <label>対戦名<input id="player-name" maxlength="24" placeholder="対戦中に表示する名前"></label>
+          </fieldset>
+        </div>
+        <p id="npc-note" hidden>PスタンダードのNPC対戦では、Gデッキを使わないデッキを選んでください。</p>
+        <p id="online-note" hidden></p>
+        <div class="free-actions">
+          <button class="primary" id="start" type="submit">ファイトを始める</button>
+          <button id="setup-back" type="button" hidden>戻る</button>
+        </div>
+      </form>
+    </section>
+    <section id="room" hidden aria-label="オンライン対戦ルーム">
+      <div class="room-heading free-panel">
+        <div>
+          <h2 id="room-title">オンライン対戦</h2>
+          <p id="room-status" role="status"></p>
+        </div>
+        <div class="free-actions">
+          <button id="leave-room" type="button">退出する</button>
+        </div>
+      </div>
+      <div id="invite" class="free-panel" hidden>
+        <label>パスコード<input id="invite-code" type="text" readonly></label>
+        <button id="copy-invite" type="button">パスコードをコピー</button>
+        <p>相手にパスコードを伝え、「パスコードで参加」から入力してもらってください。</p>
+      </div>
+      <div class="online-layout">
+        <div id="table" class="free-panel" hidden>
+          <details class="table-help">
+            <summary>オンライン対戦の操作方法</summary>
+            <p>カードを選んでゾーン間を移動します。ガード、チェック、ダメージ、カードの能力は双方で確認しながら操作してください。</p>
+            <p>ドライブ／ダメージチェックは山札の上をチェックゾーンへ移します。確認後、手札やダメージゾーンなどに移動できます。</p>
+          </details>
+          <div id="board"></div>
+        </div>
+        <aside class="free-panel free-chat" aria-labelledby="chat-title">
+          <h3 id="chat-title">チャット</h3>
+          <ol id="chat-log" role="log" aria-labelledby="chat-title"></ol>
+          <form id="chat-form">
+            <label class="free-visually-hidden" for="chat-message">メッセージ</label>
+            <input id="chat-message" maxlength="300" required autocomplete="off" placeholder="メッセージを入力">
+            <button type="submit">送信</button>
+          </form>
+          <p id="chat-status" role="status"></p>
+        </aside>
+      </div>
+    </section>
+  </main>
+  <script src="../VGカードリスト/card-metadata.js"></script>
+  <script src="../VGデッキ作成/VG-Deck-rules.js"></script>
+  <script src="../VGデッキ作成/VG-Deck-store.js?v=private-decks"></script>
+  <script src="../VGデッキ作成/VG-Recipe-store.js"></script>
+  <script src="../VGデッキ作成/VG-template-store.js"></script>
+  <script src="mission-data.js"></script>
+  <script src="learn-dialogue.js"></script>
+  <script src="learn-formats.js"></script>
+  <script src="learn-fight.js?v=current-deck-size"></script>
+  <script src="free-fight-decks.js"></script>
+  <script src="free-fight-chat.js"></script>
+  <script src="free-fight-table.js"></script>
+  <script src="free-fight.js?v=passcode"></script>
+</body>
+</html>

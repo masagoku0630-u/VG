@@ -102,7 +102,8 @@ const VGDeckRules = (() => {
     // カードリストと同じ判定。「なし」はクランカード等の国家未指定であり、
     // 全国家で使える「無国家」とは区別する。検索用国家は登録時の設定のみ参照。
     return list.includes("無国家") || list.includes(nation)
-      || (Array.isArray(card.searchNation) && card.searchNation.includes(nation));
+      || (Array.isArray(card.searchNation) && card.searchNation.includes(nation))
+      || String(card.effect||'').includes('《'+nation+'》にも属する');
   }
   function rideOrderSubtype(starter) {
     if (starter?.cardType === "ノーマルユニット" && String(starter.grade) === "0") {
@@ -255,7 +256,7 @@ const VGDeckRules = (() => {
   const compactName = value => String(value || "").normalize("NFKC").replace(/\s+/g, "");
   function printedCopyLimit(card) {
     const effect = compactName(card.effect);
-    const clauses = effect.matchAll(/(このカード|「([^」]+)」)(?:は|を)(?:デッキに(?:は)?)?(?:合計)?(\d+)枚まで(?:デッキに)?入れ(?:られる|ることができる)/g);
+    const clauses = effect.matchAll(/(このカード|「([^」]+)」)(?:は|を)(?:デッキに(?:は)?)?(?:合計)?(\d+)枚(?:まで|だけ)(?:デッキに)?入れ(?:られる|ることができる)/g);
     for (const [, subject, name, limit] of clauses) {
       if (subject === "このカード" || name === compactName(card.name)) return Number(limit);
     }

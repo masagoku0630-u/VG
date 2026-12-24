@@ -96,6 +96,26 @@
   }
   window.addEventListener("storage", renderSaved);
   const status = document.getElementById("deckJsonStatus");
+  document.getElementById("exportOwnDecks").onclick = async () => {
+    try {
+      const decks = await VGDeckStore.load();
+      if (!decks.length) {
+        status.textContent = "書き出せるデッキがありません。";
+        return;
+      }
+      const url = URL.createObjectURL(new Blob([JSON.stringify(decks, null, 2)], {type:"application/json"}));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "VG-my-decks.json";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      status.textContent = "保存したデッキのJSONを書き出しました。";
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  };
   let loading = false;
   async function refreshDecks() {
     if (loading) return;
@@ -106,11 +126,11 @@
       renderSaved();
       status.textContent = "";
     } catch (error) {
-      status.textContent = error.message + " デッキ作成フォルダ内のVG-decks_data.jsonを確認してください。";
+      status.textContent = "このブラウザの保存デッキを読み込めませんでした。 " + error.message;
       renderSaved();
     } finally { loading = false; }
   }
-  // ブラウザの「戻る」や別タブでの保存後にもJSONを取得し直す。
+  // ブラウザの「戻る」や別タブでの保存後にも保存デッキを読み直す。
   window.addEventListener("pageshow", refreshDecks);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshDecks(); });
   document.getElementById("importDeckJson").addEventListener("change", async event => {

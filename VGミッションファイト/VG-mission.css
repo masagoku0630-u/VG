@@ -200,6 +200,9 @@ dialog.skill-activation[open]{display:grid;grid-template-columns:clamp(84px,25vw
 .kakugetsu-marker.opponent-marker img{transform:rotate(180deg)}
 .kakugetsu-marker span{position:absolute;right:0;top:0;background:#701e23;color:#fff;border-radius:3px;font-size:clamp(7px,1.1vh,13px);padding:.1em .25em}
 .kakugetsu-marker.opponent-marker span{right:auto;left:0;top:auto;bottom:0}
+.unit-counter{position:absolute;z-index:6;transform:translate(-50%,-50%);padding:2px 5px;border:1px solid #80c596;border-radius:5px;color:#fff;background:#163f2a;font-size:clamp(8px,1.1vh,13px);white-space:nowrap}
+.unit-counter.infinite-marker{pointer-events:none}
+.unit-counter.fusion-stack{background:#243943;border-color:#8ba6be;cursor:pointer}
 .hud .soul-button{justify-self:start;background:#10231c;color:white;border:1px solid #b8c7be;border-radius:4px;font:inherit;padding:3px 8px}
 #story{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;overflow:hidden;background:linear-gradient(168deg,#5599c6,#bbe2ed 60%,#738a97 60.4%,#405264 100%) center/cover;color:white}
 .story-cast{position:absolute;inset:0;overflow:hidden}

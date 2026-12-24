@@ -120,11 +120,15 @@ const MissionLearning = (() => {
     const row = model[kind + '|' + situation] || {};
     const score = option => {
       const learned = row[option.key];
-      return learned ? (option.prior * 8 + learned.total) / (8 + learned.count) : option.prior;
+      const learnedScore = learned ? (option.prior * 8 + learned.total) / (8 + learned.count) : option.prior;
+      return learnedScore + (option.strategy || 0);
     };
     const ordered = [...options].sort((a, b) => score(b) - score(a));
+    const comparable = options.some(option=>option.strategy!=null)
+      ? ordered.filter(option=>score(ordered[0])-score(option)<=.35)
+      : ordered;
     const explore = own.damage.length < 4 && random() < 0.06;
-    const choice = explore ? ordered[Math.min(ordered.length - 1, Math.floor(random() * ordered.length))] : ordered[0];
+    const choice = explore ? comparable[Math.min(comparable.length - 1, Math.floor(random() * comparable.length))] : ordered[0];
     state.learningSteps.push({ kind, situation, action: choice.key });
     return choice.value;
   }

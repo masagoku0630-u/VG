@@ -13,6 +13,9 @@ const VGCardMetadata = (() => {
     return orderSubtypes.includes(text) ? text : '';
   };
   function normalizeOrderSubtype(card) {
+    // ブラウザ内の旧登録データにもカード種別の訂正を適用する。
+    if (card.name === 'ゴースト・チェイス' && (card.cardNumber || card.cardId) === 'D-BT01/119' &&
+      card.cardType === 'ノーマルオーダー') card = { ...card, cardType: 'ブリッツオーダー' };
     const type = String(card.cardType ?? '');
     const baseType = orderCardTypes.find(value => type.startsWith(value));
     if (!baseType) return card;

@@ -93,7 +93,8 @@
   <main class="deck-top-main">
     <section class="saved-decks" aria-labelledby="savedDeckTitle">
       <h2 id="savedDeckTitle">保存したデッキ</h2>
-      <p>保存したデッキを自動で読み込みます。ボタンを選択すると内容の確認・再編集ができます。</p>
+      <p>このブラウザに保存したデッキを表示します。ボタンを選択すると内容の確認・再編集ができます。</p>
+      <button type="button" id="exportOwnDecks">保存したデッキをJSONで書き出す</button>
       <details><summary>別のJSONからデッキを取り込む</summary><div class="deck-toolbar"><label>デッキJSON <input id="importDeckJson" type="file" accept=".json,application/json"></label></div></details>
       <p id="deckJsonStatus" role="status"></p>
       <div class="saved-deck-filters">
@@ -302,11 +303,11 @@
 
   </main>
 
-  <script src="../VGカードリスト/card-sort.js"></script><script src="../VGカードリスト/card-metadata.js?v=reprint-order-subtype"></script><script src="../VGカードリスト/search.js?v=order-subtype-audit"></script>
+  <script src="../VGカードリスト/card-sort.js"></script><script src="../VGカードリスト/card-metadata.js?v=reprint-order-subtype-fight-verification"></script><script src="../VGカードリスト/search.js?v=order-subtype-audit"></script>
   <script src="VG-Recipe-store.js"></script><script src="VG-Deck-recipes.js"></script><script src="VG-recipe-title.js"></script>
 <script src="VG-Deck-top.js?v=order-subtype-display"></script>
-  <script src="VG-Deck-store.js"></script>
-  <script src="VG-Deck-rules.js?v=sentinel-limit"></script>
+  <script src="VG-Deck-store.js?v=private-decks"></script>
+  <script src="VG-Deck-rules.js?v=sentinel-limit-recipe-abilities-complete"></script>
   <script src="VG-Deck-saved.js?v=20261016-gift1"></script>
 <script src="../header.js"></script>
   <script src="../VG商品別フォルダ/VG-products.js"></script>

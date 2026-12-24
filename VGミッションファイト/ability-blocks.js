@@ -7,6 +7,7 @@ const AbilityBlocks = (() => {
   const namedAbility = /^(?:【[^】\n]+】|≪[^≫\n]+≫|《[^》\n]+》)[ \t]*(?:[-‐‑–—―－:：]|$)/u;
   const dress = /^(?:x[- ]?overDress|overDress)\b(?:[ \t]*[-‐‑–—―－:：]|$)/iu;
   const prefixedAbility = /^【[^】]+】[ \t]*[-‐‑–—―－][ \t]*【[自起永]】/u;
+  const bareAbility = /^(?:ディヴァインスキル|ファントムスキル|フレンド|過充填|稼働|抜錨)[ \t]*[-‐‑–—―－][ \t]*【[自起永]】/u;
   const inlineEffect = /^(?:【(?:コスト|ソウルチャージ|カウンターチャージ|エネルギーチャージ)】)/u;
   const closingMarks = new Map([['「', '」'], ['『', '』'], ['（', '）'], ['(', ')']]);
   let published = [];
@@ -25,13 +26,13 @@ const AbilityBlocks = (() => {
     };
     for (let index = 0; index < source.length; index++) {
       const char = source[index];
-      if (!closers.length && /[【≪《oOxX]/u.test(char)) {
+      if (!closers.length && /[【≪《oOxXデフ過稼抜]/u.test(char)) {
         const before = source.slice(Math.max(start, source.lastIndexOf('\n', index - 1) + 1), index);
         const lineStart = !before.trim();
         if (lineStart || /[。)）][ \t]*$/u.test(before)) {
           const newline = source.indexOf('\n', index);
           const after = source.slice(index, newline < 0 ? source.length : newline);
-          if (standard.test(after) || prefixedAbility.test(after) || dress.test(after) ||
+          if (standard.test(after) || prefixedAbility.test(after) || bareAbility.test(after) || dress.test(after) ||
             (lineStart && namedAbility.test(after) && !inlineEffect.test(after))) finish(index);
         }
       }

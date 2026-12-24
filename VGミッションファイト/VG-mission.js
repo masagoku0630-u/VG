@@ -220,7 +220,7 @@
     board.hidden = true;
     if (showIntro) await playStory(missionStories[(demo ? practiceSource : mission)?.id]);
     board.hidden = false;
-    if (mission?.learn) {
+    if (mission?.learn || mission?.freeFight) {
       for(let i=0;i<5;i++) {
         render('waiting');
         const {player,opponent}=battle.state;
@@ -254,7 +254,7 @@
         }finally{board.inert=wasInert;}
       }
       await standUpVanguards();
-      mission.seen.clear();
+      mission.seen?.clear();
       mission.firstTurn = true;
     }
     if(mission?.learn) await LearnFight.coach(mission,'先攻決定');
@@ -314,7 +314,7 @@
       if (battle.setOrder(index)) {
         await moveToZone(id, hand.children[index], 'player', 'order');
         render();
-
+        await skillEvent('orderUsed',{side:'player',orderUse:{id,event:'setOrder'}});
       }
     } else if (battle.skills.normalOrderRule(index)) {
       await executeSkill(battle.skills.normalOrderRule(index));
@@ -344,11 +344,20 @@
   const retry = document.querySelector('#mission-retry');
   retry.onclick = () => begin(training);
   function returnToMissionButton() {
-    if (mission?.learn) { leaveFight(learnReturn); return; }
+    if (mission?.learn || mission?.freeFight) { leaveFight(learnReturn); return; }
     leaveFight('../VG-rule.html#mission-'+encodeURIComponent((training ? practiceSource : mission)?.id ?? 'preview'));
   }
   async function finish() {
     const state = battle.state;
+    if (mission?.freeFight) {
+      const won = state.result === 'ミッションクリア！' || state.result === '相手の山札切れ';
+      render();
+      await MissionLearning.complete(state.learningId, state.learningSteps, !won);
+      await announce(won ? 'WIN' : 'LOSE', won ? 'win' : 'lose');
+      show(won ? '勝利' : '敗北', state.result === 'ミッションクリア！' ? '相手に6ダメージを与えました。' : state.result,
+        null, [button('もう一度ファイト', () => begin(false, false)), button('フリーファイトに戻る', returnToMissionButton)]);
+      return;
+    }
     if (state.result === '相手の山札切れ') state.result = '相手の山札切れ（6ダメージの目標は未達成）';
     render();
     const result = state.result;
@@ -469,11 +478,14 @@
   async function phase(next) {
     const state=battle.state, who=state[state.turn];
     if(state.result) return finish();
-    if (mission?.learn && mission.firstTurn && next === 'battle') {
-      await LearnFight.coach(mission,'first');
+    if(next==='end'&&who.extraBattlePhases>0){who.extraBattlePhases--;return phase('battle');}
+    if ((mission?.learn || mission?.freeFight) && mission.firstTurn && next === 'battle') {
+      if (mission.learn) await LearnFight.coach(mission,'first');
       return phase('end');
     }
     callIndex=null;state.phase=next;if(next==='ride')battle.chargeTurnEnergy(state.turn);render();await announce(phaseNames[next]);
+    if(next==='ride')await skillEvent('rideStart',{side:state.turn});
+    if(next==='main')await skillEvent('mainStart',{side:state.turn});
     if(mission?.learn && state.turn==='player') await LearnFight.coach(mission,next);
     if(next==='ride' && mission?.learnRules?.personaRide && state.turn==='player' && !who.rideDeck.some(id => !VGDeckRules.isOverTrigger(cards.get(id)))){
       const vg=cards.get(who.field.vanguard);
@@ -483,8 +495,9 @@
     if(next==='ride' && !battle.hasRideOption()) return phase('main');
     if(next==='ride' && state.turn==='player' && who.rideDeck.some(id=>battle.canRide(id,true))) openRideChoices(true);
     if(next==='end') {
-      if (mission?.learn) mission.firstTurn=false;
+      if (mission?.learn || mission?.freeFight) mission.firstTurn=false;
       await skillEvent('turnEnd',{side:state.turn});
+      await skillEvent('turnEndOther',{side:state.turn==='player'?'opponent':'player'});
       if(state.result)return finish();
       who.locked.clear();
       for(const side of [state.player,state.opponent]) {side.turnPower={};side.critical={};side.persona=0;side.driveDelta=0;side.rasPending=false;side.rasStood=null;}
@@ -500,21 +513,22 @@
           if(!battle.canRide(id,fromDeck))return;
           const card=cards.get(id), vg=cards.get(who.field.vanguard);
           const upgrade=Number(card.grade)>Number(vg.grade);
-          const persona=mission?.learnRules?.personaRide!==false && Number(card.grade)===3 && battle.skills.persona(who.field.vanguard,id);
+          const persona=mission?.learnRules?.personaRide!==false && Number(card.grade)===3 && battle.skills.persona(who.field.vanguard,id,who);
           candidates.push({key:(fromDeck?'deck|':'hand|')+id,value:{index,fromDeck},
             prior:upgrade?1:persona?0.85:-0.5});
         });
         if(!mission?.learnRules?.useRideDeck || !candidates.length) candidates.push({key:'skip',value:null,prior:-0.3});
         const choice=MissionLearning.action(state,cards,'ride',candidates);
         if(choice){
-          const discard=choice.fromDeck ? chooseNpcCost('rideCost',who.hand.map((id,index)=>({id,index}))) : undefined;
+          const discard=choice.fromDeck&&!battle.skills.rideDiscardFree(who,who.rideDeck[choice.index]) ? chooseNpcCost('rideCost',who.hand.map((id,index)=>({id,index}))) : undefined;
           await placeUnit(choice.index,'vanguard',choice.fromDeck,discard);
         }
         if(state.result) return finish();
         return phase('main');
       }
       if(next==='main') {
-        await skillEvent('main',{side:'opponent'});
+        // 先に発動する利点がある場合は使い、ドロップを増やせそうならメイン後半で再評価する。
+        await skillEvent('main',{side:'opponent'},rule=>!MissionAI.deferDivine(battle,cards,rule));
         do {
           const orders=who.hand.flatMap((id,index)=>battle.canSetOrder(index)||battle.skills.normalOrderRule(index)?[{key:id,value:index,prior:0.3}]:[]);
           const orderIndex=MissionLearning.action(state,cards,'order',[...orders,{key:'skip',value:null,prior:0}]);
@@ -528,6 +542,7 @@
           if(!battle.setOrder(orderIndex)) break;
           await moveToZone(orderId,handCard('opponent',orderIndex),'opponent','order');
           render();
+          await skillEvent('orderUsed',{side:'opponent',orderUse:{id:orderId,event:'setOrder'}});
           await skillEvent('main',{side:'opponent',slot:'order:'+(who.order.length-1)});
         } while (who.hand.some((_,index)=>battle.canSetOrder(index)||battle.skills.normalOrderRule(index)));
         for(const front of ['frontLeft','frontRight']){
@@ -555,7 +570,7 @@
               const old=cards.get(who.field[slot]);
               const prior=Math.min(0.8,(Number(card.power)||0)/20000)-(old?0.7:0)
                 -(card.cardType==='トリガーユニット'?0.6:0)-(who.hand.length<=2?0.7:0);
-              choices.push({key:slot+'|'+id,value:{index,slot},prior});
+              choices.push({key:slot+'|'+id,value:{index,slot},prior,strategy:MissionAI.mainCallScore(battle,cards,id,slot)});
             });
           }
           const choice=MissionLearning.action(state,cards,'call',choices);
@@ -565,21 +580,11 @@
         for (const rule of customRules) {
           await resolveRegistered(rule);
         }
+        await skillEvent('main',{side:'opponent'},rule=>rule.kind==='rez-divine');
         return phase('battle');
       }
       while(true){
-        const choices=[{key:'end',value:null,prior:-0.2}];
-        for(const slot of battle.attackers(who)){
-          if(!who.field[slot] || who.rested.has(slot) || who.locked.has(slot))continue;
-          for(const boost of battle.booster(slot,who)?[true,false]:[false]){
-            const incoming=battle.incomingAttack(slot,boost);
-            for(const target of ['vanguard','frontLeft','frontRight']){
-              if(!state.player.field[target] || state.player.locked.has(target) || incoming.strength<battle.power(state.player,target))continue;
-              choices.push({key:slot+'|'+target+'|'+boost,value:{slot,target,boost,incoming},
-                prior:(target==='vanguard'?0.6:0.3)+(slot==='vanguard'?0.1:0)+(boost?0.05:0)});
-            }
-          }
-        }
+        const choices=MissionAI.attackChoices(battle,cards);
         const choice=MissionLearning.action(state,cards,'attack',choices);
         if(!choice)break;
         const {slot,target,boost}=choice;
@@ -610,12 +615,16 @@
         if(!battle.canRide(id,fromDeck)) return;
         choices.push(chooseCard(id,()=>{
           if(!fromDeck){dialog.close();showPlacementTargets(index,true);return;}
-          gallery('捨てる手札を1枚選んでライド',who.hand.map((cost,i)=>chooseCard(cost,async()=>{
+          const free=battle.skills.rideDiscardFree(who,id);
+          const costs=who.hand.map((cost,i)=>chooseCard(cost,async()=>{
             dialog.close();
             if(await placeUnit(index,'vanguard',true,i)){
               if(battle.state.result) await finish();else await phase('main');
             }
-          })));
+          }));
+          const finishRide=async()=>{dialog.close();if(await placeUnit(index,'vanguard',true)){if(battle.state.result)await finish();else await phase('main');}};
+          if(free)showCardChoices('ライドコストを選択',costs,[button('手札を捨てずにライド',finishRide),button('閉じる',()=>dialog.close())]);
+          else gallery('捨てる手札を1枚選んでライド',costs);
         }));
       });
     }
@@ -626,6 +635,7 @@
     const own = side === 'player';
     const ride = slot === 'vanguard';
     const rideFrom = ride ? battle.state[side].field.vanguard : undefined;
+    const overwritten=!ride?battle.state[side].field[slot]:null,overwrittenIndex=battle.state[side].drop.length;
     const source = fromDeck
       ? field.querySelector('img[alt="' + (own ? '自分の' : '相手の') + 'ライドデッキ"]')
       : handCard(side,index);
@@ -646,15 +656,18 @@
       }
       if(ride && battle.state.rideDiscard?.side===side){
         const discardEvent=battle.state.rideDiscard;
-        try{await skillEvent('rideDiscard',{side,slot:'rideDiscard',enterFrom:'hand'});}
+        try{await skillEvent('rideDiscard',{side,slot:'rideDiscard',enterFrom:'hand'});const drop=battle.state[side].drop;const index=drop[discardEvent.index]===discardEvent.id?discardEvent.index:drop.lastIndexOf(discardEvent.id);if(index>=0)await skillEvent('otherDiscard',{side,discard:{id:discardEvent.id,index}});}
         finally{if(battle.state.rideDiscard===discardEvent)battle.state.rideDiscard=null;}
       }
       if (ride) await riddenAbilities(side);
+      if(overwritten){const transition={side,id:overwritten,index:overwrittenIndex,from:slot,to:'drop',reason:'rule'};await skillEvent('retired',{side,transition});for(const owner of ['player','opponent'])await skillEvent('rearRetired',{side:owner,transition});}
       await entryAbilities(slot);
       await skillEvent('enter',{side,slot,rideFrom,enterFrom:fromDeck?'rideDeck':'hand'});
+      await skillEvent('unitEntered',{side,enteredSlot:slot,enteredId:battle.state[side].field[slot]});
+      if(ride)await skillEvent('vanguardEntered',{side,rideFrom,enterFrom:fromDeck?'rideDeck':'hand'});
       return true;
     }
-    if (fromDeck || (!ride && replaced)) {
+    if ((fromDeck&&battle.state.rideDiscard) || (!ride && replaced)) {
       await moveToZone(battle.state[side].drop.at(-1), fromDeck
         ? handCard(side,discard) : replaced, side, 'drop');
     }
@@ -819,7 +832,7 @@
     }
     return MissionLearning.action(battle.state,cards,kind,items.map(({id,index})=>{
       const card=cards.get(id), value=(Number(card?.shield)||0)/30000+(card?.name===vg?.name?0.5:0);
-      return {key:id,value:index,prior:-Math.min(1,value)};
+      return {key:id,value:index,prior:-Math.min(1,value),...(kind==='rideCost'?{strategy:MissionAI.discardScore(who,cards,id,battle.state.abilities!==false)}:{})};
     }));
   }
   async function resolveRegistered(rule,entered,aiChain=[],sourceSlot) {
@@ -838,6 +851,8 @@
         const empty=choice.slot && !own.field[choice.slot];
         const beneficial=['retire','bind','lock'].includes(rule.kind)?rule.target==='enemy':true;
         const prior=choice.skip?0:(beneficial?0.4:-0.4)+(empty?0.15:0)+(Number(card?.power)||0)/100000-(rule.cb?0.2:0);
+        if (rule.kind==='call') return {key:rule.id+'|'+(choice.skip?'skip':choice.source+'|'+choice.id+'|'+choice.slot),value:choice,prior:0,
+          strategy:choice.skip ? .25 : MissionAI.effectCallScore(battle,cards,choice.id,choice.slot,rule.from)};
         return {key:rule.id+'|'+(choice.skip?'skip':choice.source+'|'+choice.id+'|'+choice.slot),value:choice,prior};
       });
       if(rule.trigger!=='enter')options.push({key:rule.id+'|decline',value:null,prior:0});
@@ -894,8 +909,9 @@
     if(!choice.skip && rule.kind==='ride') await riddenAbilities(state.turn);
     if(!choice.skip && ['ride','call'].includes(rule.kind)) {
       await entryAbilities(choice.slot,[...aiChain,rule.id]);
-      if(own.field[choice.slot]===choice.id)await skillEvent('enter',{side:state.turn,slot:choice.slot,rideFrom,enterFrom:rule.from});
+      if(own.field[choice.slot]===choice.id){await skillEvent('enter',{side:state.turn,slot:choice.slot,rideFrom,enterFrom:rule.from});await skillEvent('unitEntered',{side:state.turn,enteredSlot:choice.slot,enteredId:choice.id});}
     }
+    if(!choice.skip&&rule.kind==='ride')await skillEvent('vanguardEntered',{side:state.turn,rideFrom,enterFrom:rule.from});
   }
   async function riddenAbilities(side) {
     const {state} = battle;
@@ -931,7 +947,7 @@
     if(zone==='hand'){const card=handCard(side,index??0);if(card){const r=card.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};}return {x:rect.left+rect.width/2,y:rect.top+rect.height*(side==='player'?.99:.01)};}
     if(zone==='soul')zone='vanguard';
     if(positions[zone]){const [x,y]=positions[zone];return {x:rect.left+rect.width*(680+d*(x-480))/1360,y:rect.top+rect.height*(481+d*(y-45))/962};}
-    const offsets={deck:[30.9,19.1],rideDeck:[40.85,19.1],drop:[30.9,37.5],gauge:[20,37.5],bind:[40.85,37.5],removed:[50.8,19.1],order:[-35.85,8.8],damage:[-35.85,35.6]};
+    const offsets={deck:[30.9,19.1],rideDeck:[40.85,19.1],drop:[30.9,37.5],gauge:[20,37.5],bind:[40.85,37.5],removed:[50.8,19.1],order:[-35.85,8.8],damage:[-35.85,35.6],guardian:[0,-4]};
     const [x,y]=offsets[zone]||offsets.drop;return {x:rect.left+rect.width*(.5+d*x/100),y:rect.top+rect.height*(.5+d*y/100)};
   }
   function fieldUnit(side, slot) {
@@ -1005,10 +1021,10 @@
       face.animate([{transform:'rotate('+from+'deg)'},{transform:'rotate('+to+'deg)'}],
         {duration:rested?280:380,easing:'ease-out'}).finished));
   }
-  async function presentAttack({side, slot, targetSlot}) {
+  async function presentAttack({side, slot, targetSlot,otherTargets=[]}) {
     const attacker = cards.get(battle.state[side].field[slot]);
     if (attacker) document.querySelector('#battleStatus').textContent = attacker.name + 'がアタック';
-    drawAttackArrow(side,slot,targetSlot);
+    drawAttackArrow(side,slot,[targetSlot,...otherTargets]);
     await animateUnitOrientation(side,slot,true);
   }
   async function presentAttackEnd(showBanner) {
@@ -1057,7 +1073,7 @@
         const facing = side==='player'?0:180;
         const originAngle = facing + (source?.classList.contains('rested') ? 90 : 0);
         const img = new Image();
-        img.src = side === 'opponent' && to === 'hand' ? backImage : cards.get(id)?.image || backImage;
+        img.src = motion.faceDown || (side === 'opponent' && to === 'hand') ? backImage : cards.get(id)?.image || backImage;
         img.alt='';img.className='ability-card-flight';
         await img.decode().catch(()=>{});
         Object.assign(img.style,{position:'fixed',left:b.x+'px',top:b.y+'px',width:width+'px',height:height+'px',objectFit:'contain',pointerEvents:'none',zIndex:20});board.append(img);
@@ -1110,26 +1126,26 @@
     finally { board.inert = wasInert; }
   }
   let skillBusy=false;
-  async function skillChoice(side,title,options,optional,finishLabel){
+  async function skillChoice(side,title,options,optional,finishLabel,context){
     if(!options.length)return null;
     if(side==='opponent')options=options.filter(o=>!o.disabled);
     if(!options.length)return null;
     if(side==='opponent'&&options.some(o=>o.preferred))return options.find(o=>o.preferred);
-    if(side==='opponent')return MissionLearning.action(battle.state,cards,'abilityCost',options.map((o,i)=>({key:(o.id||o.slot||o.label)+'|'+(o.zone||''),value:o,prior:.5-i*.001})));
+    if(side==='opponent')return MissionLearning.action(battle.state,cards,'abilityCost',MissionAI.skillOptions(battle,cards,context?.rule||{},title,options,optional,context));
     const required=options.every(o=>o.required);
     if(options.every(o=>o.zone==='field')&&(!required||options.every(o=>fieldUnit(o.side,o.slot))))return pickFieldUnit(title,options[0].side,options,undefined,required);
     if(options.every(o=>o.slot&&!o.id))return pickCallCircle(options,title);
     const multipleSources = new Set(options.filter(option=>option.id).map(option=>option.zone)).size > 1;
     const zoneNames = {...MissionAbilities.zones, soul:'ソウル', damage:'ダメージ', field:'盤面'};
     return pickAbilityOption(title,'',options.map(option=>({
-      label:option.label || option.slot, value:option, card:cards.get(option.id),disabled:option.disabled,
+      label:option.label || option.slot, value:option, card:option.faceDown?{image:backImage,name:'裏向きのカード'}:cards.get(option.id),disabled:option.disabled,
       context:option.disabled?'選択不可':option.context || (option.zone==='field'?MissionAbilities.slots[option.slot]:(multipleSources ? zoneNames[option.zone] : ''))
     })),required?null:finishLabel ?? (optional?'使わない':'キャンセル'));
   }
   async function executeSkill(rule, onMotions){
     if(skillBusy)return false;skillBusy=true;
     try{
-      const changed=await battle.skills.run(rule,(...args)=>skillChoice(rule.side,...args));
+      const changed=await battle.skills.run(rule,(...args)=>skillChoice(args[4]?.chooserSide||rule.side,...args));
       try {
         if(changed) {
           onMotions?.(battle.state.skillMotions);
@@ -1140,14 +1156,11 @@
         battle.state.skillMotions=[];await renderSkillResult();
       }
       if(!changed)document.querySelector('#battleStatus').textContent='能力は解決しませんでした（キャンセル、またはコスト・対象が不足）。';
-      const entries=changed&&!abilityDemo?(battle.state.skillEntries||[]):[];battle.state.skillEntries=[];
-      const discards=changed&&!abilityDemo?(battle.state.skillDiscards||[]):[];battle.state.skillDiscards=[];skillBusy=false;
-      for(const entry of entries){if(battle.state[entry.side].field[entry.slot]!==entry.id)continue;await entryAbilities(entry.slot);await skillEvent('enter',entry);}
-      if(rule.side===battle.state.turn)for(const discard of discards){
-        const drop=battle.state[rule.side].drop;
-        const index=drop[discard.index]===discard.id?discard.index:drop.lastIndexOf(discard.id);
-        if(index>=0)await skillEvent('handDiscard',{side:rule.side,discard:{id:discard.id,index},slot:'drop:'+index});
-      }
+      const events=MissionSkillEvents.consume(battle.state,changed&&!abilityDemo);skillBusy=false;
+      await MissionSkillEvents.dispatch(battle,rule,events,{
+        skillEvent,entryAbilities,riddenAbilities,
+        async effectDamage(damage){await resolveAttack(view=>battle.effectDamage(damage,chooseTrigger,view));render();}
+      });
       return changed;}
     finally{skillBusy=false;}
   }
@@ -1156,28 +1169,21 @@
     if (rule.side === 'player') return confirmCardAction(cards.get(rule.id),'能力を使う');
     const key = (rule.event + '|' + rule.id + '|' + rule.title).slice(0,240);
     return MissionLearning.action(battle.state,cards,'ability',[
-      {key:key+'|use',value:true,prior:0.7},
-      {key:key+'|skip',value:false,prior:0}
+      {key:key+'|use',value:true,prior:0.7,strategy:MissionAI.abilityStrategy(battle,cards,rule)},
+      {key:key+'|skip',value:false,prior:0,strategy:0}
     ]);
   }
-  async function skillEvent(event,ctx){
-    if(!battle.skills||battle.state.abilities===false)return;
-    const seen=new Set();
-    while(true){
-      const candidates=battle.skills.available(event,ctx).filter(r=>!seen.has(r.slot+'|'+r.kind+'|'+r.text));
-      if(!candidates.length)break;
+  async function skillEvent(event,ctx,include=()=>true){
+    return MissionSkillEvents.resolve(battle,event,ctx,async candidates=>{
       let rule=candidates[0];
-      if(event==='guardianEnter'&&candidates.length>1){
-        if(ctx.side==='player')rule=await pickAbilityOption('解決するガーディアンの能力を選択','',candidates.map(value=>({card:cards.get(value.id),label:value.title,context:cards.get(value.id).name,value})),null);
-        else rule=candidates.find(candidate=>!candidate.optional)||rule;
-        if(!rule)break;
+      if((event==='guardianEnter'||event==='attack'&&candidates.some(candidate=>candidate.program?.steps.at(-1)?.op==='angboldUnlock'))&&candidates.length>1){
+        if(ctx.side==='player')rule=await pickAbilityOption('解決する能力を選択','',candidates.map(value=>({card:cards.get(value.id),label:value.title,context:cards.get(value.id).name,value})),null);
+        else rule=candidates.find(candidate=>candidate.program?.steps.at(-1)?.op==='angboldUnlock')||candidates.find(candidate=>!candidate.optional)||rule;
       }
-      const changed=await useTriggeredAbility(rule)&&await executeSkill(rule);
-      if(!changed||event==='handDiscard'||!['drop','damage','soul'].includes(rule.sourceZone))seen.add(rule.slot+'|'+rule.kind+'|'+rule.text);
-    }
-    if(event==='battleEnd')battle.state[ctx.side].rasPending=false;
+      return rule;
+    },async rule=>await useTriggeredAbility(rule)&&await executeSkill(rule),include);
   }
-  async function activateMainCard(card,slot,rules,move) {
+  async function activateMainCard(card,slot,rules,move,moveLabel='リアガードを移動・入れ替え') {
     if (!rules.length) return;
     let choice;
     if (rules.length === 1 && !move) {
@@ -1185,7 +1191,7 @@
       choice = rules[0];
     } else {
       const items = rules.map(rule => ({label:rule.title || MissionAbilities.labels[rule.kind],value:rule}));
-      if (move) items.push({label:'リアガードを移動・入れ替え',value:move});
+      if (move) items.push({label:moveLabel,value:move});
       choice = await pickAbilityOption(card.name,'操作を選択',items);
       if (choice === move && move) {move();return;}
     }
@@ -1297,7 +1303,8 @@
   function renderPile(ids, zone, direction, down = new Set()) {
     if (!ids.length) return;
     const damage = zone === 'damage';
-    const label = (direction === 1 ? '自分の' : '相手の') + ({damage:'ダメージゾーン',drop:'ドロップゾーン',bind:'バインド',removed:'除外',gauge:'時刻印ゲージ'}[zone]||zone);
+    const who=battle.state[direction===1?'player':'opponent'];const gaugeLabel=who.order.some(o=>cards.get(o.cardId)?.name?.includes('SYSTEM CODE'))||cards.get(who.field.vanguard)?.name?.includes('インバルディオ')?'自己改修ゲージ':'時刻印ゲージ';
+    const label = (direction === 1 ? '自分の' : '相手の') + ({damage:'ダメージゾーン',drop:'ドロップゾーン',bind:'バインド',removed:'除外',gauge:gaugeLabel}[zone]||zone);
     const abilitiesAt = index => direction === 1 && !down.has(index) && ['drop','damage'].includes(zone)
       ? mainCardAbilities(zone+':'+index) : [];
     const pile = button('', event => {
@@ -1312,8 +1319,8 @@
         if (!card) continue;
         const faceDown = down.has(index);
         const rules = abilitiesAt(index);
-        choices.push(cardChoice(faceDown ? null : card,faceDown ? '裏向きのダメージ' : card.name,
-          () => rules.length ? activateMainCard(card,zone+':'+index,rules) : details(card),
+        choices.push(cardChoice(faceDown ? null : card,faceDown ? '裏向きのカード' : card.name,
+          () => faceDown&&zone==='bind'?show('裏向きのカード','裏向きでバインドされています。'):rules.length ? activateMainCard(card,zone+':'+index,rules) : details(card),
           rules.length ? '能力を使用可能' : ''));
       }
       showCardChoices(label + '（' + ids.length + '枚）',choices);
@@ -1345,9 +1352,10 @@
       show(label + '（0枚）','ソウルはありません。',null);
       return;
     }
-    const choices = ids.slice().reverse().filter(id=>cards.has(id)).map(id=>{
+    const choices = ids.map((id,index)=>({id,index})).reverse().filter(({id})=>cards.has(id)).map(({id,index})=>{
       const card = cards.get(id);
-      return cardChoice(card,card.name,()=>details(card,[button('ソウル一覧に戻る',()=>showSoul(side))]));
+      const rules=side==='player'?mainCardAbilities('soul:'+index):[];
+      return cardChoice(card,card.name,()=>rules.length?activateMainCard(card,'soul:'+index,rules):details(card,[button('ソウル一覧に戻る',()=>showSoul(side))]),rules.length?'能力を使用可能':'');
     });
     showCardChoices(label + '（' + ids.length + '枚）',choices);
   }
@@ -1369,7 +1377,8 @@
     const side = direction === 1 ? 'player' : 'opponent';
     const abilitiesAt = index => side === 'player' ? mainCardAbilities('order:'+index) : [];
     function showOrders() {
-      showCardChoices('オーダーゾーン',orders.map(({cardId,rested}, index) => {
+      showCardChoices('オーダーゾーン',orders.map(({cardId,rested,faceDown}, index) => {
+        if(faceDown)return cardChoice(null,'裏向きのカード',()=>show('裏向きのカード','裏向きで置かれています。',null,[button('閉じる',()=>dialog.close())]));
         const card = cards.get(cardId);
         const rules = abilitiesAt(index);
         const item = cardChoice(card,card.name + (rested ? '（レスト）' : '（スタンド）'),
@@ -1394,10 +1403,10 @@
       return pile;
     }
     function appendOrder(pile, {order, index}, left, upright = false) {
-      const {cardId,rested} = order;
+      const {cardId,rested,faceDown} = order;
       const image=new Image();
-      image.src=cards.get(cardId).image;
-      image.alt=rested?'レスト':'スタンド';
+      image.src=faceDown?backImage:cards.get(cardId).image;
+      image.alt=faceDown?'裏向き':rested?'レスト':'スタンド';
       image.dataset.orderIndex = index;
       image.style.left=left+'%';
       image.style.transform='translate(-50%,-50%) rotate('+(rested&&!upright?90:0)+'deg)';
@@ -1407,11 +1416,11 @@
     const magic = [], other = [], barriers = [];
     orders.forEach((order,index) => {
       const card = cards.get(order.cardId);
-      if (VGCardMetadata.isMagicOrder(card)) {
+      if (!order.faceDown&&VGCardMetadata.isMagicOrder(card)) {
         const grade = Number(card.grade);
         const lane = [1,2,3].includes(grade) ? 3-grade : 3;
         magic.push({order,index,lane});
-      } else if (isMagicBarrier(card)) {
+      } else if (!order.faceDown&&isMagicBarrier(card)) {
         barriers.push({order,index});
       } else other.push({order,index});
     });
@@ -1674,6 +1683,13 @@
     try {
       const result=await action({
         chooseGuards:chooseGuard,
+        async chooseMultiTarget(side,slots){
+          if(side==='player')return slots.find(s=>battle.state.player.field[s])||slots[0];
+          const choices=slots.map(slot=>({slot,side}));
+          let choice;
+          while(!choice)choice=await pickCallCircle(choices,'同時にアタックする相手の前列サークル');
+          return choice.slot;
+        },
         skillActivation:presentSkillActivation,
         guardianAbilities:ctx=>skillEvent('guardianEnter',ctx),
         guardSource(side,choice){
@@ -1685,6 +1701,8 @@
           if(eligible)return confirmCardAction(card,'ガーディアンにコール','山札の上に置く');
           details(card);await waitForDetailClose();return false;
         },
+        playBlitz:rule=>executeSkill(rule),
+        chooseSuppressedTrigger:()=>pickAbilityOption('無効にするクリティカルトリガー効果','',[{label:'パワー＋10000',value:'power'},{label:'クリティカル＋1',value:'critical'}],null),
         async skill(event,ctx){
           if (event === 'attack') await presentAttack(ctx);
           if (event === 'battleEnd') {
@@ -1722,7 +1740,7 @@
       renderPile(who.damage,'damage',direction,who.damageDown);
       renderPile(who.drop,'drop',direction);
       renderPile(who.removed||[],'removed',direction);
-      renderPile(who.bind||[],'bind',direction);
+      renderPile(who.bind||[],'bind',direction,who.bindDown);
     }
   }
   async function chooseHeal(who){
@@ -1733,7 +1751,7 @@
     while(!choice) choice=await pickFieldUnit('回復するダメージを1枚選択','player',candidates);
     return choice.index;
   }
-  function selectHand(indices,summary,caption,mulligan=false,fieldOptions=[],warningForSelection) {
+  function selectHand(indices,summary,caption,mulligan=false,fieldOptions=[],warningForSelection,validSelection) {
     const chosen=new Set(), panel=document.createElement('div'), text=document.createElement('span');
     panel.className='hand-decision';
     const warning=document.createElement('strong');
@@ -1760,6 +1778,7 @@
       warning.textContent=message||'';warning.hidden=!message;
       panel.classList.toggle('guard-warning',!!message);
       warningConfirmed=false;confirm.textContent=caption;
+      confirm.disabled=!!validSelection&&!validSelection(selection);
       if(exchange) exchange.disabled=!chosen.size;
     }
     return new Promise(resolve=>{
@@ -1792,20 +1811,24 @@
       board.append(panel);update();
     });
   }
-  function drawAttackArrow(side,slot,target){
+  function drawAttackArrow(side,slot,targets){
     field.querySelector('.attack-arrow')?.remove();
     const enemy=side==='player'?'opponent':'player';
     const unit=(who,key)=>field.querySelector('[data-unit-side="'+who+'"][data-unit-slot="'+key+'"]');
-    const from=unit(side,slot), to=unit(enemy,target);
-    if(!from || !to) return;
+    const from=unit(side,slot);
+    if(!from) return;
     const x=parseFloat(from.style.left)*13.6, y=parseFloat(from.style.top)*9.62;
-    const dx=parseFloat(to.style.left)*13.6-x, dy=parseFloat(to.style.top)*9.62-y;
-    const length=Math.hypot(dx,dy)-50;
-    const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg'), path=document.createElementNS(ns,'path');
+    const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg');
     svg.setAttribute('viewBox','0 0 1360 962');svg.setAttribute('aria-hidden','true');svg.classList.add('attack-arrow');
-    path.setAttribute('transform','translate('+x+' '+y+') rotate('+Math.atan2(dy,dx)*180/Math.PI+')');
-    path.setAttribute('d','M45 -4 H'+(length-24)+' v-10 L'+length+' 0 l-24 14 v-10 H45 Z');
-    svg.append(path);field.append(svg);
+    for(const target of targets){
+      const to=unit(enemy,target);if(!to)continue;
+      const dx=parseFloat(to.style.left)*13.6-x, dy=parseFloat(to.style.top)*9.62-y;
+      const length=Math.hypot(dx,dy)-50,path=document.createElementNS(ns,'path');
+      path.setAttribute('transform','translate('+x+' '+y+') rotate('+Math.atan2(dy,dx)*180/Math.PI+')');
+      path.setAttribute('d','M45 -4 H'+(length-24)+' v-10 L'+length+' 0 l-24 14 v-10 H45 Z');
+      svg.append(path);
+    }
+    field.append(svg);
   }
   async function moveRearOnBoard(slot,target){
     if(!battle.moveRear(slot)) return;
@@ -1834,13 +1857,14 @@
     return selectHand(incoming.options.map(c=>c.index),indices=>{
       const {defense,perfect}=guardReading(indices);
       displayPower({slot:target,targetSlot:slot,units:{player:{[target]:defense},opponent:{[slot]:incoming.strength}}});
-      return '手札またはインターセプトできるユニットを選択：'+(incoming.additional?'追加ガード ':'ガード ')+indices.length+'枚　'+
+      return (incoming.multipleTargets?cards.get(battle.state.player.field[target])?.name+'へのガード：':'')+'手札またはインターセプトできるユニットを選択：'+(incoming.additional?'追加ガード ':'ガード ')+indices.length+'枚　'+
         (perfect?'（完全ガード能力あり）':indices.length ? (defense>incoming.strength?'（現時点で防げます）':'（現時点では届きません）') : incoming.additional?'（追加なし）':'（ノーガード）');
     },incoming.additional?'追加ガードを確定':'ガードを確定',false,incoming.options.filter(o=>o.source==='field'),indices=>{
+      if(!battle.validGuardSelection(incoming.options,indices))return incoming.options.some(o=>o.gradeGroup&&indices.includes(o.index))?'手札から異なるグレードを3種類以上同時に選んでください。':'手札から2枚以上同時に選んでください。';
       const {defense,perfect}=guardReading(indices);
       if (perfect || defense>incoming.strength || (!indices.length&&!incoming.additional)) return '';
       return 'ガード値不足！ 攻撃 '+incoming.strength.toLocaleString()+' / 防御 '+defense.toLocaleString()+'（能力解決前）';
-    });
+    },indices=>battle.validGuardSelection(incoming.options,indices));
   }
   function chooseAttacker(slot) {
     selected = selected === slot ? null : slot;
@@ -1900,7 +1924,7 @@
         const criticalBadge=element.querySelector('.critical-badge');
         badge.hidden = data.locked.has(key);
         const actualPower=battle.power(data,key);
-        const critical=1+(data.critical[key]||0);
+        const critical=battle.skills?.critical(data,key)??1+(data.critical[key]||0);
         const previous=previousStats?.get(unitStatKey(element));
         const previousPower=previousStats
           ? previous?.power ?? Number(cards.get(element.dataset.cardId)?.power)
@@ -1932,7 +1956,7 @@
       panel.querySelector('b').textContent = unit ? value.toLocaleString() : '—';
       const criticalReading=panel.querySelector('.critical-reading');
       criticalReading.hidden=!unit;
-      criticalReading.textContent=unit?'クリティカル '+(1+(state.critical[slot]||0)):'';
+      criticalReading.textContent=unit?'クリティカル '+(battle.skills?.critical(state,slot)??1+(state.critical[slot]||0)):'';
       if (!reading) {
         const badge = field.querySelector('[data-slot=' + slot + '] .power');
         if (badge) badge.textContent = value.toLocaleString();
@@ -2033,7 +2057,7 @@
     handAction.hidden = true;
     selected = null; selectedBooster = null; inspected = null; inspectButton.disabled = true;
     renderGenerators();
-    field.querySelectorAll('.unit, .board-pile, .call-slot, .kakugetsu-marker').forEach(el=>el.remove()); hand.replaceChildren();
+    field.querySelectorAll('.unit, .board-pile, .call-slot, .kakugetsu-marker, .unit-counter').forEach(el=>el.remove()); hand.replaceChildren();
     const state = battle.state;
     const phaseHeader=document.querySelector('.phase');
     phaseHeader.dataset.turn=state.turnNumber?state.turn:'setup';
@@ -2082,9 +2106,10 @@
       }
       let bound=hud.querySelector('.bound-cards');
       if(!bound){
-        bound=button('',()=>showCardChoices('バインドゾーン',battle.state[side].bind.filter(id=>cards.has(id)).map(id=>{
-          const card = cards.get(id);
-          return cardChoice(card,card.name,()=>details(card));
+        bound=button('',()=>showCardChoices('バインドゾーン',battle.state[side].bind.flatMap((id,index)=>{
+          const card = cards.get(id);if(!card)return [];
+          const down=battle.state[side].bindDown?.has(index);
+          return [cardChoice(down?null:card,down?'裏向きのカード':card.name,()=>down?show('裏向きのカード','裏向きでバインドされています。'):details(card))];
         })));
         bound.className='bound-cards';hud.append(bound);
       }
@@ -2093,10 +2118,13 @@
       hiddenPile(data.deck,direction,false);
       if (mission?.learnRules?.useRideDeck !== false) hiddenPile(data.rideDeck,direction,true);
       renderPile(data.damage,'damage',direction,data.damageDown);
-      renderPile(data.drop,'drop',direction);renderPile(data.bind||[],'bind',direction);renderPile(data.removed||[],'removed',direction);renderPile(data.gauge||[],'gauge',direction);
+      renderPile(data.drop,'drop',direction);renderPile(data.bind||[],'bind',direction,data.bindDown);renderPile(data.removed||[],'removed',direction);renderPile(data.gauge||[],'gauge',direction);
       for (const [slot,[x,y]] of Object.entries(positions)) {
         if (slot==='vanguard' && openingStage==='waiting') continue;
         const card = cards.get(data.field[slot]);
+        const ownMarker=data.infiniteMarkers?.own?.[slot]||0,enemyMarker=state[side==='player'?'opponent':'player'].infiniteMarkers?.enemy?.[slot]||0;
+        if(ownMarker||enemyMarker){const mark=document.createElement('span');mark.className='unit-counter infinite-marker';mark.textContent='鱗粉 '+(ownMarker?'自'+ownMarker:'')+(ownMarker&&enemyMarker?'・':'')+(enemyMarker?'相'+enemyMarker:'');mark.title='無限鱗粉マーカー';mark.style.left=(680+direction*(x-480))/1360*100+'%';mark.style.top=((481+direction*(y-45))/962*100-direction*8)+'%';field.append(mark);}
+        if(data.ryujuMarkers?.has(slot)){const mark=document.createElement('span');mark.className='unit-counter infinite-marker';mark.textContent='龍樹';mark.style.left=(680+direction*(x-480))/1360*100+'%';mark.style.top=((481+direction*(y-45))/962*100-direction*8)+'%';field.append(mark);}
         const marker = (data.markers?.[slot] || []).map(id=>cards.get(id)).find(VGCardMetadata.isKakugetsuOrder);
         if (marker) {
           const markerButton = button('',()=>details(marker));
@@ -2164,6 +2192,7 @@
         el.disabled = data.locked.has(slot);
         el.className = 'unit' + (direction < 0 ? ' opponent-unit' : '');
         el.dataset.unitSide = side; el.dataset.unitSlot = slot; el.dataset.cardId = card.cardId;
+        if(battle.skills?.isFriend(data,slot))el.title=card.name+'（友達）';
         if (direction === 1) el.dataset.slot = slot;
         if (data.rested.has(slot)) el.classList.add('rested');
         el.style.left = (680+direction*(x-480))/1360*100+'%';
@@ -2178,7 +2207,8 @@
         }
         el.append(img,power,criticalBadge);
         const isVanguard = slot === 'vanguard';
-        const beneath = cards.get(isVanguard ? data.soul.at(-1) : data.markers?.[slot]?.filter(id=>!VGCardMetadata.isKakugetsuOrder(cards.get(id))).at(-1));
+        const fused=data.fusedUnits?.[slot]||[];
+        const beneath = cards.get(isVanguard ? data.soul.at(-1) : fused.at(-1)||data.markers?.[slot]?.filter(id=>!VGCardMetadata.isKakugetsuOrder(cards.get(id))).at(-1));
         if (beneath) {
           const under = new Image();
           under.className = isVanguard ? 'soul-under' : 'marker-under';
@@ -2187,6 +2217,10 @@
           el.append(under);
         }
         field.append(el);
+        if(fused.length){
+          const stack=button('魔獣合成 '+fused.length+'枚',()=>showCardChoices('魔獣合成されたカード',fused.map(id=>cardChoice(cards.get(id),cards.get(id).name,()=>details(cards.get(id))))));
+          stack.className='unit-counter fusion-stack';stack.style.left=((680+direction*(x-480))/1360*100+direction*4)+'%';stack.style.top=(481+direction*(y-45))/962*100+'%';field.append(stack);
+        }
       }
       document.querySelector((direction>0?'.player':'.opponent')+'.hud span').textContent =
         'DAMAGE '+data.damage.length+' / 6　手札 '+data.hand.length;
@@ -2196,7 +2230,9 @@
     state.player.hand.forEach((id,index)=>{
       const card=cards.get(id), el=button('',()=>{const riding = state.phase === 'ride' && battle.canRide(id, false);
         const normalOrder = battle.skills.normalOrderRule(index);
-        if (selectForDetails(el,card)) return;
+        const rules=mainCardAbilities('hand:'+index);
+        if(!rules.length&&selectForDetails(el,card))return;
+        const selectHand=()=>{
         if (!playable || !(riding || battle.canCall(index) || battle.canSetOrder(index) || normalOrder)) {
           handSelection = null; handAction.hidden = true;
           hand.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed','false');
@@ -2211,6 +2247,9 @@
         handAction.hidden = false;
         document.querySelector('#battleStatus').textContent = card.name + (riding ? '：Rキーでライド' : normalOrder ? '：Cキーでオーダーをプレイ' : battle.canSetOrder(index) ? '：Cキーでオーダーを配置' : '：Cキーでコール先を選択');
         if (riding || battle.canCall(index)) showPlacementTargets(index,riding);
+        };
+        if(rules.length){const label=normalOrder?'オーダーをプレイ':battle.canSetOrder(index)?'オーダーを置く':'コールする';return activateMainCard(card,'hand:'+index,rules,(battle.canCall(index)||battle.canSetOrder(index)||normalOrder)?selectHand:null,label);}
+        selectHand();
       }), img=new Image();
       img.src=card.image; img.alt=card.name; el.append(img); hand.append(el);
     });
@@ -2340,7 +2379,7 @@
           if (shieldBefore !== null) movements.push('シールド ' + shieldBefore + ' → ' + battle.shield(id,state.player));
           if (slot === 'order' && skills.suppressesCalledAuto(id)) movements.push('このカードの能力でコールしたユニットの【自】能力は発動しません。');
         } else {
-          let ctx = {side: 'player', slot: ['order','drop','damage','soul'].includes(slot) ? slot+':0' : slot, targetSlot: 'vanguard', battleEndEffects: [],
+          let ctx = {side: 'player', slot: ['order','drop','damage','soul','hand'].includes(slot) ? slot+':0' : slot, targetSlot: 'vanguard', battleEndEffects: [],
             attackerId:state.player.field[slot],targetGrade:skills.grade(state.opponent,'vanguard')};
           if(program.event==='handDiscard'){
             state.player.drop.push(state.player.hand.shift());
@@ -2478,6 +2517,33 @@
   (async()=>{
     if (embeddedAbilityPreview) {
       startAbilityDemo();
+      return;
+    }
+    if (params.get('free') === 'npc') {
+      learnReturn = 'free-fight.html?mode=npc';
+      document.title = 'フリーファイト | NPC対戦';
+      const selection = JSON.parse(sessionStorage.getItem(FreeFightDecks.sessionKey) || 'null');
+      if (!selection) { leaveFight(learnReturn); return; }
+      await FightLandscape.ready('vg', () => leaveFight(learnReturn));
+      const rules = LearnFormats.get(selection.format);
+      const [catalog] = await Promise.all([
+        MissionData.cards(),
+        AbilityBlocks.load().catch(error => console.warn(error.message)),
+        rules.useRideDeck ? null : hideRideDeckZone()
+      ]);
+      cards = new Map(catalog.map(card => [card.cardId, card]));
+      mission = {id:'free-npc', freeFight:true, learnRules:rules, ...selection};
+      board.setAttribute('aria-label', 'フリーファイトの盤面');
+      document.querySelector('.opponent.hud b').textContent = mission.character;
+      document.querySelector('.phase small').textContent = rules.label;
+      const back = document.querySelector('#return');
+      back.href = learnReturn;
+      back.textContent = 'フリーファイトに戻る';
+      const guide = document.querySelector('#help');
+      guide.textContent = '遊び方';
+      guide.onclick = () => show('遊び方', '手札を選んでライドやコール。攻撃する時は自分の前列、相手の前列の順に選びます。', null);
+      FreeFightChat.npc(mission.character);
+      await begin(false, false);
       return;
     }
     const format = params.has('learn') ? LearnFormats.get(params.get('learn')) : null;
