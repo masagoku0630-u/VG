@@ -2,11 +2,20 @@ import {createServer} from 'node:http';
 import {Readable} from 'node:stream';
 import {RequestError, requireValid, fightRequest, roomExpiresAt} from './free-fight-game.mjs';
 import {createReadStream} from 'node:fs';
-import {realpath, stat} from 'node:fs/promises';
+import {readFile, realpath, stat} from 'node:fs/promises';
 import {extname, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {createOnlineAbilities} from './free-fight-abilities.mjs';
+import {battleSource, compactBattleCards} from './free-fight-host/battle-source.mjs';
 
 const root = await realpath(fileURLToPath(new URL('.', import.meta.url)));
+const [source, cardJson] = await Promise.all([
+  battleSource(), readFile(new URL('./VGカードリスト/cards_data.json', import.meta.url), 'utf8')
+]);
+const {default:engine} = await import('data:text/javascript;base64,' +
+  Buffer.from(source + '\nexport default onlineBattleEngine;').toString('base64'));
+const catalog = JSON.parse(cardJson);
+const abilities = createOnlineAbilities(engine, compactBattleCards(Array.isArray(catalog) ? catalog : catalog.cards));
 const rooms = new Map();
 const pending = new Map();
 
@@ -67,7 +76,7 @@ async function sendApi(req, res, url, path) {
     options.body = Readable.toWeb(req);
     options.duplex = 'half';
   }
-  const response = await fightRequest(new Request(url, options), path.slice('/free-fight-api/'.length), memory);
+  const response = await fightRequest(new Request(url, options), path.slice('/free-fight-api/'.length), memory, abilities);
   if (!res.destroyed) {
     res.writeHead(response.status, Object.fromEntries(response.headers));
     res.end(await response.text());

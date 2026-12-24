@@ -1,3 +1,5 @@
+import FreeFightJanken from './VGミッションファイト/free-fight-janken.js';
+
 const front = ['frontLeft', 'vanguard', 'frontRight'];
 const rear = ['frontLeft', 'frontRight', 'backLeft', 'backCenter', 'backRight'];
 const circles = [...front, ...rear.slice(2)];
@@ -54,7 +56,7 @@ function makeSeat(room, name, deck) {
   const piles = Object.fromEntries(zones.map(zone => [zone, []]));
   piles.deck = deck.main.map(id => card(id));
   shuffle(piles.deck);
-  piles.hand = piles.deck.splice(0, 5);
+  if (!room.janken) piles.hand = piles.deck.splice(0, 5);
   piles.ride = deck.ride.map(id => card(id, true));
   piles.g = deck.g.map(id => card(id, true));
   piles.vanguard = [card(deck.starter, true)];
@@ -62,19 +64,32 @@ function makeSeat(room, name, deck) {
 }
 
 function view(room, seatIndex) {
+  const board = room.automatic?.board;
+  const pending = room.stage === 'playing' ? room.automatic?.pending : null;
+  const game = room.janken;
   return {
     revision:room.revision, version:room.version, format:room.format, stage:room.stage, you:seatIndex,
     turn:room.turn, turnNumber:room.turnNumber, phase:room.phase, attack:room.attack,
     winner:room.winner, note:room.note, chat:room.chat,
-    players:room.seats.map(({name, piles, ready, energy}, index) => ({
-      name, ready, energy,
-      piles:Object.fromEntries(zones.map(zone => {
-        const pile = piles[zone];
-        if (zone === 'deck' || (zone === 'hand' && index !== seatIndex)) return [zone, pile.length];
-        return [zone, pile.map(card => (index !== seatIndex && card.down)
-          ? {key:card.key, down:true, rest:card.rest, power:card.power, critical:card.critical} : card)];
-      }))
-    }))
+    abilities:!!room.automatic,
+    janken:game ? {round:game.round, submitted:!!game.choices[seatIndex], result:game.result} : null,
+    waitingFor:pending?.prompt.index ?? null,
+    prompt:pending?.prompt.index === seatIndex ? pending.prompt : null,
+    menu:!pending && room.stage === 'playing' && room.turn === seatIndex ? board?.menu : null,
+    notices:board?.notices || [],
+    players:room.seats.map(({name, piles, ready, energy}, index) => {
+      const current = board?.players[index] || {piles, energy};
+      return {
+        name, ready, energy:current.energy,
+        markers:current.markers, infiniteMarkers:current.infiniteMarkers, gifts:current.gifts,
+        ryujuMarkers:current.ryujuMarkers, fusedUnits:current.fusedUnits,
+        piles:Object.fromEntries(Object.entries(current.piles).map(([zone, pile]) => {
+          if (zone === 'deck' || (zone === 'hand' && index !== seatIndex)) return [zone, Array.isArray(pile) ? pile.length : pile];
+          return [zone, pile.map(card => (index !== seatIndex && card.down)
+            ? {key:card.key, down:true, rest:card.rest} : card)];
+        }))
+      };
+    })
   };
 }
 
@@ -102,9 +117,30 @@ function startTurn(room, index) {
   if (!piles.deck.length) win(room, 1 - index, name + 'の山札切れ');
 }
 
-function mulligan(room, index, keys) {
+function janken(room, index, {hand, round}) {
+  const game = room.janken;
+  requireValid(room.stage === 'opening' && game && game.result?.winner == null &&
+    game.round === round && !game.choices[index], 'このじゃんけんの手は確定済みです。', 409);
+  requireValid(FreeFightJanken.label(hand), 'グー、チョキ、パーのどれかを選んでください。');
+  game.choices[index] = hand;
+  room.note = 'じゃんけんの手がそろうのを待っています。';
+  if (!game.choices.every(Boolean)) return;
+  const winner = FreeFightJanken.winner(...game.choices);
+  game.result = {hands:game.choices, winner};
+  game.choices = [null, null];
+  if (winner === null) {
+    game.round++;
+    room.note = 'あいこです。もう一度じゃんけんをしてください。';
+    return;
+  }
+  for (const seat of room.seats) seat.piles.hand = seat.piles.deck.splice(0, 5);
+  room.note = room.seats[winner].name + 'が先攻です。初期手札を確定してください。';
+}
+
+async function mulligan(room, index, keys, abilities) {
   const seat = room.seats[index], {hand, deck} = seat.piles;
   requireValid(room.stage === 'opening' && !seat.ready, '初期手札は確定済みです。', 409);
+  requireValid(!room.janken || room.janken.result?.winner != null, 'じゃんけんを先に行ってください。', 409);
   requireValid(Array.isArray(keys) && keys.length <= hand.length &&
     new Set(keys).size === keys.length && keys.every(key => hand.some(card => card.key === key)), '引き直すカードを確認してください。');
   const returned = hand.filter(card => keys.includes(card.key));
@@ -123,7 +159,9 @@ function mulligan(room, index, keys) {
   if (room.seats.every(player => player.ready)) {
     room.stage = 'playing';
     for (const player of room.seats) player.piles.vanguard[0].down = false;
-    startTurn(room, randomInt(2));
+    const first = room.janken?.result?.winner ?? randomInt(2);
+    if (room.automatic) await abilities.start(room, first);
+    else startTurn(room, first);
   }
 }
 
@@ -159,7 +197,7 @@ function move(room, index, action) {
   else if (!piles.deck.length) win(room, 1 - index, name + 'の山札切れ');
 }
 
-function act(room, index, action) {
+async function act(room, index, action, abilities) {
   const seat = room.seats[index];
   if (action.type === 'chat') {
     const message = typeof action.message === 'string' ? action.message.trim() : '';
@@ -178,11 +216,19 @@ function act(room, index, action) {
     return changed(room);
   }
   if (action.type === 'mulligan') {
-    mulligan(room, index, action.keys);
+    await mulligan(room, index, action.keys, abilities);
+    return changed(room);
+  }
+  if (action.type === 'janken') {
+    janken(room, index, action);
     return changed(room);
   }
   requireValid(action.version === room.version, '盤面が更新されました。もう一度操作してください。', 409);
   requireValid(room.stage === 'playing', 'ファイトを開始してから操作してください。', 409);
+  if (room.automatic && action.type !== 'concede') {
+    await abilities.act(room, action, index);
+    return changed(room);
+  }
   const {piles} = seat;
   switch (action.type) {
     case 'move':
@@ -297,17 +343,19 @@ function seatIndex(room, token) {
   return index;
 }
 
-export async function fightRequest(request, route, store) {
+export async function fightRequest(request, route, store, abilities) {
   const {method, headers, signal} = request;
   if (method === 'GET' && route === 'health') return json({online:true});
   const data = method === 'POST' ? await readBody(request) : {};
   if (method === 'POST' && route === 'create') {
     const name = nameOf(data.name), deck = deckOf(data.deck);
+    abilities?.validateDeck(deck);
     for (let attempt = 0; attempt < 4; attempt++) {
       const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), value => passcodeAlphabet[value % passcodeAlphabet.length]).join('');
       const room = {format:deck.format, stage:'waiting', seats:[], note:'対戦相手を待っています。', chat:[],
         turn:null, turnNumber:0, phase:null, attack:null, winner:null, cardKey:0, revision:0, version:0,
-        touched:Date.now()};
+        touched:Date.now(), janken:{round:1, choices:[null, null], result:null}};
+      if (abilities) room.automatic = {state:null, pending:null, board:null};
       room.seats.push(makeSeat(room, name, deck));
       if (await store.create(code, room)) return json({code, token:room.seats[0].token, state:view(room, 0)}, 201);
     }
@@ -328,14 +376,15 @@ export async function fightRequest(request, route, store) {
         requireValid(room.stage === 'waiting', 'このルームは参加受付を終了しています。', 409);
         const name = nameOf(data.name), deck = deckOf(data.deck);
         requireValid(deck.format === room.format, '対戦相手と同じレギュレーションを選んでください。', 409);
+        if (room.automatic) abilities.validateDeck(deck);
         room.seats.push(makeSeat(room, name, deck));
         room.stage = 'opening';
-        room.note = '引き直すカードを選び、初期手札を確定してください。';
+        room.note = room.janken ? 'じゃんけんで先攻を決めます。' : '引き直すカードを選び、初期手札を確定してください。';
         changed(room);
         if (await store.update(code, revision, room)) return json({code, token:room.seats[1].token, state:view(room, 1)});
       } else {
         const index = seatIndex(room, token);
-        act(room, index, data);
+        await act(room, index, data, abilities);
         if (await store.update(code, revision, room)) return json(view(room, index));
       }
     }

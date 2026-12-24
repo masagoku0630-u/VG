@@ -56,6 +56,7 @@ button:disabled { cursor: default; opacity: .55; }
 #invite label { flex: 1 1 15rem; }
 #invite-code { font-family: ui-monospace, monospace; letter-spacing: .16em; font-size: 1.2rem; }
 #invite p { flex-basis: 100%; }
+.room-chat-actions { margin-top: .75rem; }
 .online-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 21rem); gap: .75rem; margin-top: .75rem; align-items: start; }
 .table-help { padding-bottom: .75rem; color: var(--muted); }
 .table-help summary { cursor: pointer; }
@@ -80,6 +81,9 @@ button:disabled { cursor: default; opacity: .55; }
 .table-control label { font-size: .82rem; }
 .table-control .table-check { display: flex; align-items: center; gap: .2rem; align-self: center; }
 .table-status strong { overflow-wrap: anywhere; }
+.table-prompt { display: flex; flex-wrap: wrap; gap: .5rem; min-width: 0; border: 1px solid var(--accent); border-radius: .5rem; }
+.table-prompt .table-check { display: flex; align-items: center; font-size: .85rem; border: 1px solid var(--line); border-radius: .4rem; padding: .35rem; }
+.table-events { margin: 0; padding-left: 1.3rem; color: var(--muted); }
 .table-sheet { max-width: min(94vw, 32rem); max-height: 85vh; overflow: auto; }
 .table-sheet img { max-width: min(100%, 15rem); display: block; margin: .75rem auto; }
 .table-sheet::backdrop { background: #050d09bf; }

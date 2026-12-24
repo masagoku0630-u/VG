@@ -5,16 +5,12 @@
   const initialCode = normalizeCode(params.get('room') || '');
   const hosted = document.body.hasAttribute('data-hosted-online');
   const online = hosted || params.get('mode') === 'online' || Boolean(initialCode);
-  const validCode = code => /^[A-HJ-NP-Z2-9]{8}$/.test(code);
-  const service = document.querySelector('meta[name="free-fight-service"]')?.content;
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-  const apiBase = new URL(!local && location.protocol === 'https:' && service ? service : '../free-fight-api/', location.href);
+  const {request, watch, tokenKey:roomTokenKey, validCode} = FreeFightConnection;
   const form = $('setup-form'), status = $('setup-status'), format = $('format');
   const start = $('start'), name = $('player-name'), codeInput = $('room-code');
   const entry = $('online-entry'), passcodeForm = $('passcode-form');
   const roomStatus = $('room-status'), chatStatus = $('chat-status');
   const chatInput = $('chat-message'), chatForm = $('chat-form');
-  const roomTokenKey = code => 'vg.freeFight.room.' + code;
   let cards, decks = [], table, code, token, state, watcher;
   let working = false, available = !online, unavailable = [], deckError = '';
   let failed = false, reconnecting = false, intent = '', requestedCode = '';
@@ -108,22 +104,6 @@
     check();
   }
 
-  async function request(path, {payload, auth, signal} = {}) {
-    const headers = {};
-    if (auth) headers.Authorization = 'Bearer ' + auth;
-    if (payload) headers['Content-Type'] = 'application/json';
-    const response = await fetch(new URL(path, apiBase), {
-      method:payload ? 'POST' : 'GET', headers, body:payload ? JSON.stringify(payload) : undefined, signal, cache:'no-store'
-    });
-    const result = await response.json().catch(() => null);
-    if (!response.ok || !result) {
-      const error = new Error(result?.message || 'オンライン対戦サーバーに接続できません。');
-      error.status = response.status;
-      throw error;
-    }
-    return result;
-  }
-
   function watchStatus() {
     if (failed) return;
     roomStatus.textContent = reconnecting ? '接続が切れました。再接続中…' : state.note;
@@ -132,6 +112,13 @@
   function accept(next) {
     if (state && next.revision < state.revision) return;
     state = next;
+    if (next.abilities && next.players.length === 2) {
+      const arena = new URL('VG-mission.html', location.href);
+      arena.search = new URLSearchParams({free:'online', room:code});
+      watcher?.abort();
+      location.replace(arena);
+      return;
+    }
     watchStatus();
     $('invite').hidden = state.stage !== 'waiting';
     $('table').hidden = state.players.length < 2;
@@ -140,28 +127,24 @@
     if (state.stage === 'ended' && state.players.length === 1) $('table').hidden = true;
   }
 
-  async function observe(signal) {
-    while (!signal.aborted) {
-      try {
-        const latest = await request(code + '?since=' + state.revision, {auth:token, signal});
-        if (signal.aborted) return;
+  function observe(signal) {
+    return watch(code, token, signal, {
+      revision:() => state.revision,
+      update(latest) {
         reconnecting = false;
         accept(latest);
-      } catch (error) {
-        if (signal.aborted) return;
-        if ([401, 404].includes(error.status)) {
-          sessionStorage.removeItem(roomTokenKey(code));
-          failed = true;
-          roomStatus.textContent = error.message;
-          chatInput.disabled = chatForm.querySelector('button').disabled = true;
-          $('table').inert = true;
-          return;
-        }
+      },
+      reconnect() {
         reconnecting = true;
         watchStatus();
-        await new Promise(resolve => setTimeout(resolve, 1600));
+      },
+      lost(error) {
+        failed = true;
+        roomStatus.textContent = error.message;
+        chatInput.disabled = chatForm.querySelector('button').disabled = true;
+        $('table').inert = true;
       }
-    }
+    });
   }
 
   function handleRoom(connection) {
@@ -174,9 +157,11 @@
     $('invite-code').value = code;
     $('setup').hidden = true;
     $('room').hidden = false;
-    $('room-title').textContent = 'オンライン対戦 ・ ' + LearnFormats.get(connection.state.format).label;
+    $('room-title').textContent = 'オンライン対戦 ・ ' + LearnFormats.get(connection.state.format).label +
+      (connection.state.abilities ? ' ・ 能力あり' : '');
     table = FreeFightTable.create($('board'), cards, send);
     accept(connection.state);
+    if (state.abilities && state.players.length === 2) return;
     watcher = new AbortController();
     void observe(watcher.signal);
   }
@@ -276,6 +261,12 @@
       $('invite-code').select();
       roomStatus.textContent = '選択したパスコードをコピーして相手に伝えてください。';
     }
+  };
+  $('toggle-room-chat').onclick = event => {
+    const panel = $('room-chat');
+    panel.hidden = !panel.hidden;
+    event.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
+    if (!panel.hidden) chatInput.focus();
   };
   chatForm.onsubmit = async event => {
     event.preventDefault();

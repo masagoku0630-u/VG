@@ -74,7 +74,7 @@ const MissionAbilities = (() => {
     if (slot !== 'order' && rule.kind !== 'lock' && who.attackCounts) delete who.attackCounts[slot];
     if (movement(rule.kind)) {
       who[rule.from].splice(index, 1);
-      if (rule.from === 'deck') for (let i = who.deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[who.deck[i], who.deck[j]] = [who.deck[j], who.deck[i]]; }
+      if (rule.from === 'deck') for (let i = who.deck.length - 1; i > 0; i--) { const j = Math.floor((state.random ?? Math.random)() * (i + 1));[who.deck[i], who.deck[j]] = [who.deck[j], who.deck[i]]; }
       if (rule.kind === 'set') { who.order.push({ cardId: id, rested: false }); return true; }
       if (rule.kind === 'ride') state.ridden = who.field[slot] ? {side: state.turn, id: who.field[slot],toId:id,soulIndex:who.soul.length} : null;
       if (who.field[slot]) who[rule.kind === 'ride' ? 'soul' : 'drop'].push(who.field[slot]);

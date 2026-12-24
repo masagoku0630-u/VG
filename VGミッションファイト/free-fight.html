@@ -78,16 +78,19 @@
         <button id="copy-invite" type="button">パスコードをコピー</button>
         <p>相手にパスコードを伝え、「パスコードで参加」から入力してもらってください。</p>
       </div>
+      <div class="free-actions room-chat-actions">
+        <button id="toggle-room-chat" type="button" aria-controls="room-chat" aria-expanded="false">チャット</button>
+      </div>
       <div class="online-layout">
         <div id="table" class="free-panel" hidden>
           <details class="table-help">
             <summary>オンライン対戦の操作方法</summary>
-            <p>カードを選んでゾーン間を移動します。ガード、チェック、ダメージ、カードの能力は双方で確認しながら操作してください。</p>
-            <p>ドライブ／ダメージチェックは山札の上をチェックゾーンへ移します。確認後、手札やダメージゾーンなどに移動できます。</p>
+            <p>カードを選ぶと、ライド・コール・オーダーなど、その時に使える操作が表示されます。</p>
+            <p>ガードや能力の対象を選ぶ場面では、選択肢が表示されます。ドライブチェック、ダメージ、実装済みのカード能力は対戦エンジンが処理します。</p>
           </details>
           <div id="board"></div>
         </div>
-        <aside class="free-panel free-chat" aria-labelledby="chat-title">
+        <aside class="free-panel free-chat" id="room-chat" aria-labelledby="chat-title" hidden>
           <h3 id="chat-title">チャット</h3>
           <ol id="chat-log" role="log" aria-labelledby="chat-title"></ol>
           <form id="chat-form">
@@ -110,8 +113,9 @@
   <script src="learn-formats.js"></script>
   <script src="learn-fight.js?v=current-deck-size"></script>
   <script src="free-fight-decks.js"></script>
+  <script src="free-fight-connection.js"></script>
   <script src="free-fight-chat.js"></script>
-  <script src="free-fight-table.js"></script>
-  <script src="free-fight.js?v=passcode"></script>
+  <script src="free-fight-table.js?v=abilities"></script>
+  <script src="free-fight.js?v=shared-arena"></script>
 </body>
 </html>

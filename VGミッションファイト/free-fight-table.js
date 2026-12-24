@@ -4,12 +4,12 @@ const FreeFightTable = (() => {
     frontLeft:'左前列', vanguard:'ヴァンガード', frontRight:'右前列',
     backLeft:'左後列', backCenter:'中央後列', backRight:'右後列',
     guardian:'ガーディアン', damage:'ダメージ', drop:'ドロップ', bind:'バインド',
-    soul:'ソウル', order:'オーダー', reveal:'チェック', removed:'除外'
+    soul:'ソウル', order:'オーダー', gauge:'ゲージ', reveal:'チェック', removed:'除外'
   };
   const phaseNames = {ride:'ライドフェイズ', main:'メインフェイズ', battle:'バトルフェイズ', end:'エンドフェイズ'};
   const circles = ['frontLeft', 'vanguard', 'frontRight', 'backLeft', 'backCenter', 'backRight'];
   const front = circles.slice(0, 3);
-  const piles = ['deck', 'ride', 'g', 'crest', 'guardian', 'damage', 'drop', 'bind', 'soul', 'order', 'reveal', 'removed'];
+  const piles = ['deck', 'ride', 'g', 'crest', 'guardian', 'damage', 'drop', 'bind', 'soul', 'order', 'gauge', 'reveal', 'removed'];
   const backImage = 'mission-card-back.webp';
 
   function element(tag, text, className) {
@@ -89,6 +89,7 @@ const FreeFightTable = (() => {
 
     function useCard(card, index, zone) {
       if (index !== state.you || state.stage === 'ended') { detail(card); return; }
+      if (state.abilities && state.stage === 'playing' && state.waitingFor !== null) { detail(card); return; }
       if (state.stage === 'opening') {
         if (zone === 'hand' && !state.players[index].ready) {
           if (mulligan.has(card.key)) mulligan.delete(card.key);
@@ -97,7 +98,7 @@ const FreeFightTable = (() => {
         } else detail(card);
         return;
       }
-      selection = selection?.key === card.key ? null : {zone, key:card.key};
+      selection = selection?.key === card.key ? null : {zone, key:card.key, id:card.id};
       draw();
     }
 
@@ -106,7 +107,7 @@ const FreeFightTable = (() => {
       const own = index === state.you;
       const pick = button('', () => useCard(card, index, zone), {
         disabled: !card.id && (!own || state.stage !== 'playing'),
-        key:'card-' + card.key,
+        key:'card-' + index + '-' + card.key,
         className:'table-card' + (card.rest ? ' is-rest' : '')
       });
       if (own && (state.stage === 'playing' || zone === 'hand' && state.stage === 'opening')) {
@@ -120,6 +121,9 @@ const FreeFightTable = (() => {
         pick.append(image);
       }
       pick.append(element('span', name + (card.down && card.id ? '（裏）' : '') + (card.rest ? '（レスト）' : '')));
+      if (Number.isFinite(card.attackPower)) {
+        pick.append(element('small', 'P ' + card.attackPower.toLocaleString() + '　☆ ' + card.criticalValue));
+      }
       if (card.power || card.critical) pick.append(element('small', [
         card.power ? 'P ' + (card.power > 0 ? '+' : '') + card.power : '',
         card.critical ? '☆ ' + (card.critical > 0 ? '+' : '') + card.critical : ''
@@ -151,6 +155,7 @@ const FreeFightTable = (() => {
       for (const zone of piles) {
         if ((state.format !== 'D' && zone === 'ride') || (state.format !== 'P' && zone === 'g' && !player.piles.g.length)) continue;
         const pile = player.piles[zone];
+        if (pile == null) continue;
         const key = index + '-' + zone;
         const trigger = button(labels[zone] + ' ' + (Array.isArray(pile) ? pile.length : pile), () => {
           if (zone === 'deck') selection = selection?.zone === zone ? null : {zone};
@@ -158,7 +163,7 @@ const FreeFightTable = (() => {
           else openPiles.add(key);
           draw();
         }, {
-          key, disabled:zone === 'deck' ? !own || !pile || state.stage !== 'playing' : !pile.length
+          key, disabled:zone === 'deck' ? state.abilities || !own || !pile || state.stage !== 'playing' : !pile.length
         });
         trigger.setAttribute(zone === 'deck' ? 'aria-pressed' : 'aria-expanded',
           String(zone === 'deck' ? selection?.zone === zone && own : openPiles.has(key)));
@@ -166,7 +171,7 @@ const FreeFightTable = (() => {
       }
       wrapper.append(toolbar);
       for (const zone of piles) {
-        if (!openPiles.has(index + '-' + zone) || !player.piles[zone].length) continue;
+        if (!openPiles.has(index + '-' + zone) || !player.piles[zone]?.length) continue;
         const list = element('div', '', 'table-pile-cards');
         list.append(element('span', labels[zone]));
         list.append(...player.piles[zone].map(card => cardButton(card, index, zone)));
@@ -192,7 +197,8 @@ const FreeFightTable = (() => {
       bar.append(element('strong', card ? labels[zone] + ' ・ ' + cardName(card.id) : '山札の一番上'));
       const move = element('div', '', 'table-control');
       const options = Object.keys(labels).filter(to => to !== zone &&
-        (state.format === 'D' || to !== 'ride') && (state.format === 'P' || to !== 'g' || player.piles.g.length));
+        Object.hasOwn(player.piles, to) && (state.format === 'D' || to !== 'ride') &&
+        (state.format === 'P' || to !== 'g' || player.piles.g.length));
       const to = select(options, zone === 'deck' ? 'hand' : zone === 'hand' ? 'drop' : 'hand');
       const down = checkbox(), bottom = checkbox();
       const bottomLabel = field('山札の一番下へ', bottom, 'table-check');
@@ -228,6 +234,100 @@ const FreeFightTable = (() => {
       return bar;
     }
 
+    function battlePrompt(prompt) {
+      const panel = element('fieldset', '', 'table-prompt');
+      panel.append(element('legend', prompt.title));
+      if (!prompt.multiple) {
+        for (const [index, option] of prompt.options.entries()) {
+          panel.append(button(option.label + (option.context ? '（' + option.context + '）' : ''),
+            () => send({type:'choose', values:[index]}), {key:'answer-' + index}));
+        }
+        if (prompt.optional) panel.append(button(prompt.skipLabel || '使わない', () => send({type:'choose', values:[]}), {key:'skip'}));
+        return panel;
+      }
+      const choices = prompt.options.map((option, index) => {
+        const check = checkbox();
+        const caption = option.label + (option.context ? '（' + option.context + '）' : '') +
+          (Number.isFinite(option.shield) ? ' シールド ' + option.shield.toLocaleString() : '');
+        panel.append(field(caption, check, 'table-check'));
+        return {check, index};
+      });
+      const confirm = button('ガードを確定', () => send({type:'choose', values:choices.filter(item => item.check.checked).map(item => item.index)}), {
+        key:'guard-confirm', className:'primary', disabled:true
+      });
+      for (const {check} of choices) check.onchange = () => {
+        confirm.disabled = !choices.some(item => item.check.checked);
+      };
+      panel.append(confirm, button(prompt.skipLabel || '選ばない', () => send({type:'choose', values:[]}), {key:'skip'}));
+      return panel;
+    }
+
+    function abilityControls(bar) {
+      if (state.notices.length) {
+        const log = element('ul', '', 'table-events');
+        for (const notice of state.notices) log.append(element('li', notice));
+        bar.append(log);
+      }
+      if (state.prompt) bar.append(battlePrompt(state.prompt));
+      else if (state.waitingFor !== null) {
+        bar.append(element('strong', state.players[state.waitingFor].name + 'の選択を待っています。'));
+      }
+
+      const controls = element('div', '', 'table-control');
+      const menu = state.menu;
+      if (menu) {
+        controls.append(button(state.phase === 'end' ? 'ターンを渡す' : '次のフェイズへ',
+          () => send({type:'advance'}), {className:'primary', key:'advance'}));
+      }
+      controls.append(button('投了', () => { if (confirm('このファイトを投了しますか？')) send({type:'concede'}); }));
+      bar.append(controls);
+      if (!menu) return;
+
+      if (menu.attackers.length && menu.targets.length) {
+        const attacker = select(menu.attackers.map(row => row.slot), selection?.zone || 'vanguard');
+        const defender = select(menu.targets, 'vanguard');
+        const boost = checkbox();
+        const updateBoost = () => {
+          boost.disabled = !menu.attackers.find(row => row.slot === attacker.value)?.boost;
+          if (boost.disabled) boost.checked = false;
+        };
+        attacker.onchange = updateBoost;
+        updateBoost();
+        const attack = element('div', '', 'table-control');
+        attack.append(field('アタックするユニット', attacker), field('相手のサークル', defender), field('ブースト', boost, 'table-check'),
+          button('アタック宣言', () => send({type:'attack', from:attacker.value, to:defender.value, boost:boost.checked}), {key:'attack'}));
+        bar.append(attack);
+      }
+
+      if (menu.skills.length) {
+        const skills = document.createElement('select');
+        for (const rule of menu.skills) skills.add(new Option(cardName(rule.id) + ' ・ ' + rule.label, rule.index));
+        const group = element('div', '', 'table-control');
+        group.append(field('発動できる能力', skills), button('能力を使う', () => send({type:'ability', index:Number(skills.value)}), {key:'ability'}));
+        bar.append(group);
+      }
+
+      if (!selection) return;
+      const own = state.players[state.you];
+      const {zone, key} = selection;
+      const card = own.piles[zone]?.find(item => item.key === key);
+      if (!card) return;
+      const cardControls = element('div', '', 'table-control');
+      cardControls.append(element('strong', cardName(card.id)), button('カード詳細', () => detail(card)));
+      for (const action of menu.cards.filter(item => item.zone === zone && item.index === card.index)) {
+        const {type, index} = action;
+        if (type === 'call') {
+          const to = select(action.destinations);
+          cardControls.append(field('コール先', to),
+            button('コール', () => send({type, index, slot:to.value}), {key:'call'}));
+        } else {
+          const label = {ride:'ライド', order:'オーダーをプレイ', swap:'前後のリアガードを入れ替える'}[type];
+          cardControls.append(button(label, () => send({type, index, zone, slot:zone}), {key:type}));
+        }
+      }
+      bar.append(cardControls);
+    }
+
     function turnControls() {
       const bar = element('div', '', 'table-status');
       if (state.stage === 'opening') {
@@ -239,6 +339,11 @@ const FreeFightTable = (() => {
       }
       if (state.stage === 'ended') {
         bar.append(element('strong', state.winner === state.you ? '勝利' : '敗北'));
+        return bar;
+      }
+      if (state.abilities) {
+        bar.append(element('strong', 'ターン ' + state.turnNumber + ' ・ ' + state.players[state.turn].name + ' ・ ' + phaseNames[state.phase]));
+        abilityControls(bar);
         return bar;
       }
       const active = state.turn === state.you;
@@ -301,7 +406,8 @@ const FreeFightTable = (() => {
       if (state?.version === next.version) return;
       state = next;
       if (state.stage !== 'opening' || state.players[state.you].ready) mulligan.clear();
-      if (selection?.key && !state.players[state.you].piles[selection.zone].some(card => card.key === selection.key)) selection = null;
+      if (selection?.key && !state.players[state.you].piles[selection.zone]?.some(card =>
+        card.key === selection.key && card.id === selection.id)) selection = null;
       draw();
     }
 

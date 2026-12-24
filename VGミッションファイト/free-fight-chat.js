@@ -16,33 +16,64 @@ const FreeFightChat = (() => {
     if (atBottom) log.scrollTop = log.scrollHeight;
   }
 
-  function npc(name) {
-    const panel = document.createElement('details');
-    panel.className = 'free-chat npc-fight-chat';
-    panel.innerHTML = `<summary>NPCチャット</summary><ol role="log" aria-label="NPCチャット"></ol>
+  function create(controls, send) {
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.textContent = 'チャット';
+    toggle.className = 'fight-chat-toggle';
+    toggle.setAttribute('aria-haspopup', 'dialog');
+    const panel = document.createElement('dialog');
+    panel.className = 'free-chat fight-chat-dialog';
+    panel.setAttribute('aria-label', 'チャット');
+    panel.innerHTML = `<header><h2>チャット</h2><button type="button" class="fight-chat-close">閉じる</button></header>
+      <ol role="log" aria-label="チャット"></ol>
       <form><input aria-label="メッセージ" placeholder="メッセージを入力" maxlength="300" required autocomplete="off">
-      <button type="submit">送信</button></form>`;
+      <button type="submit">送信</button></form><p role="status"></p>`;
     const log = panel.querySelector('ol'), input = panel.querySelector('input');
+    const status = panel.querySelector('[role=status]');
+    const submit = panel.querySelector('[type=submit]');
     input.addEventListener('keydown', event => event.stopPropagation());
+    toggle.onclick = () => {
+      panel.showModal();
+      log.scrollTop = log.scrollHeight;
+      input.focus();
+    };
+    panel.querySelector('.fight-chat-close').onclick = () => panel.close();
+    panel.querySelector('form').onsubmit = async event => {
+      event.preventDefault();
+      const message = input.value.trim();
+      if (!message || submit.disabled) return;
+      submit.disabled = true;
+      try {
+        await send(message);
+        if (input.value.trim() === message) input.value = '';
+        status.textContent = '';
+      } catch (error) { status.textContent = error.message; }
+      finally { submit.disabled = input.disabled; }
+    };
+    controls.append(toggle);
+    document.body.append(panel);
+    return {
+      update:messages => render(log, messages),
+      disable() { input.disabled = submit.disabled = true; }
+    };
+  }
+
+  function npc(name, controls) {
     let id = 0;
     const messages = [];
     function add(name, message) {
       messages.push({id:++id, name, message});
-      render(log, messages.slice(-40));
+      chat.update(messages.slice(-40));
     }
-    panel.querySelector('form').addEventListener('submit', event => {
-      event.preventDefault();
-      const message = input.value.trim();
-      if (!message) return;
-      input.value = '';
+    const chat = create(controls, message => {
       add('自分', message);
       const reply = /ありがとう|お疲れ/.test(message) ? 'こちらこそ、ありがとう。'
         : /よろしく|こんにちは/.test(message) ? 'よろしくお願いします！'
           : 'このままファイトを続けよう。';
       setTimeout(() => add(name + '（NPC）', reply), 350);
     });
-    document.body.append(panel);
   }
 
-  return {render, npc};
+  return {render, npc, create};
 })();

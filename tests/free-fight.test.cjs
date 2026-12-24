@@ -82,7 +82,7 @@ test('3種類のデッキを既存のカードデータからNPC・オンライ�
   assert.ok(decks.some(deck => deck.id === 'recipe:current-overdress'));
 });
 
-test('オンラインの盤面、手札引き直し、秘匿情報、チャットを2人の視点から確認する', {timeout:30_000}, async t => {
+test('能力ありのオンライン対戦で、入力の担当、能力の解決、チェック、チャットを同期する', {timeout:30_000}, async t => {
   const server = spawn(process.execPath, ['free-fight-server.mjs'], {cwd:root,
     env:{...process.env, PORT:'0', HOST:'127.0.0.1'}, stdio:['ignore', 'pipe', 'inherit']});
   t.after(() => server.kill());
@@ -93,6 +93,12 @@ test('オンラインの盤面、手札引き直し、秘匿情報、チャッ�
   assert.match(rules, /id="mission-title"[\s\S]+id="free-fight-title"/);
   const lobby = await fetch(base + '/VGミッションファイト/free-fight.html?mode=online').then(response => response.text());
   assert.match(lobby, /id="chat-form"/);
+  assert.match(lobby, /id="toggle-room-chat"[^>]+aria-expanded="false"/);
+  assert.match(lobby, /id="room-chat"[^>]+hidden/);
+  const arena = await fetch(base + '/VGミッションファイト/VG-mission.html?free=online').then(response => response.text());
+  assert.match(arena, /id="field"/);
+  assert.match(arena, /free-fight-arena\.js/);
+  assert.match(arena, /free-fight-janken\.js/);
 
   async function request(path, {token, data, status = 200} = {}) {
     const headers = {};
@@ -105,65 +111,130 @@ test('オンラインの盤面、手札引き直し、秘匿情報、チャッ�
     assert.equal(response.status, status, JSON.stringify(result));
     return result;
   }
-  const deck = id => ({format:'D', starter:id + '/starter', main:Array.from({length:20}, (_, i) => id + '/' + i),
-    ride:[id + '/ride'], g:[]});
-  const host = await request('create', {data:{name:'ホスト', deck:deck('A')}, status:201});
+  const deck = id => ({format:'D', starter:'DZ-BT14/113', main:Array(50).fill(id),
+    ride:['DZ-BT14/112', 'DZ-BT14/110', 'DZ-BT17/015'], g:[]});
+  const host = await request('create', {data:{name:'ホスト', deck:deck('DZ-BT14/116')}, status:201});
   const path = host.code;
   assert.match(path, /^[A-HJ-NP-Z2-9]{8}$/);
-  const guest = await request(path + '/join', {data:{name:'ゲスト', deck:deck('B')}});
+  const guest = await request(path + '/join', {data:{name:'ゲスト', deck:deck('DZ-BT13/143')}});
   const poll = (seat, since) => request(path + '?since=' + since, {token:seat.token});
   const action = (seat, version, data, status) => request(path + '/action', {token:seat.token, data:{...data, version}, status});
+  const throwHand = (hand, round = 1) => ({type:'janken', hand, round});
   assert.deepEqual(await request(path), {format:'D', stage:'opening'});
   await request(path + '?since=0', {token:'invalid', status:401});
   const opening = await poll(host, host.state.revision);
-  assert.equal(opening.players[1].piles.hand, 5);
+  assert.equal(opening.players[1].piles.hand, 0);
+  assert.equal(opening.players[0].piles.hand.length, 0);
   assert.equal(opening.players[1].piles.ride[0].id, undefined);
   assert.equal(opening.players[1].piles.vanguard[0].id, undefined);
-  assert.equal(guest.state.players[0].piles.deck, 15);
-  assert.ok(opening.players[0].piles.hand.every(card => card.id.startsWith('A/')));
-
-  const replaced = opening.players[0].piles.hand[0].key;
+  assert.equal(guest.state.players[0].piles.deck, 50);
+  await action(host, opening.version, {type:'mulligan', keys:[]}, 409);
+  const chosen = await action(host, opening.version, throwHand('rock'));
+  assert.deepEqual(chosen.janken, {round:1, submitted:true, result:null});
+  const guestWaiting = await request(path, {token:guest.token});
+  assert.deepEqual(guestWaiting.janken, {round:1, submitted:false, result:null});
+  await action(host, chosen.version, throwHand('paper'), 409);
+  const draw = await action(guest, opening.version, throwHand('rock'));
+  assert.deepEqual(draw.janken, {round:2, submitted:false, result:{hands:['rock', 'rock'], winner:null}});
+  await action(guest, draw.version, throwHand('paper'), 409);
   await Promise.all([
-    action(host, opening.version, {type:'mulligan', keys:[replaced]}),
-    action(guest, opening.version, {type:'mulligan', keys:[]})
+    action(host, draw.version, throwHand('rock', 2)),
+    action(guest, draw.version, throwHand('paper', 2))
+  ]);
+  const dealt = await request(path, {token:host.token});
+  assert.deepEqual(dealt.janken.result, {hands:['rock', 'paper'], winner:1});
+  assert.equal(dealt.players[1].piles.hand, 5);
+  assert.ok(dealt.players[0].piles.hand.every(card => card.id === 'DZ-BT14/116'));
+
+  const replaced = dealt.players[0].piles.hand[0].key;
+  await Promise.all([
+    action(host, dealt.version, {type:'mulligan', keys:[replaced]}),
+    action(guest, dealt.version, {type:'mulligan', keys:[]})
   ]);
   const playing = await request(path, {token:host.token});
   assert.equal(playing.stage, 'playing');
-  assert.equal(playing.players[1].piles.vanguard[0].id, 'B/starter');
+  assert.equal(playing.players[1].piles.vanguard[0].id, 'DZ-BT14/113');
+  assert.equal(playing.abilities, true);
+  assert.equal(playing.turn, 1);
   assert.ok(!playing.players[0].piles.hand.some(card => card.key === replaced));
 
   const waitingForChat = poll(guest, playing.revision);
   const chat = await action(host, playing.version, {type:'chat', message:'よろしくお願いします！'});
   assert.equal(chat.version, playing.version);
   assert.equal((await waitingForChat).chat.at(-1).message, 'よろしくお願いします！');
-  const waitingForMove = poll(guest, chat.revision);
-  await action(host, chat.version, {type:'move', from:'deck', to:'reveal'});
-  const moved = await waitingForMove;
-  assert.equal(moved.players[0].piles.reveal.length, 1);
-  assert.ok(moved.players[0].piles.reveal[0].id.startsWith('A/'));
-  await action(host, chat.version, {type:'move', from:'deck', to:'reveal'}, 409);
   const seats = [host, guest];
-  const first = seats[moved.turn], second = seats[1 - moved.turn];
-  let board = moved;
-  for (const phase of ['main', 'end', 'ride']) {
-    board = await action(first, board.version, {type:'advance'});
-    assert.equal(board.phase, phase);
-  }
-  assert.equal(board.turn, 1 - moved.turn);
+  const firstIndex = playing.turn, secondIndex = 1 - firstIndex;
+  const first = seats[firstIndex], second = seats[secondIndex];
+  const ride = {type:'ride', zone:'ride', index:0};
+  const choose = values => ({type:'choose', values});
+  const firstWait = poll(second, chat.revision);
+  let board = await action(first, chat.version, ride);
+  assert.match(board.prompt.title, /ライドコスト/);
+  assert.equal((await firstWait).prompt, null);
+  await action(second, board.version, choose([0]), 409);
+  board = await action(first, board.version, choose([0]));
+  assert.equal(board.players[firstIndex].piles.vanguard[0].id, 'DZ-BT14/112');
+  if (board.prompt) board = await action(first, board.version, choose([]));
+  assert.equal(board.phase, 'main');
+  board = await action(first, board.version, {type:'advance'});
+  assert.equal(board.phase, 'end');
+  board = await action(first, board.version, {type:'advance'});
+  assert.equal(board.turn, secondIndex);
+  assert.equal(board.phase, 'ride');
+
+  board = await action(second, board.version, ride);
+  const beforeRide = board.players[secondIndex].piles.hand.length;
+  board = await action(second, board.version, choose([0]));
+  if (board.prompt) board = await action(second, board.version, choose([]));
+  assert.equal(board.phase, 'main');
+  // 後攻のグレード0の自動能力で、ライドコストに使った分を引く。
+  assert.equal(board.players[secondIndex].piles.hand.length, beforeRide);
+  assert.ok(board.notices.some(note => note.includes('未来の魔法師 ゼーリス')));
+
+  board = await action(second, board.version, {type:'order', index:0});
+  assert.equal(board.players[secondIndex].piles.order.length, 1);
+  const beforePower = board.players[secondIndex].piles.vanguard[0].attackPower;
+  const skill = board.menu.skills.find(rule => rule.id === board.players[secondIndex].piles.order[0].id);
+  assert.ok(skill);
+  board = await action(second, board.version, {type:'ability', index:skill.index});
+  if (board.prompt) board = await action(second, board.version, choose([0]));
+  assert.equal(board.players[secondIndex].piles.vanguard[0].attackPower, beforePower + 5000);
+  assert.equal((await request(path, {token:first.token})).players[secondIndex].piles.vanguard[0].attackPower, beforePower + 5000);
+  await action(second, board.version, {type:'move', from:'deck', to:'damage'}, 400);
+
   board = await action(second, board.version, {type:'advance'});
-  board = await action(second, board.version, {type:'advance'});
+  assert.equal(board.phase, 'battle');
   board = await action(second, board.version, {type:'attack', from:'vanguard', to:'vanguard'});
-  assert.equal(board.attack.index, board.turn);
-  const guarding = await request(path, {token:first.token});
-  const guardCard = guarding.players[guarding.you].piles.hand[0];
-  board = await action(first, board.version, {type:'move', from:'hand', to:'guardian', key:guardCard.key});
-  assert.equal(board.players[guarding.you].piles.guardian[0].id, guardCard.id);
-  board = await action(second, board.version, {type:'attackEnd'});
-  assert.equal(board.attack, null);
-  assert.equal(board.players[guarding.you].piles.drop[0].id, guardCard.id);
-  for (let damage = 0; damage < 6; damage++) {
-    board = await action(first, board.version, {type:'move', from:'deck', to:'damage'});
+  if (board.waitingFor !== null) {
+    assert.equal(board.waitingFor, firstIndex);
+    board = await action(first, board.version, choose([]));
   }
-  assert.equal(board.stage, 'ended');
-  assert.equal((await request(path, {token:second.token})).winner, board.turn);
+  assert.equal(board.attack, null);
+  assert.equal(board.players[firstIndex].piles.damage.length, 1);
+  assert.equal(board.players[secondIndex].piles.reveal.length, 1);
+  assert.ok(board.notices.some(note => note.includes('ダメージチェック')));
+
+  const criticalDeck = deck('D-BT01/063');
+  const guardHost = await request('create', {data:{name:'ガード確認A', deck:criticalDeck}, status:201});
+  const guardGuest = await request(guardHost.code + '/join', {data:{name:'ガード確認B', deck:criticalDeck}});
+  const guardSeats = [guardHost, guardGuest];
+  const guardAction = (player, version, data) =>
+    request(guardHost.code + '/action', {token:guardSeats[player].token, data:{...data, version}});
+  await guardAction(0, guardGuest.state.version, throwHand('rock'));
+  const guardDealt = await guardAction(1, guardGuest.state.version, throwHand('scissors'));
+  await guardAction(0, guardDealt.version, {type:'mulligan', keys:[]});
+  let fight = await guardAction(1, guardDealt.version, {type:'mulligan', keys:[]});
+  const defender = fight.turn, attacker = 1 - defender;
+  for (const seat of [defender, defender, defender, attacker, attacker]) {
+    fight = await guardAction(seat, fight.version, {type:'advance'});
+  }
+  fight = await guardAction(attacker, fight.version, {type:'attack', from:'vanguard', to:'vanguard'});
+  assert.equal(fight.prompt, null);
+  assert.equal(fight.waitingFor, defender);
+  const guardPrompt = await request(guardHost.code, {token:guardSeats[defender].token});
+  assert.match(guardPrompt.prompt.title, /ガード/);
+  assert.ok(guardPrompt.prompt.options.every(option => option.id === 'D-BT01/063'));
+  fight = await guardAction(defender, guardPrompt.version, choose([]));
+  assert.equal(fight.players[defender].piles.damage.length, 2);
+  assert.equal(fight.players[attacker].piles.vanguard[0].criticalValue, 2);
 });

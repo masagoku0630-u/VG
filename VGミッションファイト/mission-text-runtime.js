@@ -144,7 +144,7 @@ const MissionTextRuntime = (() => {
     function markAlgr(slot){(own.selectedByVanguard??={})[slot]={turn:state.turnNumber,sourceId:rule.id,kind:'rear'};selectionEvents.push({side,slot,id:own.field[slot],sourceId:rule.id,sourceSlot:rule.slot});}
     function shuffleDeck() {
       for (let i = own.deck.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
+        const j = Math.floor((state.random ?? Math.random)() * (i + 1));
         [own.deck[i], own.deck[j]] = [own.deck[j], own.deck[i]];
       }
       motions.push({ side, shuffle: true });

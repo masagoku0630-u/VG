@@ -1,0 +1,442 @@
+import {RequestError, requireValid} from './free-fight-game.mjs';
+
+const battleSides = ['player', 'opponent'];
+const attackTargets = ['frontLeft', 'vanguard', 'frontRight'];
+const rearCircles = ['frontLeft', 'frontRight', 'backLeft', 'backCenter', 'backRight'];
+const circleNames = {vanguard:'ヴァンガード', frontLeft:'左前列', frontRight:'右前列',
+  backLeft:'左後列', backCenter:'中央後列', backRight:'右後列'};
+const opposing = side => battleSides[1 - battleSides.indexOf(side)];
+const asEntries = ids => ids.map(cardId => ({cardId, count:1}));
+
+// 能力の途中で待っても、部屋を処理するインスタンスに依存しない。
+const saveBattle = state => JSON.stringify(state, (_, value) => value instanceof Set ? {$set:[...value]} : value);
+const restoreBattle = json => JSON.parse(json, (_, value) => value?.$set ? new Set(value.$set) : value);
+
+class BattleInput extends Error {
+  constructor(prompt, board) {
+    super('対戦相手の入力を待っています。');
+    this.prompt = prompt;
+    this.board = board;
+  }
+}
+
+export function createOnlineAbilities(engine, catalog) {
+  const {Battle, Events, Registered, blocks, metadata, custom} = engine;
+  const cards = new Map(metadata.fillOrderSubtypes(catalog).map(card => [card.cardId, card]));
+  const cardName = id => cards.get(id)?.name || id || 'カード';
+  const rules = format => ({useRideDeck:format === 'D', personaRide:format === 'D', imaginaryGifts:format !== 'D'});
+
+  function validateDeck(deck) {
+    requireValid([deck.starter, ...deck.main, ...deck.ride, ...deck.g].every(id => cards.has(id)),
+      '対戦サーバーに未登録のカードがデッキに含まれています。');
+  }
+
+  function setup(room, first) {
+    function placement({piles}) {
+      const ride = piles.ride.map(card => card.id);
+      return {
+        field:{vanguard:piles.vanguard[0].id},
+        ride:asEntries(ride),
+        remainingRide:asEntries(ride.filter(id => cards.get(id)?.cardType !== 'ライドデッキクレスト')),
+        hand:asEntries(piles.hand.map(card => card.id))
+      };
+    }
+    const battle = Battle.start({
+      player:placement(room.seats[0]), opponent:placement(room.seats[1]), learnRules:rules(room.format)
+    }, cards, custom, blocks);
+    battle.state.firstPlayer = first;
+    battle.state.turn = first;
+    for (const [index, side] of battleSides.entries()) {
+      const {piles} = room.seats[index];
+      battle.state[side].deck = piles.deck.map(card => card.id);
+      battle.state[side].gDeck = piles.g.map(card => card.id);
+      battle.state[side].crest = piles.ride.find(card => cards.get(card.id)?.cardType === 'ライドデッキクレスト')?.id;
+    }
+    return saveBattle(battle.state);
+  }
+
+  function mainOptions(battle) {
+    const {state, skills} = battle, side = state.turn;
+    const parsed = skills.available('main', {side}).map(rule => ({rule}));
+    const registered = custom.filter(rule => rule.trigger !== 'enter').flatMap(rule =>
+      [...new Set(Registered.options(state, cards, rule, undefined, skills).map(option => option.source))]
+        .map(slot => ({registered:rule, slot})));
+    return [...parsed, ...registered];
+  }
+
+  function actions(battle) {
+    const {state, skills} = battle, who = state[state.turn], hand = who.hand;
+    const menu = {cards:[], skills:[], attackers:[], targets:[]};
+    if (state.phase === 'ride') {
+      for (const [zone, ids] of [['hand', hand], ['ride', who.rideDeck]]) {
+        ids.forEach((id, index) => {
+          if (battle.canRide(id, zone === 'ride')) menu.cards.push({zone, index, type:'ride'});
+        });
+      }
+    } else if (state.phase === 'main') {
+      const destinations = rearCircles.filter(slot => !who.locked.has(slot));
+      hand.forEach((id, index) => {
+        if (battle.canCall(index)) menu.cards.push({zone:'hand', index, type:'call', destinations});
+        if (battle.canSetOrder(index) || skills.normalOrderRule(index)) menu.cards.push({zone:'hand', index, type:'order'});
+      });
+      for (const slot of rearCircles) if (battle.rearMoveTarget(slot)) menu.cards.push({zone:slot, index:0, type:'swap'});
+      menu.skills = mainOptions(battle).map(({rule, registered, slot}, index) => ({
+        index, id:rule?.id ?? registered.cardId, label:rule?.title ?? Registered.labels[registered.kind], slot:rule?.slot ?? slot
+      }));
+    } else if (state.phase === 'battle') {
+      const enemy = state[opposing(state.turn)];
+      menu.attackers = battle.attackers(who).map(slot => ({slot, boost:!!battle.booster(slot, who)}));
+      menu.targets = attackTargets.filter(slot => enemy.field[slot] && !enemy.locked.has(slot));
+    }
+    return menu;
+  }
+
+  function boardOf(battle, checks, announcements, pending = false) {
+    const {state, skills} = battle;
+    const pack = (zone, list, flags = () => ({})) => list.map((id, index) => ({
+      id, key:zone + '-' + index, index, ...flags(index)
+    }));
+    const players = battleSides.map(side => {
+      const who = state[side];
+      const piles = {
+        deck:who.deck.length, hand:pack('hand', who.hand), ride:pack('ride', who.rideDeck, () => ({down:true})),
+        g:pack('g', who.gDeck || [], () => ({down:true})), crest:pack('crest', who.crest ? [who.crest] : []),
+        guardian:pack('guardian', state.guarding?.side === side ? state.guarding.cards.map(card => card.id) : []),
+        damage:pack('damage', who.damage, index => ({down:who.damageDown.has(index)})),
+        drop:pack('drop', who.drop), bind:pack('bind', who.bind, index => ({down:who.bindDown.has(index)})),
+        soul:pack('soul', who.soul), gauge:pack('gauge', who.gauge, () => ({down:true})), removed:pack('removed', who.removed),
+        order:pack('order', who.order.map(row => row.cardId), index => ({down:who.order[index].faceDown, rest:who.order[index].rested})),
+        reveal:pack('reveal', checks[side])
+      };
+      for (const slot of Object.keys(circleNames)) {
+        piles[slot] = who.field[slot] ? pack(slot, [who.field[slot]], () => ({
+          rest:who.rested.has(slot), down:who.locked.has(slot),
+          attackPower:who.locked.has(slot) ? null : battle.power(who, slot),
+          criticalValue:who.locked.has(slot) ? null : skills.critical(who, slot),
+          friend:!who.locked.has(slot) && skills.isFriend(who, slot)
+        })) : [];
+      }
+      return {energy:who.energy, piles, markers:who.markers, infiniteMarkers:who.infiniteMarkers, gifts:who.gifts,
+        ryujuMarkers:[...(who.ryujuMarkers || [])], fusedUnits:who.fusedUnits};
+    });
+    const active = state.activeAttacker;
+    const defender = active && opposing(active.side);
+    const target = active?.targets?.[0];
+    const attack = active && {index:battleSides.indexOf(active.side), from:active.slot, to:target, targets:active.targets, boost:!!active.boostSlot,
+      attacker:state[active.side].field[active.slot], defender:state[defender].field[target]};
+    return {players, attack, turn:battleSides.indexOf(state.turn), phase:state.phase, turnNumber:state.turnNumber,
+      notices:announcements.slice(-12), menu:pending || state.result ? null : actions(battle)};
+  }
+
+  async function advanceFight(room, input, index, initializing = false) {
+    const previous = room.automatic?.pending;
+    let command = input;
+    let answers = [], randomValues = [];
+    if (previous) {
+      requireValid(input.type === 'choose' && index === previous.prompt.index, '選択を行うプレイヤーを待っています。', 409);
+      command = previous.command;
+      answers = [...previous.answers, input.values];
+      randomValues = [...previous.randomValues];
+    } else {
+      requireValid(initializing || input.type !== 'choose', 'すでに解決済みです。', 409);
+    }
+    let cursor = 0, choiceNumber = 0;
+    const random = () => {
+      if (cursor === randomValues.length) randomValues.push(crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32);
+      return randomValues[cursor++];
+    };
+    const state = restoreBattle(room.automatic.state);
+    const battle = Battle.start({learnRules:rules(room.format)}, cards, custom, blocks, {restored:state, random});
+    const {skills} = battle;
+    const checks = {player:[], opponent:[]};
+    const announcements = [];
+    const note = text => { announcements.push(text); };
+    const choiceLabel = option => option.label || (option.slot && circleNames[option.slot]) || cardName(option.id);
+
+    async function choose(side, title, options, settings = {}) {
+      const available = options.filter(option => !option.disabled);
+      const {multiple = false, optional = false, skipLabel, validate, guard} = settings;
+      if (!available.length) return multiple ? [] : null;
+      if (available.length === 1 && !optional && !multiple) return available[0];
+      const prompt = {index:battleSides.indexOf(side), title, multiple, optional, skipLabel, guard,
+        options:available.map(option => ({
+          id:option.faceDown ? undefined : option.id,
+          label:option.faceDown ? '裏向きのカード' : choiceLabel(option),
+          context:option.context,
+          shield:option.shield,
+          ...(guard && {index:option.index, slot:option.slot, source:option.source, grade:option.grade,
+            gradeGroup:option.gradeGroup, handGroup:option.handGroup, perfectGuard:option.perfectGuard})
+        }))};
+      if (choiceNumber >= answers.length) {
+        const board = boardOf(battle, checks, announcements, true);
+        if (guard && board.attack) Object.assign(board.attack, {to:guard.target, strength:guard.strength, defense:guard.defense});
+        throw new BattleInput(prompt, board);
+      }
+      const values = answers[choiceNumber++];
+      requireValid(Array.isArray(values) && new Set(values).size === values.length &&
+        (optional || multiple || values.length === 1) && (multiple || values.length <= 1) &&
+        values.every(value => Number.isInteger(value) && value >= 0 && value < available.length),
+      '選択肢を確認してください。');
+      const selected = values.map(value => available[value]);
+      requireValid(!validate || validate(selected), 'ガードの条件を満たすカードを選んでください。');
+      return multiple ? selected : selected[0] ?? null;
+    }
+
+    async function execute(rule) {
+      const resolved = await skills.run(rule, (title, options, optional, finishLabel, context) =>
+        choose(context?.chooserSide || rule.side, title, options, {
+          optional:!options.every(option => option.required), skipLabel:finishLabel ?? (optional ? '使わない' : 'キャンセル')
+        }));
+      const events = Events.consume(state, resolved);
+      state.skillMotions = [];
+      if (resolved) {
+        note(cardName(rule.id) + 'の能力を解決しました。');
+        await Events.dispatch(battle, rule, events, {skillEvent, entryAbilities, riddenAbilities, effectDamage});
+      }
+      return resolved;
+    }
+
+    async function skillEvent(event, ctx) {
+      return Events.resolve(battle, event, ctx, async candidates => {
+        if (candidates.length === 1 || !(event === 'attack' || event === 'guardianEnter')) return candidates[0];
+        return (await choose(ctx.side, '解決する能力を選択', candidates.map(rule => ({
+          id:rule.id, label:rule.title, rule
+        }))))?.rule;
+      }, async rule => {
+        if (rule.optional && !await choose(rule.side, cardName(rule.id) + 'の能力を使いますか？',
+          [{id:rule.id, label:rule.title || '能力を使う'}], {optional:true, skipLabel:'使わない'})) return false;
+        return execute(rule);
+      });
+    }
+
+    async function riddenAbilities(side) {
+      const ridden = state.ridden;
+      if (ridden?.side !== side) return;
+      await skillEvent('ridden', {side, slot:'vanguard'});
+      if (state.ridden === ridden) state.ridden = null;
+    }
+
+    async function registeredAbility(rule, entered, sourceSlot, used = []) {
+      const side = state.turn, who = state[side];
+      const available = Registered.options(state, cards, rule, entered, skills)
+        .filter(option => !sourceSlot || option.source === sourceSlot);
+      const choice = await choose(side, cardName(rule.cardId) + 'の能力', available.map(option => ({
+        ...option, label:option.skip ? '0枚を選ぶ' : cardName(option.id) +
+          (option.slot ? ' → ' + circleNames[option.slot] : '')
+      })), {optional:true, skipLabel:'使わない'});
+      if (!choice || choice.skip) return;
+      const cost = rule.cb ? await choose(side, '裏向きにするダメージを選択', who.damage.flatMap((id, index) =>
+        who.damageDown.has(index) ? [] : [{id, index}])) : undefined;
+      const rideFrom = who.field.vanguard;
+      if (!Registered.apply(state, cards, rule, choice, entered, cost?.index, skills)) return;
+      note(cardName(rule.cardId) + 'の能力を解決しました。');
+      if (rule.kind === 'ride') await riddenAbilities(side);
+      if (rule.kind === 'call') skills.recordAbilityCall(who, choice.slot, rule.cardId, choice.source === 'vanguard');
+      if (['ride', 'call'].includes(rule.kind)) {
+        await entryAbilities(choice.slot, [...used, rule.id]);
+        const ctx = {side, slot:choice.slot, rideFrom, enterFrom:rule.from};
+        await skillEvent('enter', ctx);
+        await skillEvent('unitEntered', {...ctx, enteredId:choice.id, enteredSlot:choice.slot});
+        if (rule.kind === 'ride') await skillEvent('vanguardEntered', ctx);
+      }
+    }
+
+    async function entryAbilities(slot, used = []) {
+      const id = state[state.turn].field[slot];
+      for (const rule of custom) if (rule.trigger === 'enter' && rule.cardId === id && !used.includes(rule.id)) {
+        await registeredAbility(rule, slot, undefined, used);
+      }
+    }
+
+    const trigger = async (card, purpose, slots, side) =>
+      (await choose(side, card.name + ' ・ ' + purpose, slots.map(slot => ({slot, id:state[side].field[slot]}))))?.slot;
+    const callbacks = {
+      twoPlayers:true, skill:skillEvent, guardianAbilities:ctx => skillEvent('guardianEnter', ctx),
+      playBlitz:execute,
+      async chooseGuards(slot, incoming, target, side) {
+        const chosen = await choose(side, (incoming.additional ? '追加ガード' : 'ガード') + ' ・ ' +
+          circleNames[target] + '（アタック ' + incoming.strength + ' / 防御 ' + incoming.defense + '）',
+          incoming.options.map(option => ({...option, context:option.source === 'field' ? 'インターセプト' :
+            option.source === 'blitz' ? 'ブリッツオーダー' : option.perfectGuard ? '守護者' : '手札'})), {
+          multiple:true, skipLabel:'ガードしない',
+          guard:{slot, target, strength:incoming.strength, defense:incoming.defense, multipleTargets:incoming.multipleTargets,
+            additional:incoming.additional, hitPrevented:incoming.hitPrevented},
+          validate:options => battle.validGuardSelection(incoming.options, options.map(option => option.index))
+        });
+        return chosen.map(option => option.index);
+      },
+      async chooseMultiTarget(defender, slots) {
+        return (await choose(opposing(defender), '同時にアタックする相手の前列', slots.flatMap(slot =>
+          state[defender].field[slot] && !state[defender].locked.has(slot) ? [{slot, id:state[defender].field[slot]}] : [])))?.slot;
+      },
+      async chooseBlitz(id, eligible, side) {
+        return eligible && !!await choose(side, '山札の上をガーディアンにコールしますか？', [{id, label:cardName(id)}],
+          {optional:true, skipLabel:'山札の上に置く'});
+      },
+      async chooseSuppressedTrigger(side) {
+        return (await choose(side, '無効にするトリガー効果', [
+          {value:'power', label:'パワー＋10000'}, {value:'critical', label:'クリティカル＋1'}
+        ]))?.value;
+      },
+      async chooseHeal(who) {
+        const side = who === state.player ? 'player' : 'opponent';
+        return (await choose(side, '回復するダメージを選択', who.damage.map((id, index) => ({id, index}))))?.index;
+      },
+      async reveal({id, label, side}, apply) {
+        checks[side].push(id);
+        note(label + ' ・ ' + cardName(id));
+        await apply();
+      }
+    };
+
+    async function effectDamage(damage) {
+      await battle.effectDamage(damage, trigger, callbacks);
+    }
+
+    async function nextPhase(phase) {
+      state.phase = phase;
+      if (phase === 'ride') {
+        battle.chargeTurnEnergy(state.turn);
+        await skillEvent('rideStart', {side:state.turn});
+      }
+      if (phase === 'main') await skillEvent('mainStart', {side:state.turn});
+      if (phase === 'battle') await skillEvent('battleStart', {side:state.turn});
+    }
+
+    async function startTurn(side) {
+      state.turnNumber = (state.turnNumber || 0) + 1;
+      battle.standForTurn(side);
+      battle.drawForTurn(side);
+      if (!state.result) await nextPhase(state.activeExtra?.skip.includes('ride') ? 'battle' : 'ride');
+    }
+
+    async function play() {
+      const side = state.turn, who = state[side];
+      const {type, zone, slot, from, to, boost, index:cardIndex} = command;
+      if (['ride', 'call', 'order', 'ability'].includes(type)) {
+        requireValid(Number.isInteger(cardIndex) && cardIndex >= 0, 'カードまたは能力を選び直してください。');
+      }
+      if (type === 'start') return startTurn(side);
+      if (type === 'advance') {
+        if (state.phase === 'ride') return nextPhase('main');
+        if (state.phase === 'main') return nextPhase(state.turnNumber === 1 ? 'end' : 'battle');
+        if (state.phase === 'battle' && who.extraBattlePhases > 0) {
+          who.extraBattlePhases--;
+          return nextPhase('battle');
+        }
+        if (state.phase === 'battle') return nextPhase('end');
+        requireValid(state.phase === 'end', 'フェイズを確認してください。');
+        await skillEvent('turnEnd', {side});
+        await skillEvent('turnEndOther', {side:opposing(side)});
+        if (state.result) return;
+        who.locked.clear();
+        for (const owner of battleSides) Object.assign(state[owner], {
+          turnPower:{}, critical:{}, persona:0, driveDelta:0, rasPending:false, rasStood:null
+        });
+        return startTurn(skills.endTurn(side));
+      }
+      if (type === 'ride' || type === 'call') {
+        const ride = type === 'ride';
+        const fromDeck = ride && zone === 'ride';
+        const id = (fromDeck ? who.rideDeck : who.hand)[cardIndex];
+        const target = ride ? 'vanguard' : slot;
+        requireValid(id && (ride ? ['ride', 'hand'].includes(zone) && battle.canRide(id, fromDeck) :
+          rearCircles.includes(target) && !who.locked.has(target) && battle.canCall(cardIndex)), 'このカードは配置できません。');
+        const discard = fromDeck && !skills.rideDiscardFree(who, id) ? await choose(side, 'ライドコストとして捨てる手札',
+          who.hand.map((id, index) => ({id, index})), {optional:true, skipLabel:'ライドをやめる'}) : null;
+        if (fromDeck && !discard && !skills.rideDiscardFree(who, id)) return;
+        const previous = who.field[target], dropIndex = who.drop.length;
+        requireValid(ride ? battle.ride(cardIndex, fromDeck, discard?.index) : battle.call(cardIndex, target), 'このカードは配置できません。');
+        note(cardName(id) + (ride ? 'にライド' : 'をコール'));
+        if (ride) {
+          battle.drawForPersona();
+          const event = state.rideDiscard;
+          if (event) {
+            await skillEvent('rideDiscard', {side, slot:'rideDiscard', enterFrom:'hand'});
+            const index = who.drop[event.index] === event.id ? event.index : who.drop.lastIndexOf(event.id);
+            if (index >= 0) await skillEvent('otherDiscard', {side, discard:{id:event.id, index}});
+            state.rideDiscard = null;
+          }
+          await riddenAbilities(side);
+        } else if (previous) {
+          const transition = {side, id:previous, index:dropIndex, from:target, to:'drop', reason:'rule'};
+          await skillEvent('retired', {side, transition});
+          for (const owner of battleSides) await skillEvent('rearRetired', {side:owner, transition});
+        }
+        const ctx = {side, slot:target, rideFrom:ride ? previous : undefined, enterFrom:fromDeck ? 'rideDeck' : 'hand'};
+        await entryAbilities(target);
+        await skillEvent('enter', ctx);
+        await skillEvent('unitEntered', {...ctx, enteredId:who.field[target], enteredSlot:target});
+        if (ride) {
+          await skillEvent('vanguardEntered', ctx);
+          if (!state.result) await nextPhase('main');
+        }
+        return;
+      }
+      if (type === 'order') {
+        const id = who.hand[cardIndex];
+        const normal = skills.normalOrderRule(cardIndex);
+        if (normal) return execute(normal);
+        requireValid(battle.setOrder(cardIndex), 'このオーダーはプレイできません。');
+        note(cardName(id) + 'をプレイ');
+        return skillEvent('orderUsed', {side, orderUse:{id, event:'setOrder'}});
+      }
+      if (type === 'ability') {
+        const option = state.phase === 'main' && mainOptions(battle)[cardIndex];
+        requireValid(option, 'この能力は使えません。');
+        return option.rule ? execute(option.rule) : registeredAbility(option.registered, undefined, option.slot);
+      }
+      if (type === 'swap') {
+        requireValid(battle.moveRear(slot), 'このリアガードは移動できません。');
+        return;
+      }
+      if (type === 'attack') {
+        const enemy = state[opposing(side)];
+        requireValid(state.phase === 'battle' && battle.attackers(who).includes(from) &&
+          attackTargets.includes(to) && enemy.field[to] && !enemy.locked.has(to) &&
+          (!boost || battle.booster(from, who)), 'このアタックは宣言できません。');
+        note(cardName(who.field[from]) + 'がアタック');
+        const result = side === 'player' ? await battle.attack(from, !!boost, to, [], trigger, callbacks) :
+          await battle.enemyAttack(from, [], to, trigger, callbacks, !!boost);
+        if (result) note(result.blocked && !result.hitRears.length ? 'アタックを防ぎました。' : 'アタックがヒットしました。');
+        return;
+      }
+      throw new RequestError(400, 'この操作は使えません。');
+    }
+
+    if (!previous && !initializing) {
+      requireValid(index === battleSides.indexOf(state.turn) && input.type !== 'start', '自分のターンに操作してください。', 409);
+    }
+    try {
+      await play();
+      state.log = [];
+      room.automatic.state = saveBattle(state);
+      room.automatic.pending = null;
+      room.automatic.board = boardOf(battle, checks, announcements);
+    } catch (error) {
+      if (!(error instanceof BattleInput)) throw error;
+      room.automatic.pending = {command, answers, randomValues, prompt:error.prompt};
+      room.automatic.board = error.board;
+    }
+    const {board, pending} = room.automatic;
+    Object.assign(room, {turn:board.turn, turnNumber:board.turnNumber, attack:board.attack, phase:board.phase});
+    room.note = pending ? room.seats[pending.prompt.index].name + 'の選択を待っています。' :
+      board.notices.at(-1) || room.seats[room.turn].name + 'のターン';
+    if (!pending && state.result) {
+      room.stage = 'ended';
+      room.attack = null;
+      room.winner = ['ミッションクリア！', '相手の山札切れ'].includes(state.result) ? 0 : 1;
+      const reason = state.result.includes('山札切れ') ? 'が山札切れになりました。' : 'が6ダメージに達しました。';
+      room.note = room.seats[1 - room.winner].name + reason;
+    }
+  }
+
+  return {
+    validateDeck,
+    async start(room, index) {
+      room.automatic.state = setup(room, battleSides[index]);
+      return advanceFight(room, {type:'start'}, index, true);
+    },
+    act:advanceFight
+  };
+}

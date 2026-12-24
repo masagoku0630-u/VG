@@ -375,5 +375,5 @@ const LearnFight = (() => {
       player: own.board, opponent: foe.board
     };
   }
-  return { intro, choose, coach, prepare };
+  return { intro, choose, coach, prepare, portrait:name => portraits[name]?.[1] || portraits[name]?.[0] };
 })();

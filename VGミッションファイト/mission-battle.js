@@ -24,7 +24,7 @@ const MissionBattle = (() => {
     }
     return deck.map(id => id === null ? random.pop() : id);
   }
-  function start(mission, cards, customRules = [], abilityBlocks) {
+  function start(mission, cards, customRules = [], abilityBlocks, {restored, random} = {}) {
     function side(data) {
       const rideDeck = expand(data.remainingRide).filter(id => cards.get(id)?.name !== 'エネルギージェネレーター');
       // 配置で指定された順序を使い、追加のオーバートリガーを一番下に置く。
@@ -42,7 +42,7 @@ const MissionBattle = (() => {
         rested: new Set(Object.keys(data.fieldConditions || {}).filter(slot => data.fieldConditions[slot] === 'rest')), turnPower: {}, critical: {}, attackCounts: {}, persona: 0
       };
     }
-    let player = side(mission.player), opponent = side(mission.opponent);
+    let player = restored?.player ?? side(mission.player), opponent = restored?.opponent ?? side(mission.opponent);
     const giftMarkers = new Map();
     if (mission.learnRules?.imaginaryGifts && metadata) {
       for (const [id, card] of cards) {
@@ -50,8 +50,9 @@ const MissionBattle = (() => {
         if (type && !giftMarkers.has(type)) giftMarkers.set(type, id);
       }
     }
-    const state = { abilities: mission.abilities !== false, learningSteps: [], learningId: globalThis.crypto?.randomUUID?.() || Date.now() + '-' + Math.random(), player, opponent, firstPlayer: mission.learn ? 'opponent' : 'player', turn: 'player', phase: 'setup', result: '', log: [] };
-    if (mission.freeFight) state.firstPlayer = Math.random() < .5 ? 'player' : 'opponent';
+    const state = restored ?? { abilities: mission.abilities !== false, learningSteps: [], learningId: globalThis.crypto?.randomUUID?.() || Date.now() + '-' + Math.random(), player, opponent, firstPlayer: mission.learn ? 'opponent' : 'player', turn: 'player', phase: 'setup', result: '', log: [] };
+    if (mission.freeFight && !restored) state.firstPlayer = Math.random() < .5 ? 'player' : 'opponent';
+    if (random) Object.defineProperty(state, 'random', {value:random});
     const skillRuntime=typeof MissionSkillEngine!=='undefined'?MissionSkillEngine:(typeof require==='function'?require('./mission-skill-engine.js'):null);
     const skills=skillRuntime?.create(state,cards,abilityBlocks,power);
     const card = (who, slot) => cards.get(who.field[slot]);
@@ -222,7 +223,8 @@ const MissionBattle = (() => {
       const pending=placeAbilityGuardians();
       if(pending.length){const indices=pending.map((_,index)=>index);if(view.guardianAbilities)await view.guardianAbilities({side:defendingSide,targetSlot,guardianIndices:indices});else for(const i of indices)await view.skill?.('guardianEnter',{side:defendingSide,targetSlot,slot:'guardian:'+i,enterFrom:pending[i].source});for(const i of indices){const entry=state.guarding.cards[i];entry.resolved=true;defense+=entry.shieldBonus||0;}}
       const availableGuards = guardOptions(opponent, targetSlot);
-      if(opponent===state.player && view.chooseGuards)manualGuards=await view.chooseGuards(slot,{strength,support,options:availableGuards,defense,multipleTargets:otherTargets.length>0,hitPrevented:skills?.isHitPrevented(opponent,targetSlot)},targetSlot);
+      const humanDefender = defendingSide === 'player' || view.twoPlayers;
+      if(humanDefender && view.chooseGuards)manualGuards=await view.chooseGuards(slot,{strength,support,options:availableGuards,defense,multipleTargets:otherTargets.length>0,hitPrevented:skills?.isHitPrevented(opponent,targetSlot)},targetSlot,defendingSide);
       const manual = Array.isArray(manualGuards);
       let learningChoice;
       const playerGuardContext = opponent === state.player ? {
@@ -314,7 +316,7 @@ const MissionBattle = (() => {
             await view.skillActivation?.({side:defendingSide,id,event:'blitz',sourceZone:'hand',sourceIndex:index});
             const top=opponent.deck[0];if(!top)continue;
             const eligible=guardEligible(top);
-            const decision=defendingSide==='player'&&view.chooseBlitz?await view.chooseBlitz(top,eligible):eligible;
+            const decision=humanDefender&&view.chooseBlitz?await view.chooseBlitz(top,eligible,defendingSide):eligible;
             const call=eligible&&decision;
             if(call){
               opponent.deck.shift();guardians.push(top);guardIndices.push(null);guardSources.push({source:'deck',...view.guardSource?.(defendingSide,{source:'deck',id:top,index:0})});
@@ -348,8 +350,8 @@ const MissionBattle = (() => {
           const options=guardOptions(opponent,targetSlot);
           if(!options.length)break;
           let extra=[];
-          if(defendingSide==='player'&&view.chooseGuards){
-            extra=await view.chooseGuards(slot,{strength,support,options,defense,additional:true,multipleTargets:otherTargets.length>0,hitPrevented:skills?.isHitPrevented(opponent,targetSlot)},targetSlot);
+          if(humanDefender&&view.chooseGuards){
+            extra=await view.chooseGuards(slot,{strength,support,options,defense,additional:true,multipleTargets:otherTargets.length>0,hitPrevented:skills?.isHitPrevented(opponent,targetSlot)},targetSlot,defendingSide);
           }else if(!manual&&defense<=strength&&!skills?.isHitPrevented(opponent,targetSlot)){
             let estimate=defense;
             const available=options.filter(o=>effectiveShield(o)>0).sort((a,b)=>effectiveShield(b)-effectiveShield(a));
@@ -372,8 +374,8 @@ const MissionBattle = (() => {
         {
           const options=guardOptions(opponent,rear);
           let indices=[];
-          if(defendingSide==='player'&&view.chooseGuards){
-            indices=await view.chooseGuards(slot,{strength,support,options,defense,multipleTargets:true,hitPrevented:skills?.isHitPrevented(opponent,rear)},rear);
+          if(humanDefender&&view.chooseGuards){
+            indices=await view.chooseGuards(slot,{strength,support,options,defense,multipleTargets:true,hitPrevented:skills?.isHitPrevented(opponent,rear)},rear,defendingSide);
           }else if(!manual&&defense<=strength&&!skills?.isHitPrevented(opponent,rear)){
             let estimate=defense;
             const available=options.filter(o=>effectiveShield(o)>0).sort((a,b)=>effectiveShield(b)-effectiveShield(a));
@@ -432,8 +434,8 @@ const MissionBattle = (() => {
               const type = revealed.triggerType;
               const slots = Object.keys(who.field).filter(key => who.field[key] && !who.locked.has(key));
               const pick = async purpose => {
-                if (who === state.player && chooseTrigger) {
-                  const target = await chooseTrigger(revealed, purpose, slots);
+                if ((who === state.player || view.twoPlayers) && chooseTrigger) {
+                  const target = await chooseTrigger(revealed, purpose, slots, who === state.player ? 'player' : 'opponent');
                   if (slots.includes(target) && typeof MissionLearning !== 'undefined') MissionLearning.observe(state, cards, 'trigger', purpose + '|' + target);
                   return target;
                 }
@@ -456,7 +458,7 @@ const MissionBattle = (() => {
               let suppressed=null;
               const defending=who===player?opponent:player;
               if(type==='クリティカル'&&destination==='hand'&&defending.phantomGabePending&&who!==defending&&mission.abilities!==false){
-                suppressed=defending===state.player&&view.chooseSuppressedTrigger?await view.chooseSuppressedTrigger():strength<defense&&strength+10000>=defense?'power':'critical';
+                suppressed=(defending===state.player||view.twoPlayers)&&view.chooseSuppressedTrigger?await view.chooseSuppressedTrigger(defending===state.player?'player':'opponent'):strength<defense&&strength+10000>=defense?'power':'critical';
                 if(suppressed){defending.phantomGabeStolen=suppressed;defending.phantomGabePending=null;}
               }
               const amount = (type === 'オーバー' ? 100000000 : 10000)+(destination==='hand'?(who.driveTriggerPower||0):0);
@@ -498,7 +500,7 @@ const MissionBattle = (() => {
               }
               const other = who === player ? opponent : player;
               if ((type === 'ヒール'||extraHeal) && who.damage.length && who.damage.length >= other.damage.length) {
-                const index = who === state.player && who.damage.length > 1 && view.chooseHeal
+                const index = (who === state.player || view.twoPlayers) && who.damage.length > 1 && view.chooseHeal
                   ? await view.chooseHeal(who) : who === state.opponent && typeof MissionLearning !== 'undefined'
                     ? MissionLearning.action(state, cards, 'heal', who.damage.map((cardId, i) => ({
                       key: (who.damageDown.has(i) ? 'down|' : 'up|') + cardId, value: i, prior: who.damageDown.has(i) ? 0.8 : 0.1
@@ -510,7 +512,7 @@ const MissionBattle = (() => {
               }
             }
             if(mission.abilities!==false && destination==='damage' && who.rezaHeal && !who.fighterSilenced&&revealed.cardType==='トリガーユニット' && revealed.triggerType!=='ヒール' && who.damage.length>=5){
-              const index=who===state.player && view.chooseHeal?await view.chooseHeal(who):0;
+              const index=(who===state.player||view.twoPlayers) && view.chooseHeal?await view.chooseHeal(who):0;
               if(Number.isInteger(index)&&index>=0&&index<who.damage.length){await view.heal?.(who===state.player?'player':'opponent',index,who.damage[index]);who.drop.push(...who.damage.splice(index,1));who.damageDown=new Set([...who.damageDown].filter(i=>i!==index).map(i=>i>index?i-1:i));who.rezaHeal=false;}
             }
             return { reading: orient(reading()), damageIndex: finalZone === 'damage' ? who.damage.length : undefined };
@@ -771,13 +773,13 @@ const MissionBattle = (() => {
           if(revealed.cardType==='トリガーユニット'){
             const type=revealed.triggerType;who.triggerCheckedTurn=state.turnNumber;
             const available=Object.keys(who.field).filter(slot=>who.field[slot]&&!who.locked.has(slot));
-            const choose=async purpose=>side==='player'&&chooseTrigger?await chooseTrigger(revealed,purpose,available):available.includes('vanguard')?'vanguard':available[0];
+            const choose=async purpose=>(side==='player'||view.twoPlayers)&&chooseTrigger?await chooseTrigger(revealed,purpose,available,side):available.includes('vanguard')?'vanguard':available[0];
             const amount=Math.max(0,(over?100000000:10000)-triggerPowerReduction);
             const targets=type==='フロント'?available.filter(s=>front.includes(s)):[await choose('パワー＋'+amount.toLocaleString())];
             for(const slot of targets)if(available.includes(slot))who.turnPower[slot]=(who.turnPower[slot]||0)+amount;
             if(type==='クリティカル'){const slot=await choose('クリティカル＋1');if(available.includes(slot))who.critical[slot]=(who.critical[slot]||0)+1;}
             if((type==='ドロー'||over)&&who.deck.length)who.hand.push(who.deck.shift());
-            if(type==='ヒール'&&who.damage.length&&who.damage.length>=other.damage.length){const index=side==='player'&&who.damage.length>1&&view.chooseHeal?await view.chooseHeal(who):([...who.damageDown][0]??who.damage.length-1);if(Number.isInteger(index)&&index>=0&&index<who.damage.length){await view.heal?.(side,index,who.damage[index]);who.drop.push(...who.damage.splice(index,1));who.damageDown=new Set([...who.damageDown].filter(i=>i!==index).map(i=>i>index?i-1:i));}}
+            if(type==='ヒール'&&who.damage.length&&who.damage.length>=other.damage.length){const index=(side==='player'||view.twoPlayers)&&who.damage.length>1&&view.chooseHeal?await view.chooseHeal(who):([...who.damageDown][0]??who.damage.length-1);if(Number.isInteger(index)&&index>=0&&index<who.damage.length){await view.heal?.(side,index,who.damage[index]);who.drop.push(...who.damage.splice(index,1));who.damageDown=new Set([...who.damageDown].filter(i=>i!==index).map(i=>i>index?i-1:i));}}
           }
           return {reading:null,damageIndex:over?undefined:who.damage.length};
         }
@@ -825,6 +827,7 @@ const MissionBattle = (() => {
       [player, opponent] = [opponent, player];
       try {
         const sequence = await attack(slot, boost, targetSlot, manualGuards, chooseTrigger, view);
+        if (view?.twoPlayers) return sequence;
         if (sequence) {
           sequence.defendingSide = 'player';
           for (const check of sequence.checks) check.side = check.side === 'player' ? 'opponent' : 'player';

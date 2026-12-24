@@ -15,23 +15,11 @@
 .free-chat form { display: flex; gap: .4rem; }
 .free-chat form input { flex: 1 1 auto; min-width: 0; }
 .free-chat form button { flex: 0 0 auto; }
-.npc-fight-chat {
-  position: fixed;
-  left: .7rem;
-  bottom: 2rem;
-  z-index: 10;
-  width: max-content;
-  max-width: calc(100vw - 1.4rem);
-  padding: .45rem .65rem;
-  border: 1px solid #687f73;
-  border-radius: .5rem;
-  background: #10251a;
-  color: #f0faf4;
-  font: .85rem system-ui, sans-serif;
-}
-.npc-fight-chat[open] { width: min(19rem, calc(100vw - 1.4rem)); }
-.npc-fight-chat summary { cursor: pointer; }
-.npc-fight-chat input, .npc-fight-chat button {
+.fight-chat-dialog { width: min(30rem, calc(100vw - 2rem)); }
+.fight-chat-dialog header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.fight-chat-dialog h2 { margin: 0; padding: 0; }
+.fight-chat-dialog p:empty { display: none; }
+.fight-chat-dialog input, .fight-chat-dialog button {
   font: inherit;
   padding: .3rem;
   border-radius: .25rem;

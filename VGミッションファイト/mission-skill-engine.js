@@ -609,7 +609,7 @@ const MissionSkillEngine = (() => {
         if (rule.vita) { const x = await pick('追加コスト：手札のグレード3以上のレザエルをソウルへ（任意）', own.hand.map((id, index) => option(id, index, 'hand')).filter(o => name(o.id).includes('レザエル') && Number(card(o.id).grade) >= 3), true); if (x) { motions.push({ side, id: x.id, from: 'hand', index: x.index, to: 'soul' }); own.soul.push(...own.hand.splice(x.index, 1)); if (!await calls(1, c => Number(c.grade) <= 3, bonus)) return false; } }
       } else if (rule.kind === 'rez-divine') {
         if (!await spend('sb', 1)) return false;
-        const returned = own.drop.filter(id => card(id).triggerType === 'クリティカル'); own.drop = own.drop.filter(id => !returned.includes(id)); for (const id of returned) motions.push({ side, id, from: 'drop', to: 'deck' }); own.deck.push(...returned); motions.push({ side, shuffle: true }); for (let i = own.deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[own.deck[i], own.deck[j]] = [own.deck[j], own.deck[i]]; }
+        const returned = own.drop.filter(id => card(id).triggerType === 'クリティカル'); own.drop = own.drop.filter(id => !returned.includes(id)); for (const id of returned) motions.push({ side, id, from: 'drop', to: 'deck' }); own.deck.push(...returned); motions.push({ side, shuffle: true }); for (let i = own.deck.length - 1; i > 0; i--) { const j = Math.floor((state.random ?? Math.random)() * (i + 1));[own.deck[i], own.deck[j]] = [own.deck[j], own.deck[i]]; }
         own.driveDelta = (own.driveDelta || 0) + 1; own.rezaRideOnly = true; own.rezaHeal = true;
       } else if (rule.kind === 'simple') {
         if (rule.cost && !await spend(rule.cost.op, rule.cost.count)) return false; const e = rule.effect;

@@ -34,6 +34,7 @@
   },true);
   let customRules = [], abilityBlocks = new Map();
   let mission, practiceSource, cards, battle, training = false;
+  let onlineFight;
   let abilityDemo = null;
   let learnReturn = '../VG-rule.html#game-title';
   function leaveFight(url) {
@@ -220,6 +221,11 @@
     board.hidden = true;
     if (showIntro) await playStory(missionStories[(demo ? practiceSource : mission)?.id]);
     board.hidden = false;
+    if (mission?.freeFight) {
+      render('faceDown');
+      const first = await npcJanken();
+      battle.state.firstPlayer = first === 0 ? 'player' : 'opponent';
+    }
     if (mission?.learn || mission?.freeFight) {
       for(let i=0;i<5;i++) {
         render('waiting');
@@ -308,6 +314,12 @@
     const {index, id} = handSelection;
     const state = battle.state;
     if (state.turn !== 'player' || state.result || state.player.hand[index] !== id) return;
+    if (onlineFight) {
+      if (state.phase === 'ride') return onlineFight.send({type:'ride', zone:'hand', index});
+      if (battle.skills.normalOrderRule(index)) return onlineFight.send({type:'order', index});
+      if (battle.canCall(index)) field.querySelector('.call-slot')?.focus();
+      return;
+    }
     if (state.phase === 'ride' && battle.canRide(id, false)) {
       if (await placeUnit(index, 'vanguard')) void phase('main');
     } else if (battle.canSetOrder(index)) {
@@ -598,9 +610,20 @@
 
     if(next==='battle' && !battle.attackers().length) return phase('end');
   }
-  advance.onclick=()=>phase({ride:'main',main:'battle',battle:'end'}[battle.state.phase]);
+  advance.onclick=()=>onlineFight ? onlineFight.send({type:'advance'}) : phase({ride:'main',main:'battle',battle:'end'}[battle.state.phase]);
   rideButton.onclick=()=>openRideChoices(false);
   function openRideChoices(deckOnly){
+    if (onlineFight) {
+      const usable = onlineFight.rides().filter(entry => !deckOnly || entry.zone === 'ride');
+      showCardChoices('ライドするカードを選択', usable.map(({zone, index}) => {
+        const id = (zone === 'ride' ? battle.state.player.rideDeck : battle.state.player.hand)[index];
+        return cardChoice(cards.get(id), zone === 'ride' ? 'ライドデッキからライド' : '手札からライド', () => {
+          dialog.close();
+          void onlineFight.send({type:'ride', zone, index});
+        });
+      }));
+      return;
+    }
     const who=battle.state.player;
     function chooseCard(id, action){
       const card=cards.get(id);
@@ -722,6 +745,7 @@
     return finishPlacement();
   }
   function mainCardAbilities(slot) {
+    if (onlineFight) return onlineFight.abilities(slot);
     if (!battle || abilityDemo || !(training || ready()) || skillBusy ||
         battle.state.result || battle.state.turn !== 'player' || battle.state.phase !== 'main') return [];
     const parsed = battle.skills?.available('main',{side:'player',slot}) || [];
@@ -773,6 +797,34 @@
     else show(title,text,null,controls);
     try{await waitForDetailClose();return selected;}
     finally{if(cancelLabel===null){closeButton.hidden=hideClose;dialog.removeEventListener('cancel',preventCancel);}}
+  }
+
+  function jankenSummary(hands, you, winner) {
+    const other = 1 - you;
+    const result = winner === null ? 'あいこです。もう一度選んでください。' :
+      winner === you ? 'あなたが先攻です。' : 'あなたが後攻です。';
+    return 'あなたは' + FreeFightJanken.label(hands[you]) + '、相手は' + FreeFightJanken.label(hands[other]) + '。\n' + result;
+  }
+
+  async function pickJankenChoice(title, text, choices) {
+    dialog.dataset.janken = 'required';
+    try { return await pickAbilityOption(title, text, choices, null); }
+    finally { delete dialog.dataset.janken; }
+  }
+
+  async function npcJanken() {
+    let text = '勝った側が先攻です。出す手を選んでください。';
+    while (true) {
+      const hands = FreeFightJanken.hands;
+      const choice = await pickJankenChoice('先攻を決めるじゃんけん', text, hands);
+      const opponent = hands[Math.floor(Math.random() * hands.length)].value;
+      const winner = FreeFightJanken.winner(choice, opponent);
+      text = jankenSummary([choice, opponent], 0, winner);
+      if (winner !== null) {
+        await pickJankenChoice('じゃんけんの結果', text, [{label:'手札を引く', value:true}]);
+        return winner;
+      }
+    }
   }
   async function pickFieldUnit(prompt, side, candidates, skipLabel,required=false) {
     const previousFocus = document.activeElement;
@@ -1143,6 +1195,7 @@
     })),required?null:finishLabel ?? (optional?'使わない':'キャンセル'));
   }
   async function executeSkill(rule, onMotions){
+    if (onlineFight) return onlineFight.send({type:'ability', index:rule.onlineIndex});
     if(skillBusy)return false;skillBusy=true;
     try{
       const changed=await battle.skills.run(rule,(...args)=>skillChoice(args[4]?.chooserSide||rule.side,...args));
@@ -1237,6 +1290,7 @@
     for (const [slot,[x,y]] of Object.entries(positions)) {
       if ((slot === 'vanguard') !== ride || (!ride && battle.state.player.locked.has(slot))) continue;
       const target = button('', async () => {
+        if (onlineFight) return onlineFight.send({type:ride ? 'ride' : 'call', zone:fromDeck ? 'ride' : 'hand', index, slot});
         if (!await placeUnit(index,slot,fromDeck,discard)) return;
         if (ride) return phase('main');
         render();
@@ -1751,7 +1805,7 @@
     while(!choice) choice=await pickFieldUnit('回復するダメージを1枚選択','player',candidates);
     return choice.index;
   }
-  function selectHand(indices,summary,caption,mulligan=false,fieldOptions=[],warningForSelection,validSelection) {
+  function selectHand(indices,summary,caption,mulligan=false,fieldOptions=[],warningForSelection,validSelection,signal) {
     const chosen=new Set(), panel=document.createElement('div'), text=document.createElement('span');
     panel.className='hand-decision';
     const warning=document.createElement('strong');
@@ -1765,9 +1819,11 @@
     // 攻撃演出中の盤面ロックを、手札・インターセプトの選択中だけ解除する。
     // それ以外の操作は無効化し、確定後は呼び出し元のロック状態を復元する。
     const wasBoardInert=board.inert;
-    const previousInert=new Map([...board.children,controls,field,hand].map(el=>[el,el.inert]));
-    for(const el of board.children)el.inert=el!==hand&&el!==field;
-    controls.inert=true;hand.inert=false;
+    const chat=controls.querySelector('.fight-chat-toggle');
+    const previousInert=new Map([...board.children,controls,field,hand,...controls.children].map(el=>[el,el.inert]));
+    for(const el of board.children)el.inert=el!==hand&&el!==field&&!(chat&&el.contains(chat));
+    controls.inert=!chat;hand.inert=false;
+    if(chat)for(const control of controls.children)control.inert=control!==chat;
     field.inert=!fieldOptions.length;
     board.inert=false;
     let confirm,exchange,warningConfirmed=false;
@@ -1793,10 +1849,12 @@
           el.setAttribute('aria-pressed',String(chosen.has(keys[i])));update();
         };
       });
-      function finish(){
+      const abort=()=>finish(true);
+      function finish(cancelled=false){
+        signal?.removeEventListener('abort',abort);
         elements.forEach((el,i)=>{el.disabled=false;el.removeAttribute('aria-pressed');el.onclick=previous[i];});
         fieldButtons.forEach((b,i)=>b.disabled=disabled[i]);
-        panel.remove();for(const [el,inert] of previousInert)el.inert=inert;board.inert=wasBoardInert;resolve([...chosen]);
+        panel.remove();for(const [el,inert] of previousInert)el.inert=inert;board.inert=wasBoardInert;resolve(cancelled?null:[...chosen]);
       }
       confirm=button(caption,()=>{
         if (!warning.hidden && !warningConfirmed) {
@@ -1807,8 +1865,10 @@
         if(mulligan) chosen.clear();finish();
       });
       panel.append(text,warning,confirm);
-      if(mulligan){exchange=button('選択したカードを交換',finish);panel.append(exchange);}
+      if(mulligan){exchange=button('選択したカードを交換',()=>finish());panel.append(exchange);}
       board.append(panel);update();
+      if(signal?.aborted)abort();
+      else signal?.addEventListener('abort',abort,{once:true});
     });
   }
   function drawAttackArrow(side,slot,targets){
@@ -1831,6 +1891,7 @@
     field.append(svg);
   }
   async function moveRearOnBoard(slot,target){
+    if(onlineFight)return onlineFight.send({type:'swap',slot});
     if(!battle.moveRear(slot)) return;
     board.inert=true;
     try{
@@ -1846,7 +1907,7 @@
       }
     }finally{render();board.inert=false;}
   }
-  function chooseGuard(slot,incoming,target) {
+  function chooseGuard(slot,incoming,target,signal) {
     if (!incoming.options.length) return [];
     const base=incoming.defense??battle.power(battle.state.player,target);
     const guardReading = indices => {
@@ -1864,7 +1925,7 @@
       const {defense,perfect}=guardReading(indices);
       if (perfect || defense>incoming.strength || (!indices.length&&!incoming.additional)) return '';
       return 'ガード値不足！ 攻撃 '+incoming.strength.toLocaleString()+' / 防御 '+defense.toLocaleString()+'（能力解決前）';
-    },indices=>battle.validGuardSelection(incoming.options,indices));
+    },indices=>battle.validGuardSelection(incoming.options,indices),signal);
   }
   function chooseAttacker(slot) {
     selected = selected === slot ? null : slot;
@@ -2069,12 +2130,12 @@
     phaseHeader.querySelector('small').textContent=turnNumber
       ? '第'+turnLabel+'ターン/'+(state.turn==='player'?'自分のターン':'相手のターン') : 'ファイト準備';
     document.querySelector('.phase h1').textContent=state.result?'結果':phaseNames[state.phase] || ({setup:'準備',start:'ターン開始',stand:'スタンド',draw:'ドロー'}[state.phase] || state.phase);
-    document.querySelector('.phase span').textContent = mission.character ? mission.character+'とのファイト' : training ? '練習盤面' : mission.title;
+    document.querySelector('.phase span').textContent = onlineFight ? mission.title : mission.character ? mission.character+'とのファイト' : training ? '練習盤面' : mission.title;
     document.querySelector('#battleStatus').textContent = state.result || '前列のユニットを選んでアタック';
-    const playable=!abilityDemo && (training || ready()) && !state.result && state.turn==='player';
-    termButton.hidden=!playable || mission?.abilities===false || !['ride','main','battle'].includes(state.phase);
-    advance.hidden=!playable || !['ride','main','battle'].includes(state.phase);
-    advance.textContent={ride:'ライドをスキップ',main:'メイン終了',battle:'アタック終了'}[state.phase] || '';
+    const playable=onlineFight ? onlineFight.canAct : !abilityDemo && (training || ready()) && !state.result && state.turn==='player';
+    termButton.hidden=!!onlineFight || !playable || mission?.abilities===false || !['ride','main','battle'].includes(state.phase);
+    advance.hidden=!playable || !['ride','main','battle',...(onlineFight?['end']:[])].includes(state.phase);
+    advance.textContent={ride:'ライドをスキップ',main:'メイン終了',battle:'アタック終了',end:'ターン終了'}[state.phase] || '';
     rideButton.hidden=!playable || state.phase!=='ride' || !battle.hasRideOption();
     if(playable && state.phase==='main') document.querySelector('#battleStatus').textContent='カードを選んで能力を使用／手札からコール／リアガードを前後に移動';
     if(playable && state.phase==='ride') document.querySelector('#battleStatus').textContent='ライドするかスキップしてください';
@@ -2174,6 +2235,7 @@
             return;
           }
           if (!selected || slot.startsWith('back')) return;
+          if (onlineFight) return onlineFight.send({type:'attack', from:selected, to:slot, boost:!!selectedBooster});
           const sequence = await resolveAttack(view=>battle.attack(selected,!!selectedBooster,slot,undefined,chooseTrigger,view));
           if (!sequence) return;
           field.querySelectorAll('.chosen,.can-target,.can-boost').forEach(unit=>unit.classList.remove('chosen','can-target','can-boost'));
@@ -2272,7 +2334,7 @@
   }
   document.querySelector('#help').onclick=help;
   document.querySelector('#close').onclick=()=>dialog.close();
-  dialog.onclick=e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();}};
+  dialog.onclick=e=>{if(e.target===dialog&&!dialog.dataset.janken){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();}};
   for (const link of document.querySelectorAll('#return, #learn-return')) {
     link.onclick = event => {
       if (!insideFightViewport) return;
@@ -2284,6 +2346,215 @@
   full.hidden=window.parent!==window||!document.documentElement.requestFullscreen;
   full.onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
   document.addEventListener('fullscreenchange',()=>full.textContent=document.fullscreenElement?'全画面を解除':'全画面にする');
+
+  function setOpponentHud(name, face) {
+    const hud = document.querySelector('.opponent.hud');
+    hud.classList.add('learn-hud');
+    hud.querySelector('b').textContent = name;
+    if (face) {
+      const portrait = new Image();
+      portrait.src = face;
+      portrait.alt = name;
+      hud.append(portrait);
+    }
+  }
+
+  async function startOnlineFight() {
+    const lobby = 'free-fight.html?mode=online';
+    const controls = document.querySelector('.controls');
+    const status = text => { document.querySelector('#battleStatus').textContent = text; };
+    let decision, drawing = false, jankenAcknowledged = false;
+    const code = params.get('room') || '';
+    async function chooseOnline(next, signal) {
+      if (next.stage === 'opening') {
+        const game = next.janken;
+        if (game) {
+          const result = game.result;
+          const text = result ? jankenSummary(result.hands, next.you, result.winner) :
+            '勝った側が先攻です。出す手を選んでください。';
+          signal.addEventListener('abort', () => { if (dialog.open) dialog.close(); }, {once:true});
+          if (result?.winner == null) {
+            const hand = await pickJankenChoice('先攻を決めるじゃんけん', text, FreeFightJanken.hands);
+            return signal.aborted ? null : {type:'janken', round:game.round, hand};
+          }
+          if (!jankenAcknowledged) {
+            await pickJankenChoice('じゃんけんの結果', text, [{label:'手札の引き直しへ', value:true}]);
+            if (signal.aborted) return null;
+            jankenAcknowledged = true;
+          }
+        }
+        const keys = next.players[next.you].piles.hand.map(card => card.key);
+        const selected = await selectHand(keys.map((_, index) => index), indices => '引き直す ' + indices.length + '枚',
+          '手札を確定', true, [], undefined, undefined, signal);
+        return selected && {type:'mulligan', keys:selected.map(index => keys[index])};
+      }
+      const prompt = next.prompt;
+      if (prompt.guard) {
+        const {slot, target, ...guard} = prompt.guard;
+        const selected = await chooseGuard(slot, {...guard, options:prompt.options}, target, signal);
+        return selected && {type:'choose', values:prompt.options.flatMap((option, index) => selected.includes(option.index) ? [index] : [])};
+      }
+      if (prompt.multiple) {
+        const rows = prompt.options.map((option, index) => {
+          const label = document.createElement('label'), check = document.createElement('input');
+          label.className = 'online-guard-option';
+          check.type = 'checkbox';
+          label.append(check, option.label);
+          return {label, check, index};
+        });
+        let values = [];
+        show(prompt.title, '', null, [...rows.map(row => row.label), button('ガードを確定', () => {
+          values = rows.flatMap(row => row.check.checked ? [row.index] : []);
+          dialog.close();
+        })]);
+        signal.addEventListener('abort', () => { if (dialog.open) dialog.close(); }, {once:true});
+        await waitForDetailClose();
+        return signal.aborted ? null : {type:'choose', values};
+      }
+      const options = prompt.options.map((option, index) => ({
+        label:option.label, value:index, card:cards.get(option.id), context:option.context
+      }));
+      signal.addEventListener('abort', () => { if (dialog.open) dialog.close(); }, {once:true});
+      const value = await pickAbilityOption(prompt.title, '', options, prompt.optional ? prompt.skipLabel || '使わない' : null);
+      return signal.aborted ? null : {type:'choose', values:value === undefined || value === null ? [] : [value]};
+    }
+
+    function startDecision(next) {
+      if (decision || !(next.prompt || next.stage === 'opening' && !next.players[next.you].ready)) return;
+      if (next.janken?.submitted && next.janken.result?.winner == null) return;
+      const controller = new AbortController();
+      decision = controller;
+      const run = async () => {
+        try {
+          const action = await chooseOnline(next, controller.signal);
+          if (controller.signal.aborted) return;
+          decision = null;
+          if (action && !await onlineFight.send(action) && !onlineFight.disconnected && onlineFight.state.version === next.version) {
+            startDecision(next);
+          }
+        } catch (error) {
+          status(error.message);
+        } finally {
+          if (decision === controller) decision = null;
+        }
+      };
+      void run();
+    }
+
+    function onlineUpdate(next, previous) {
+      const sameJanken = previous?.janken?.round === next.janken?.round &&
+        previous?.janken?.result?.winner === next.janken?.result?.winner &&
+        previous?.janken?.submitted === next.janken?.submitted;
+      if (previous?.stage === 'opening' && next.stage === 'opening' && decision && sameJanken && !next.players[next.you].ready) {
+        status(next.note);
+        return;
+      }
+      decision?.abort();
+      decision = null;
+      if (drawing) return;
+      render(next.stage === 'opening' ? 'faceDown' : undefined);
+      status(next.note);
+      field.querySelector('.attack-arrow')?.remove();
+      if (next.attack) {
+        const {index, from, to, targets, strength, defense} = next.attack;
+        const side = onlineFight.side(index);
+        drawAttackArrow(side, from, targets || [to]);
+        if (Number.isFinite(strength) && Number.isFinite(defense)) {
+          displayPower(side === 'player' ? {
+            slot:from, targetSlot:to, units:{player:{[from]:strength}, opponent:{[to]:defense}}
+          } : {slot:to, targetSlot:from, units:{player:{[to]:defense}, opponent:{[from]:strength}}});
+        }
+      }
+      renderOnlineChecks();
+      if (next.stage === 'ended') {
+        if (previous?.stage !== 'ended') {
+          const won = next.winner === next.you;
+          void announce(won ? 'WIN' : 'LOSE', won ? 'win' : 'lose')
+            .then(() => show(won ? '勝利' : '敗北', next.note, null, [button('フリーファイトに戻る', exit)]));
+        }
+      } else if (previous?.stage === 'opening' && next.stage === 'playing' && !next.prompt) {
+        drawing = true;
+        void standUpVanguards().catch(() => render()).finally(() => {
+          drawing = false;
+          const current = onlineFight.state;
+          if (current.version !== next.version) onlineUpdate(current, next);
+          else {
+            status(next.note);
+            onlinePhaseControls(next, previous);
+          }
+        });
+      } else {
+        startDecision(next);
+        onlinePhaseControls(next, previous);
+      }
+    }
+
+    function onlinePhaseControls(next, previous) {
+      if (!next.menu) return;
+      const {phase, menu, version} = next;
+      const rides = menu.cards.filter(option => option.type === 'ride');
+      if (phase === 'end' || phase === 'battle' && !menu.attackers.length || phase === 'ride' && !rides.length) {
+        setTimeout(() => {
+          if (onlineFight.state.version === version && onlineFight.canAct) void onlineFight.send({type:'advance'});
+        }, phase === 'end' ? 700 : 0);
+      } else if (phase === 'ride' && (previous?.phase !== 'ride' || !previous.menu) && rides.some(option => option.zone === 'ride')) {
+        openRideChoices(true);
+      }
+    }
+
+    async function exit() {
+      if (onlineFight?.state?.stage !== 'ended' && !confirm('対戦ルームから退出しますか？')) return;
+      if (await onlineFight.leave()) leaveFight(lobby);
+    }
+
+    const connection = FreeFightArena.connect(code, {controls, update:onlineUpdate, status});
+    const [initial, catalog] = await Promise.all([connection.load(), MissionData.cards()]);
+    await FightLandscape.ready('vg', () => leaveFight(lobby));
+    cards = new Map(catalog.map(card => [card.cardId, card.image ? card : {...card, image:backImage, onlineNoArtwork:true}]));
+    cards.set(connection.hidden, {cardId:connection.hidden, name:'裏向きのカード', image:backImage});
+    const format = LearnFormats.get(initial.format);
+    if (!format.useRideDeck) await hideRideDeckZone();
+    mission = {title:'フリーファイト（能力あり）', freeFight:true, learnRules:format};
+    battle = connection.board;
+    onlineFight = connection;
+    document.title = 'オンラインフリーファイト | ヴァンガード';
+    board.setAttribute('aria-label', 'オンラインフリーファイトの盤面');
+    board.hidden = false;
+    setOpponentHud(initial.players[1 - initial.you].name);
+    document.querySelector('.player.hud b').textContent = initial.players[initial.you].name;
+    document.querySelector('#learning-data').hidden = true;
+    const back = document.querySelector('#return');
+    back.href = lobby;
+    back.textContent = 'ルームから退出';
+    back.onclick = event => { event.preventDefault(); void exit(); };
+    const guide = document.querySelector('#help');
+    guide.textContent = '遊び方';
+    guide.onclick = () => show('遊び方', '手札を選んでライドやコールをします。アタックは自分のユニット、相手の前列の順に選びます。能力やガードで選択が必要な時は、画面に選択肢が表示されます。', null);
+    connection.start(initial);
+  }
+
+  function renderOnlineChecks() {
+    field.querySelectorAll('.online-zone-card').forEach(node => node.remove());
+    for (const [side, direction] of [['player', 1], ['opponent', -1]]) {
+      const who = battle.state[side];
+      for (const [list, label, x, y] of [[who.guardian, 'ガーディアン', 16, 7], [who.reveal, 'チェック', 33, -6]]) {
+        if (!list.length) continue;
+        const preview = button('', () => showCardChoices(label,
+          list.map(id => cardChoice(cards.get(id), cards.get(id)?.name || label, () => details(cards.get(id))))));
+        preview.className = 'online-zone-card board-pile';
+        preview.style.left = 50 + x * direction + '%';
+        preview.style.top = 50 + y * direction + '%';
+        preview.style.setProperty('--facing', direction === 1 ? '0deg' : '180deg');
+        const image = new Image();
+        image.src = cards.get(list.at(-1))?.image || backImage;
+        image.alt = label;
+        const caption = document.createElement('span');
+        caption.textContent = label + ' ' + list.length + '枚';
+        preview.append(image, caption);
+        field.append(preview);
+      }
+    }
+  }
 
   function startAbilityDemo() {
     const zone = document.querySelector('#ability-demo-zone');
@@ -2519,6 +2790,14 @@
       startAbilityDemo();
       return;
     }
+    if (params.get('free') === 'online') {
+      try { await startOnlineFight(); }
+      catch (error) {
+        show('対戦ルームを開けません', error.message, null,
+          [button('フリーファイトに戻る', () => leaveFight('free-fight.html?mode=online'))]);
+      }
+      return;
+    }
     if (params.get('free') === 'npc') {
       learnReturn = 'free-fight.html?mode=npc';
       document.title = 'フリーファイト | NPC対戦';
@@ -2534,7 +2813,7 @@
       cards = new Map(catalog.map(card => [card.cardId, card]));
       mission = {id:'free-npc', freeFight:true, learnRules:rules, ...selection};
       board.setAttribute('aria-label', 'フリーファイトの盤面');
-      document.querySelector('.opponent.hud b').textContent = mission.character;
+      setOpponentHud(mission.character, LearnFight.portrait(mission.character));
       document.querySelector('.phase small').textContent = rules.label;
       const back = document.querySelector('#return');
       back.href = learnReturn;
@@ -2542,7 +2821,7 @@
       const guide = document.querySelector('#help');
       guide.textContent = '遊び方';
       guide.onclick = () => show('遊び方', '手札を選んでライドやコール。攻撃する時は自分の前列、相手の前列の順に選びます。', null);
-      FreeFightChat.npc(mission.character);
+      FreeFightChat.npc(mission.character, document.querySelector('.controls'));
       await begin(false, false);
       return;
     }
@@ -2586,12 +2865,7 @@
       cards=new Map(catalog.map(card=>[card.cardId,card]));
       mission=await LearnFight.choose(decks,cards,format);
       missionStories[mission.id]=mission.story;
-      const hud=document.querySelector('.opponent.hud');
-      hud.classList.add('learn-hud');
-      hud.querySelector('b').textContent=mission.character;
-      if (mission.face) {
-        const portrait=new Image();portrait.src=mission.face;portrait.alt=mission.character;hud.append(portrait);
-      }
+      setOpponentHud(mission.character, mission.face);
       document.querySelector('.phase small').textContent=format.label;
       document.querySelector('#help').textContent='遊び方';
       document.querySelector('#help').onclick=()=>show('遊び方','手札を選んでライドやコール。メインフェイズでは能力を使用できるカードをクリックして発動します。攻撃する時は自分の前列、相手の前列の順に選びます。',null);
