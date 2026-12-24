@@ -22,7 +22,7 @@ const decks = 'VGデッキ作成/';
 const catalog = 'VGカードリスト/';
 const view = [
   missions + 'free-fight.css', missions + 'free-fight-chat.css', missions + 'free-fight-chat.js',
-  missions + 'free-fight-decks.js', missions + 'free-fight-table.js', missions + 'free-fight.js',
+  missions + 'free-fight-decks.js', missions + 'free-fight.js',
   missions + 'learn-fight.js', missions + 'learn-formats.js', missions + 'learn-dialogue.js', missions + 'mission-data.js',
   decks + 'VG-Deck-rules.js', decks + 'VG-Deck-store.js', decks + 'VG-Recipe-store.js', decks + 'VG-template-store.js',
   catalog + 'card-metadata.js', 'assets/card-catalog.js'

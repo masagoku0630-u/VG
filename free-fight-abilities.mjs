@@ -151,6 +151,15 @@ export function createOnlineAbilities(engine, catalog) {
     const checks = {player:[], opponent:[]};
     const announcements = [];
     const note = text => { announcements.push(text); };
+    // 回答後は同じ処理をやり直すので、公開済みの演出にも同じ番号を割り当てる。
+    const history = room.automatic.presentation || [];
+    const firstCue = previous?.firstCue ?? (history.at(-1)?.seq || 0) + 1;
+    const cues = [];
+    function cue(type, data = {}) {
+      const seq = firstCue + cues.length;
+      cues.push({seq, type, ...data});
+      return seq;
+    }
     const choiceLabel = option => option.label || (option.slot && circleNames[option.slot]) || cardName(option.id);
 
     async function choose(side, title, options, settings = {}) {
@@ -190,6 +199,8 @@ export function createOnlineAbilities(engine, catalog) {
       const events = Events.consume(state, resolved);
       state.skillMotions = [];
       if (resolved) {
+        cue('skill', {side:rule.side, id:rule.id, slot:rule.slot, event:rule.event, title:rule.title,
+          divine:rule.divine || rule.program?.divine, phantom:rule.program?.phantom || rule.text?.startsWith('【ファントムスキル】')});
         note(cardName(rule.id) + 'の能力を解決しました。');
         await Events.dispatch(battle, rule, events, {skillEvent, entryAbilities, riddenAbilities, effectDamage});
       }
@@ -251,8 +262,28 @@ export function createOnlineAbilities(engine, catalog) {
     const trigger = async (card, purpose, slots, side) =>
       (await choose(side, card.name + ' ・ ' + purpose, slots.map(slot => ({slot, id:state[side].field[slot]}))))?.slot;
     const callbacks = {
-      twoPlayers:true, skill:skillEvent, guardianAbilities:ctx => skillEvent('guardianEnter', ctx),
+      twoPlayers:true,
+      async skill(event, ctx) {
+        if (event === 'attack') {
+          const {side, slot, targetSlot, otherTargets, attackerId} = ctx;
+          cue('attack', {side, slot, targetSlot, otherTargets, attackerId});
+        }
+        if (event === 'battleEnd') {
+          const banner = ctx.boostSlot && skills.available('boostEnd', {...ctx, slot:ctx.boostSlot}).length > 0;
+          cue('attackEnd', {banner:!!banner});
+        }
+        await skillEvent(event, ctx);
+      },
+      guardianAbilities:ctx => skillEvent('guardianEnter', ctx),
       playBlitz:execute,
+      boost: (side, slot) => cue('boost', {side, slot}),
+      guard({guardians, guardIndices, guardSources, defendingSide, declared, guarded}) {
+        cue('guard', {guardians:[...guardians], guardIndices:[...guardIndices], side:defendingSide, declared, guarded,
+          sources:guardSources.map(({source, slot, index}) => ({source, slot, index}))});
+      },
+      guardResult:blocked => cue('guardResult', {blocked:!!blocked}),
+      retire:({side, id, from}) => cue('toDrop', {side, id, zone:'field', slot:from}),
+      heal:(side, index, id) => cue('toDrop', {side, id, zone:'damage', index}),
       async chooseGuards(slot, incoming, target, side) {
         const chosen = await choose(side, (incoming.additional ? '追加ガード' : 'ガード') + ' ・ ' +
           circleNames[target] + '（アタック ' + incoming.strength + ' / 防御 ' + incoming.defense + '）',
@@ -282,10 +313,12 @@ export function createOnlineAbilities(engine, catalog) {
         const side = who === state.player ? 'player' : 'opponent';
         return (await choose(side, '回復するダメージを選択', who.damage.map((id, index) => ({id, index}))))?.index;
       },
-      async reveal({id, label, side}, apply) {
-        checks[side].push(id);
-        note(label + ' ・ ' + cardName(id));
-        await apply();
+      async reveal(data, apply) {
+        checks[data.side].push(data.id);
+        note(data.label + ' ・ ' + cardName(data.id));
+        const check = cue('check', data);
+        const {reading, damageIndex} = await apply();
+        cue('checkResult', {check, id:data.id, side:data.side, reading, damageIndex});
       }
     };
 
@@ -295,6 +328,7 @@ export function createOnlineAbilities(engine, catalog) {
 
     async function nextPhase(phase) {
       state.phase = phase;
+      cue('phase', {phase, side:state.turn});
       if (phase === 'ride') {
         battle.chargeTurnEnergy(state.turn);
         await skillEvent('rideStart', {side:state.turn});
@@ -305,7 +339,11 @@ export function createOnlineAbilities(engine, catalog) {
 
     async function startTurn(side) {
       state.turnNumber = (state.turnNumber || 0) + 1;
+      const rested = [...state[side].rested];
       battle.standForTurn(side);
+      cue('turn', {side, stood:rested.filter(slot => !state[side].rested.has(slot))});
+      const id = state[side].deck[0];
+      if (id) cue('draw', {side, id});
       battle.drawForTurn(side);
       if (!state.result) await nextPhase(state.activeExtra?.skip.includes('ride') ? 'battle' : 'ride');
     }
@@ -347,8 +385,12 @@ export function createOnlineAbilities(engine, catalog) {
         if (fromDeck && !discard && !skills.rideDiscardFree(who, id)) return;
         const previous = who.field[target], dropIndex = who.drop.length;
         requireValid(ride ? battle.ride(cardIndex, fromDeck, discard?.index) : battle.call(cardIndex, target), 'このカードは配置できません。');
+        if (discard) cue('toDrop', {side, id:discard.id, zone:'hand', index:discard.index});
+        if (!ride && previous) cue('toDrop', {side, id:previous, zone:'field', slot:target});
+        cue('place', {side, id, slot:target, zone:fromDeck ? 'ride' : 'hand', index:cardIndex});
         note(cardName(id) + (ride ? 'にライド' : 'をコール'));
         if (ride) {
+          if (state.lastPersona && who.deck.length) cue('draw', {side, id:who.deck[0]});
           battle.drawForPersona();
           const event = state.rideDiscard;
           if (event) {
@@ -415,9 +457,10 @@ export function createOnlineAbilities(engine, catalog) {
       room.automatic.board = boardOf(battle, checks, announcements);
     } catch (error) {
       if (!(error instanceof BattleInput)) throw error;
-      room.automatic.pending = {command, answers, randomValues, prompt:error.prompt};
+      room.automatic.pending = {command, answers, randomValues, prompt:error.prompt, firstCue};
       room.automatic.board = error.board;
     }
+    room.automatic.presentation = [...history.filter(event => event.seq < firstCue), ...cues].slice(-96);
     const {board, pending} = room.automatic;
     Object.assign(room, {turn:board.turn, turnNumber:board.turnNumber, attack:board.attack, phase:board.phase});
     room.note = pending ? room.seats[pending.prompt.index].name + 'の選択を待っています。' :

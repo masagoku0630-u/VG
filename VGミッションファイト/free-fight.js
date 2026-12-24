@@ -5,15 +5,13 @@
   const initialCode = normalizeCode(params.get('room') || '');
   const hosted = document.body.hasAttribute('data-hosted-online');
   const online = hosted || params.get('mode') === 'online' || Boolean(initialCode);
-  const {request, watch, tokenKey:roomTokenKey, validCode} = FreeFightConnection;
+  const {request, tokenKey:roomTokenKey, validCode} = FreeFightConnection;
   const form = $('setup-form'), status = $('setup-status'), format = $('format');
   const start = $('start'), name = $('player-name'), codeInput = $('room-code');
   const entry = $('online-entry'), passcodeForm = $('passcode-form');
-  const roomStatus = $('room-status'), chatStatus = $('chat-status');
-  const chatInput = $('chat-message'), chatForm = $('chat-form');
-  let cards, decks = [], table, code, token, state, watcher;
+  let decks = [];
   let working = false, available = !online, unavailable = [], deckError = '';
-  let failed = false, reconnecting = false, intent = '', requestedCode = '';
+  let intent = '', requestedCode = '';
 
   $('mode-' + (online ? 'online' : 'npc')).setAttribute('aria-current', 'page');
   $('setup-title').textContent = online ? 'オンライン対戦の準備' : 'NPC対戦の準備';
@@ -104,78 +102,11 @@
     check();
   }
 
-  function watchStatus() {
-    if (failed) return;
-    roomStatus.textContent = reconnecting ? '接続が切れました。再接続中…' : state.note;
-  }
-
-  function accept(next) {
-    if (state && next.revision < state.revision) return;
-    state = next;
-    if (next.abilities && next.players.length === 2) {
-      const arena = new URL('VG-mission.html', location.href);
-      arena.search = new URLSearchParams({free:'online', room:code});
-      watcher?.abort();
-      location.replace(arena);
-      return;
-    }
-    watchStatus();
-    $('invite').hidden = state.stage !== 'waiting';
-    $('table').hidden = state.players.length < 2;
-    table.update(state);
-    FreeFightChat.render($('chat-log'), state.chat);
-    if (state.stage === 'ended' && state.players.length === 1) $('table').hidden = true;
-  }
-
-  function observe(signal) {
-    return watch(code, token, signal, {
-      revision:() => state.revision,
-      update(latest) {
-        reconnecting = false;
-        accept(latest);
-      },
-      reconnect() {
-        reconnecting = true;
-        watchStatus();
-      },
-      lost(error) {
-        failed = true;
-        roomStatus.textContent = error.message;
-        chatInput.disabled = chatForm.querySelector('button').disabled = true;
-        $('table').inert = true;
-      }
-    });
-  }
-
-  function handleRoom(connection) {
-    code = connection.code;
-    token = connection.token;
+  function openArena({code, token}) {
     sessionStorage.setItem(roomTokenKey(code), token);
-    const roomPage = new URL(location.href);
-    roomPage.search = new URLSearchParams({mode:'online', room:code}).toString();
-    history.replaceState(null, '', roomPage);
-    $('invite-code').value = code;
-    $('setup').hidden = true;
-    $('room').hidden = false;
-    $('room-title').textContent = 'オンライン対戦 ・ ' + LearnFormats.get(connection.state.format).label +
-      (connection.state.abilities ? ' ・ 能力あり' : '');
-    table = FreeFightTable.create($('board'), cards, send);
-    accept(connection.state);
-    if (state.abilities && state.players.length === 2) return;
-    watcher = new AbortController();
-    void observe(watcher.signal);
-  }
-
-  async function send(action) {
-    if (failed || working) return;
-    working = true;
-    try {
-      accept(await request(code + '/action', {auth:token, payload:{...action, version:state.version}}));
-    } catch (error) {
-      roomStatus.textContent = error.message;
-    } finally {
-      working = false;
-    }
+    const arena = new URL('VG-mission.html', location.href);
+    arena.search = new URLSearchParams({free:'online', room:code});
+    location.replace(arena);
   }
 
   async function enter() {
@@ -186,7 +117,7 @@
     try {
       const path = intent === 'join' ? requestedCode + '/join' : 'create';
       const connection = await request(path, {payload:{name:name.value, deck:FreeFightDecks.onlineDeck(selected('own'))}});
-      handleRoom(connection);
+      openArena(connection);
     } catch (error) {
       working = false;
       check();
@@ -243,7 +174,7 @@
     if (!input.files[0]) return;
     try {
       await VGDeckStore.importFile(input.files[0]);
-      ({cards, decks, unavailable} = await FreeFightDecks.load());
+      ({decks, unavailable} = await FreeFightDecks.load());
       update();
       status.textContent = 'デッキをこのブラウザに取り込みました。';
     } catch (error) {
@@ -253,63 +184,13 @@
     }
   };
 
-  $('copy-invite').onclick = async () => {
-    try {
-      await navigator.clipboard.writeText(code);
-      roomStatus.textContent = 'パスコードをコピーしました。';
-    } catch {
-      $('invite-code').select();
-      roomStatus.textContent = '選択したパスコードをコピーして相手に伝えてください。';
-    }
-  };
-  $('toggle-room-chat').onclick = event => {
-    const panel = $('room-chat');
-    panel.hidden = !panel.hidden;
-    event.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
-    if (!panel.hidden) chatInput.focus();
-  };
-  chatForm.onsubmit = async event => {
-    event.preventDefault();
-    const message = chatInput.value.trim();
-    if (!message || failed) return;
-    const sendButton = chatForm.querySelector('button');
-    if (sendButton.disabled) return;
-    sendButton.disabled = true;
-    try {
-      accept(await request(code + '/action', {auth:token, payload:{type:'chat', message}}));
-      if (chatInput.value.trim() === message) chatInput.value = '';
-      chatStatus.textContent = '';
-    } catch (error) {
-      chatStatus.textContent = error.message;
-    } finally {
-      sendButton.disabled = failed;
-    }
-  };
-  $('leave-room').onclick = async event => {
-    const leave = event.currentTarget;
-    if (!failed && ['opening', 'playing'].includes(state.stage) && !confirm('対戦中のルームから退出しますか？')) return;
-    leave.disabled = true;
-    try {
-      if (!failed && state.stage !== 'ended') await request(code + '/action', {auth:token, payload:{type:'leave'}});
-    } catch (error) {
-      if (![401, 404].includes(error.status)) {
-        roomStatus.textContent = error.message;
-        leave.disabled = false;
-        return;
-      }
-    }
-    watcher?.abort();
-    sessionStorage.removeItem(roomTokenKey(code));
-    location.assign('?mode=online');
-  };
-
   (async () => {
     const [data, service] = await Promise.allSettled([
       FreeFightDecks.load(),
       online ? request('health', {signal:AbortSignal.timeout(5000)}) : null
     ]);
     available = !online || service.status === 'fulfilled' && service.value.online === true;
-    if (data.status === 'fulfilled') ({cards, decks, unavailable} = data.value);
+    if (data.status === 'fulfilled') ({decks, unavailable} = data.value);
     else {
       deckError = data.reason.message;
       status.textContent = 'デッキを読み込めませんでした。' + deckError;
@@ -325,8 +206,8 @@
       const saved = sessionStorage.getItem(roomTokenKey(initialCode));
       if (saved) {
         try {
-          const state = await request(initialCode, {auth:saved, signal:AbortSignal.timeout(8000)});
-          handleRoom({code:initialCode, token:saved, state});
+          await request(initialCode, {auth:saved, signal:AbortSignal.timeout(8000)});
+          openArena({code:initialCode, token:saved});
           return;
         } catch (error) {
           if (error.status !== 401) throw error;

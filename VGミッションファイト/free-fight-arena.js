@@ -9,8 +9,8 @@ const FreeFightArena = (() => {
     return Array.isArray(pile) ? pile.map(card => card.id || hidden) : Array(pile || 0).fill(hidden);
   }
 
-  function boardSide(player) {
-    const {piles} = player;
+  function boardSide(player = {}) {
+    const {piles = {}, energy = 0} = player;
     const field = {}, power = {}, critical = {}, rested = new Set(), locked = new Set(), friends = new Set();
     for (const slot of slots) {
       const card = piles[slot]?.[0];
@@ -28,7 +28,7 @@ const FreeFightArena = (() => {
     }
     const down = zone => new Set((piles[zone] || []).flatMap((card, index) => card.down ? [index] : []));
     return {
-      ...zones, field, power, critical, rested, locked, friends, energy:player.energy,
+      ...zones, field, power, critical, rested, locked, friends, energy,
       generator:piles.crest?.[0]?.id, rideDeck:cardIds(piles.ride), damageDown:down('damage'), bindDown:down('bind'),
       order:(piles.order || []).map(card => ({cardId:card.id || hidden, rested:card.rest, faceDown:card.down})),
       markers:player.markers, infiniteMarkers:player.infiniteMarkers, gifts:player.gifts || [],
@@ -77,12 +77,13 @@ const FreeFightArena = (() => {
         status(next.note);
         return;
       }
+      const result = next.winner == null ? 'ルーム終了' : next.winner === next.you ? '勝利' : '敗北';
       board.state = {
         player:boardSide(next.players[next.you]), opponent:boardSide(next.players[1 - next.you]),
         turn:next.turn === next.you ? 'player' : 'opponent',
         turnNumber:next.turnNumber,
         phase:next.phase || 'setup',
-        result:next.stage === 'ended' ? (next.winner === next.you ? '勝利' : '敗北') : ''
+        result:next.stage === 'ended' ? result : ''
       };
       update(next, previous);
     }
@@ -98,7 +99,7 @@ const FreeFightArena = (() => {
         .map(rule => ({...rule, title:rule.label, onlineIndex:rule.index, event:'main'})),
       async load() {
         const initial = await request(code, {auth:token, signal:AbortSignal.timeout(8000)});
-        if (!initial.abilities || initial.players.length < 2) throw Error('ルームの準備ができていません。');
+        if (!initial.abilities) throw Error('このルームは現在の盤面に対応していません。ルームを作り直してください。');
         return initial;
       },
       start(initial) {

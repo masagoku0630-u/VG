@@ -5,8 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="free-fight-service" content="https://vg-free-fight-server.classicaloes64.chatgpt.site/free-fight-api/">
   <title>フリーファイト | ヴァンガード</title>
-  <link rel="stylesheet" href="free-fight.css">
-  <link rel="stylesheet" href="free-fight-chat.css">
+  <link rel="stylesheet" href="free-fight.css?v=shared-board">
   <script src="../assets/card-catalog.js?v=revalidate-on-reload" data-card-folder="../VGカードリスト/"></script>
 </head>
 <body class="free-fight">
@@ -63,45 +62,6 @@
         </div>
       </form>
     </section>
-    <section id="room" hidden aria-label="オンライン対戦ルーム">
-      <div class="room-heading free-panel">
-        <div>
-          <h2 id="room-title">オンライン対戦</h2>
-          <p id="room-status" role="status"></p>
-        </div>
-        <div class="free-actions">
-          <button id="leave-room" type="button">退出する</button>
-        </div>
-      </div>
-      <div id="invite" class="free-panel" hidden>
-        <label>パスコード<input id="invite-code" type="text" readonly></label>
-        <button id="copy-invite" type="button">パスコードをコピー</button>
-        <p>相手にパスコードを伝え、「パスコードで参加」から入力してもらってください。</p>
-      </div>
-      <div class="free-actions room-chat-actions">
-        <button id="toggle-room-chat" type="button" aria-controls="room-chat" aria-expanded="false">チャット</button>
-      </div>
-      <div class="online-layout">
-        <div id="table" class="free-panel" hidden>
-          <details class="table-help">
-            <summary>オンライン対戦の操作方法</summary>
-            <p>カードを選ぶと、ライド・コール・オーダーなど、その時に使える操作が表示されます。</p>
-            <p>ガードや能力の対象を選ぶ場面では、選択肢が表示されます。ドライブチェック、ダメージ、実装済みのカード能力は対戦エンジンが処理します。</p>
-          </details>
-          <div id="board"></div>
-        </div>
-        <aside class="free-panel free-chat" id="room-chat" aria-labelledby="chat-title" hidden>
-          <h3 id="chat-title">チャット</h3>
-          <ol id="chat-log" role="log" aria-labelledby="chat-title"></ol>
-          <form id="chat-form">
-            <label class="free-visually-hidden" for="chat-message">メッセージ</label>
-            <input id="chat-message" maxlength="300" required autocomplete="off" placeholder="メッセージを入力">
-            <button type="submit">送信</button>
-          </form>
-          <p id="chat-status" role="status"></p>
-        </aside>
-      </div>
-    </section>
   </main>
   <script src="../VGカードリスト/card-metadata.js"></script>
   <script src="../VGデッキ作成/VG-Deck-rules.js"></script>
@@ -114,8 +74,6 @@
   <script src="learn-fight.js?v=current-deck-size"></script>
   <script src="free-fight-decks.js"></script>
   <script src="free-fight-connection.js"></script>
-  <script src="free-fight-chat.js"></script>
-  <script src="free-fight-table.js?v=abilities"></script>
-  <script src="free-fight.js?v=shared-arena"></script>
+  <script src="free-fight.js?v=shared-board"></script>
 </body>
 </html>

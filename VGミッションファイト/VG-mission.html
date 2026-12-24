@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="free-fight-service" content="https://vg-free-fight-server.classicaloes64.chatgpt.site/free-fight-api/">
   <title>ミッションファイト | ヴァンガード</title>
-  <link rel="stylesheet" href="VG-mission.css?v=online-arena">
+  <link rel="stylesheet" href="VG-mission.css?v=shared-board">
   <link rel="stylesheet" href="../assets/fight-landscape.css?v=mobile-landscape">
   <link rel="stylesheet" href="free-fight-chat.css?v=dialog">
 <script src="../assets/card-catalog.js?v=revalidate-on-reload" data-card-folder="../VGカードリスト/"></script></head>
@@ -32,7 +32,13 @@
     </div>
     <div class="opponent hud"><b>OPPONENT</b><span>DAMAGE <strong>0 / 6</strong>　手札 0</span></div>
     <div class="fight-sidebar">
-      <nav class="controls" aria-label="盤面操作"><button id="mission-retry" type="button" hidden>もう一度</button><button
+      <nav class="controls" aria-label="盤面操作">
+        <div id="online-room-invite" hidden>
+          <label for="online-room-code">パスコード</label>
+          <input id="online-room-code" type="text" readonly>
+          <button id="online-room-copy" type="button">コピー</button>
+        </div>
+        <button id="mission-retry" type="button" hidden>もう一度</button><button
           id="ride-action" hidden>ライドする</button><button id="term-action" hidden>用語の処理を実行</button><button
           id="phase-next" hidden></button><button id="inspect-mode"
           disabled>能力を見る（E）</button><button id="learning-data">NPCの学習データ</button><button
@@ -147,9 +153,9 @@
   <script src="free-fight-decks.js"></script>
   <script src="free-fight-chat.js?v=dialog"></script>
   <script src="free-fight-connection.js"></script>
-  <script src="free-fight-arena.js"></script>
+  <script src="free-fight-arena.js?v=shared-board"></script>
   <script src="free-fight-janken.js"></script>
-  <script src="VG-mission.js?v=free-janken"></script>
+  <script src="VG-mission.js?v=online-presentation"></script>
 </body>
 
 </html>

@@ -77,6 +77,11 @@ function view(room, seatIndex) {
     prompt:pending?.prompt.index === seatIndex ? pending.prompt : null,
     menu:!pending && room.stage === 'playing' && room.turn === seatIndex ? board?.menu : null,
     notices:board?.notices || [],
+    presentation:(room.automatic?.presentation || []).map(event => {
+      if (event.type !== 'draw' || event.side === (seatIndex === 0 ? 'player' : 'opponent')) return event;
+      const {id, ...visible} = event;
+      return visible;
+    }),
     players:room.seats.map(({name, piles, ready, energy}, index) => {
       const current = board?.players[index] || {piles, energy};
       return {

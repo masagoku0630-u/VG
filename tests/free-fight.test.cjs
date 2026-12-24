@@ -92,11 +92,13 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   const rules = await fetch(base + '/VG-rule.html').then(response => response.text());
   assert.match(rules, /id="mission-title"[\s\S]+id="free-fight-title"/);
   const lobby = await fetch(base + '/VGミッションファイト/free-fight.html?mode=online').then(response => response.text());
-  assert.match(lobby, /id="chat-form"/);
-  assert.match(lobby, /id="toggle-room-chat"[^>]+aria-expanded="false"/);
-  assert.match(lobby, /id="room-chat"[^>]+hidden/);
+  assert.doesNotMatch(lobby, /free-fight-table|id="room"/);
   const arena = await fetch(base + '/VGミッションファイト/VG-mission.html?free=online').then(response => response.text());
+  const npcArena = await fetch(base + '/VGミッションファイト/VG-mission.html?free=npc').then(response => response.text());
+  assert.equal(arena, npcArena);
   assert.match(arena, /id="field"/);
+  assert.match(arena, /id="online-room-invite" hidden/);
+  assert.match(arena, /free-fight-chat\.js/);
   assert.match(arena, /free-fight-arena\.js/);
   assert.match(arena, /free-fight-janken\.js/);
 
@@ -116,6 +118,26 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   const host = await request('create', {data:{name:'ホスト', deck:deck('DZ-BT14/116')}, status:201});
   const path = host.code;
   assert.match(path, /^[A-HJ-NP-Z2-9]{8}$/);
+  const source = readFileSync(resolve(root, 'VGミッションファイト/free-fight-arena.js'), 'utf8');
+  let roomUpdate, watchUpdate;
+  const client = vm.runInNewContext(source + '\nFreeFightArena', {
+    AbortController, AbortSignal,
+    sessionStorage:{getItem:() => host.token},
+    FreeFightConnection:{
+      validCode:() => true,
+      tokenKey:code => code,
+      request:(url, {auth}) => request(url, {token:auth}),
+      watch(_code, _token, _signal, handler) { watchUpdate = handler.update; }
+    },
+    FreeFightChat:{create:() => ({update() {}})}
+  }).connect(path, {update:state => { roomUpdate = state; }, status() {}});
+  client.start(await client.load());
+  assert.equal(roomUpdate.stage, 'waiting');
+  assert.equal(client.board.state.player.deck.length, 50);
+  assert.equal(client.board.state.opponent.deck.length, 0);
+  assert.equal(client.board.state.opponent.field.vanguard, undefined);
+  assert.equal(client.canAct, false);
+
   const guest = await request(path + '/join', {data:{name:'ゲスト', deck:deck('DZ-BT13/143')}});
   const poll = (seat, since) => request(path + '?since=' + since, {token:seat.token});
   const action = (seat, version, data, status) => request(path + '/action', {token:seat.token, data:{...data, version}, status});
@@ -123,6 +145,9 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   assert.deepEqual(await request(path), {format:'D', stage:'opening'});
   await request(path + '?since=0', {token:'invalid', status:401});
   const opening = await poll(host, host.state.revision);
+  watchUpdate(opening);
+  assert.equal(roomUpdate.stage, 'opening');
+  assert.equal(client.board.state.opponent.field.vanguard, client.hidden);
   assert.equal(opening.players[1].piles.hand, 0);
   assert.equal(opening.players[0].piles.hand.length, 0);
   assert.equal(opening.players[1].piles.ride[0].id, undefined);
@@ -157,6 +182,10 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   assert.equal(playing.abilities, true);
   assert.equal(playing.turn, 1);
   assert.ok(!playing.players[0].piles.hand.some(card => card.key === replaced));
+  assert.deepEqual(playing.presentation.map(cue => cue.type), ['turn', 'draw', 'phase']);
+  assert.equal(playing.presentation.find(cue => cue.type === 'draw').id, undefined);
+  const guestBoard = await request(path, {token:guest.token});
+  assert.equal(guestBoard.presentation.find(cue => cue.type === 'draw').id, 'DZ-BT13/143');
 
   const waitingForChat = poll(guest, playing.revision);
   const chat = await action(host, playing.version, {type:'chat', message:'よろしくお願いします！'});
@@ -213,6 +242,9 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   assert.equal(board.players[firstIndex].piles.damage.length, 1);
   assert.equal(board.players[secondIndex].piles.reveal.length, 1);
   assert.ok(board.notices.some(note => note.includes('ダメージチェック')));
+  assert.deepEqual(board.presentation.filter(cue => cue.type === 'check').map(cue => cue.label),
+    ['ドライブチェック', 'ダメージチェック']);
+  assert.equal(board.presentation.filter(cue => cue.type === 'checkResult').at(-1).damageIndex, 0);
 
   const criticalDeck = deck('D-BT01/063');
   const guardHost = await request('create', {data:{name:'ガード確認A', deck:criticalDeck}, status:201});
@@ -225,16 +257,52 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   await guardAction(0, guardDealt.version, {type:'mulligan', keys:[]});
   let fight = await guardAction(1, guardDealt.version, {type:'mulligan', keys:[]});
   const defender = fight.turn, attacker = 1 - defender;
-  for (const seat of [defender, defender, defender, attacker, attacker]) {
+  for (const seat of [defender, defender, defender, attacker]) {
     fight = await guardAction(seat, fight.version, {type:'advance'});
   }
+  fight = await guardAction(attacker, fight.version, {type:'call', index:0, slot:'frontLeft'});
+  const placed = fight.presentation.at(-1);
+  assert.equal(placed.type, 'place');
+  assert.equal(placed.slot, 'frontLeft');
+  fight = await guardAction(attacker, fight.version, {type:'advance'});
   fight = await guardAction(attacker, fight.version, {type:'attack', from:'vanguard', to:'vanguard'});
   assert.equal(fight.prompt, null);
   assert.equal(fight.waitingFor, defender);
   const guardPrompt = await request(guardHost.code, {token:guardSeats[defender].token});
   assert.match(guardPrompt.prompt.title, /ガード/);
   assert.ok(guardPrompt.prompt.options.every(option => option.id === 'D-BT01/063'));
+  const attackCue = guardPrompt.presentation.at(-1);
+  assert.equal(attackCue.type, 'attack');
   fight = await guardAction(defender, guardPrompt.version, choose([]));
+  const firstCheck = fight.presentation.at(-1);
+  assert.equal(firstCheck.type, 'check');
+  assert.equal(firstCheck.label, 'ドライブチェック');
+  assert.equal(fight.waitingFor, attacker);
+  const chooseVanguard = async () => {
+    const pending = await request(guardHost.code, {token:guardSeats[attacker].token});
+    const option = pending.prompt.options.findIndex(option => option.label === 'ヴァンガード');
+    assert.ok(option >= 0);
+    return guardAction(attacker, pending.version, choose([option]));
+  };
+  fight = await chooseVanguard();
+  fight = await chooseVanguard();
   assert.equal(fight.players[defender].piles.damage.length, 2);
   assert.equal(fight.players[attacker].piles.vanguard[0].criticalValue, 2);
+  assert.deepEqual(fight.presentation.filter(cue => cue.seq <= firstCheck.seq).at(-1), firstCheck);
+  const sequence = fight.presentation.filter(cue => cue.seq >= attackCue.seq);
+  assert.deepEqual(sequence.map(cue => cue.type), [
+    'attack', 'guard', 'check', 'checkResult', 'guardResult',
+    'check', 'checkResult', 'check', 'checkResult', 'attackEnd'
+  ]);
+  assert.equal(sequence[3].check, firstCheck.seq);
+  assert.deepEqual(sequence.filter(cue => cue.type === 'checkResult').slice(1).map(cue => cue.damageIndex), [0, 1]);
+
+  fight = await guardAction(attacker, fight.version, {type:'attack', from:'frontLeft', to:'vanguard'});
+  fight = await guardAction(defender, fight.version, choose([0]));
+  const lastAttack = fight.presentation.findLastIndex(cue => cue.type === 'attack');
+  const block = fight.presentation.slice(lastAttack);
+  assert.deepEqual(block.map(cue => cue.type), ['attack', 'guard', 'guardResult', 'attackEnd']);
+  assert.deepEqual(block[1].guardians, ['D-BT01/063']);
+  assert.equal(block[2].blocked, true);
+  assert.deepEqual((await request(guardHost.code, {token:guardSeats[attacker].token})).presentation.slice(lastAttack), block);
 });

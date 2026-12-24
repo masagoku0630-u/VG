@@ -50,7 +50,6 @@ dialog.skill-activation[open]{display:grid;grid-template-columns:clamp(84px,25vw
 #field{top:50%;left:50%;transform:translate(-50%,-50%);width:var(--battle-field-width);height:auto;aspect-ratio:1360 / 962;max-width:none;max-height:none}
 .battle-background{display:block;width:100%;height:100%;pointer-events:none}
 .online-guard-option{display:flex;align-items:center;gap:.5rem;padding:.35rem}
-.online-zone-card{color:inherit;background:none;border:0}
 #field .unit{width:7.68%;height:15.85%}
 #field .opponent-unit{transform:translate(-50%,-50%) rotate(180deg)}
 @media(max-height:500px) and (orientation:landscape){#field{width:var(--battle-field-width)}}
@@ -88,6 +87,7 @@ dialog.skill-activation[open]{display:grid;grid-template-columns:clamp(84px,25vw
 .check-flight{position:absolute;width:7%;height:14%;z-index:8;pointer-events:none;transform-style:preserve-3d;visibility:hidden}
 .check-flight img{width:100%;height:100%;position:absolute;inset:0;object-fit:contain;backface-visibility:hidden;border-radius:4%}
 .check-flight .check-face{transform:rotateY(180deg)}
+.online-check-card.check-flight{padding:0;border:0;background:none;visibility:visible;pointer-events:auto}
 .board-pile.hidden-pile{width:9%;height:16%;cursor:default}.hidden-pile img{top:50%}
 .guardian-play{position:absolute;left:50%;top:50%;width:12%;height:14%;transform:translate(-50%,-50%);z-index:7;pointer-events:none}
 .guardian-play img{position:absolute;top:50%;height:100%;max-width:100%;object-fit:contain;transform:translate(-50%,-50%) rotate(calc(var(--facing) + 90deg));animation:guard-call .32s ease-out}
@@ -501,6 +501,8 @@ dialog.card-target-picker::backdrop {background:transparent;}
 .fight-sidebar{position:absolute;z-index:6;right:1%;bottom:1%;width:clamp(95px,13vw,200px);max-height:53%;display:flex;flex-direction:column;gap:6px;overflow:auto}
 .arena .fight-sidebar .controls{position:static;width:100%;max-width:none;max-height:none;flex-wrap:nowrap;overflow:visible}
 .fight-sidebar .controls{align-items:stretch}
+#online-room-invite:not([hidden]){display:grid;gap:4px;padding:5px;border:1px solid #8c9e94;border-radius:4px;background:#101c19;font-size:11px}
+#online-room-code{width:100%;padding:4px;border:1px solid #8c9e94;border-radius:3px;background:#06140e;color:#fff;font:700 1.1em ui-monospace,monospace;text-align:center}
 @media (orientation:landscape){
   .arena{--battle-field-width:min(68vw,calc((100dvh - 110px)*1360 / 962))}
 }

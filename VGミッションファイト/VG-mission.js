@@ -343,11 +343,11 @@
       useSelectedHand();
     }
   });
-  async function announce(text, outcome = '', duration = outcome ? 1800 : 780) {
+  async function announce(text, outcome = '', duration = outcome ? 1800 : 780, side = battle.state.turn) {
     const banner=document.querySelector('#phase-banner'), arena=field.closest('.arena');
     const wasInert = arena.inert;
     banner.dataset.outcome=outcome;
-    banner.querySelector('small').textContent=outcome ? 'MISSION RESULT' : battle.state.turn==='player'?'YOUR TURN':'OPPONENT TURN';
+    banner.querySelector('small').textContent=outcome ? 'MISSION RESULT' : side==='player'?'YOUR TURN':'OPPONENT TURN';
     banner.querySelector('strong').textContent=text;
     banner.hidden=false;arena.inert=true;
     try { await new Promise(done=>setTimeout(done,duration)); }
@@ -467,6 +467,7 @@
     face.className = 'check-face';
     flyer.append(back, face);
     field.append(flyer);
+    const wasInert = arena.inert;
     arena.inert = true;
     try {
       await Promise.allSettled([back.decode(), face.decode()]);
@@ -484,7 +485,7 @@
           easing: 'ease-in-out', fill: 'both'}).finished;
     } finally {
       flyer.remove();
-      arena.inert = false;
+      arena.inert = wasInert;
     }
   }
   async function phase(next) {
@@ -655,12 +656,11 @@
   }
   async function placeUnit(index, slot, fromDeck = false, discard, onPlaced) {
     const side = battle.state.turn;
-    const own = side === 'player';
     const ride = slot === 'vanguard';
     const rideFrom = ride ? battle.state[side].field.vanguard : undefined;
     const overwritten=!ride?battle.state[side].field[slot]:null,overwrittenIndex=battle.state[side].drop.length;
     const source = fromDeck
-      ? field.querySelector('img[alt="' + (own ? '自分の' : '相手の') + 'ライドデッキ"]')
+      ? field.querySelector('.hidden-pile[data-side="'+side+'"][data-zone="rideDeck"] img')
       : handCard(side,index);
     const start = source?.getBoundingClientRect();
     const replaced = field.querySelector('[data-unit-side="'+side+'"][data-unit-slot="'+slot+'"] img');
@@ -695,8 +695,13 @@
         ? handCard(side,discard) : replaced, side, 'drop');
     }
     render();
-    const unit = field.querySelector('[data-unit-side="' + side + '"][data-unit-slot="' + slot + '"]');
-    if (!start || !unit || matchMedia('(prefers-reduced-motion: reduce)').matches) return finishPlacement();
+    await animatePlacement(side, slot, start, fieldUnit(side, slot));
+    return finishPlacement();
+  }
+
+  async function animatePlacement(side, slot, start, unit) {
+    if (!start || !unit || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const ride = slot === 'vanguard';
 
     const arena = field.closest('.arena');
     const wasInert = arena.inert;
@@ -710,7 +715,7 @@
     arena.append(flyer);
     arena.inert = true;
     unit.style.visibility = 'hidden';
-    const facing = own ? 0 : 180;
+    const facing = side === 'player' ? 0 : 180;
     const ring = document.createElement('span');
     ring.className = 'summon-ring' + (ride ? ' ride-ring' : '');
 
@@ -742,7 +747,6 @@
       unit.style.visibility = '';
       arena.inert = wasInert;
     }
-    return finishPlacement();
   }
   function mainCardAbilities(slot) {
     if (onlineFight) return onlineFight.abilities(slot);
@@ -1023,10 +1027,10 @@
     }
     return null;
   }
-  async function presentSkillActivation(rule) {
+  async function presentSkillActivation(rule, duration) {
     const card=cards.get(rule.id);
     if (!card) return;
-    const special=rule.divine||rule.program?.divine?'ディヴァインスキル':rule.program?.phantom||rule.text?.startsWith('【ファントムスキル】')?'ファントムスキル':'';
+    const special=rule.divine||rule.program?.divine?'ディヴァインスキル':rule.phantom||rule.program?.phantom||rule.text?.startsWith('【ファントムスキル】')?'ファントムスキル':'';
     const phantom=special==='ファントムスキル';
     const timing={main:'メインフェイズ',attack:'アタック時',unitAttack:'ユニットのアタック時',attacked:'アタックされた時',boost:'ブースト時',enter:'登場時',ridden:'ライドされた時',rideDiscard:'ライドコスト',handDiscard:'手札から捨てられた時',guardianEnter:'ガーディアン登場時',battleStart:'バトルフェイズ開始時',battleEnd:'バトル終了時',vanguardBattleEnd:'ヴァンガードのバトル終了時',boostEnd:'ブーストしたバトル終了時',turnEnd:'ターン終了時'}[rule.event];
     const kind=special || (rule.event==='normalOrder'||rule.event==='blitz'?'オーダー':rule.event==='main'?'起動能力':'自動能力');
@@ -1051,15 +1055,19 @@
     source?.classList.add('skill-source-active');
     if (phantom) source?.classList.add('phantom-source-active');
     board.inert=true;
+    let timer;
     try {
       await new Promise(resolve=>{
         const dismiss=()=>{banner.close();resolve();};
         close.onclick=dismiss;
         banner.addEventListener('cancel',event=>{event.preventDefault();dismiss();},{once:true});
         banner.addEventListener('close',resolve,{once:true});
-        banner.showModal();close.focus();
+        banner.showModal();
+        if (duration) timer = setTimeout(dismiss, duration);
+        else close.focus();
       });
     } finally {
+      clearTimeout(timer);
       source?.classList.remove('skill-source-active','phantom-source-active');banner.remove();board.inert=wasInert;
     }
   }
@@ -1073,8 +1081,8 @@
       face.animate([{transform:'rotate('+from+'deg)'},{transform:'rotate('+to+'deg)'}],
         {duration:rested?280:380,easing:'ease-out'}).finished));
   }
-  async function presentAttack({side, slot, targetSlot,otherTargets=[]}) {
-    const attacker = cards.get(battle.state[side].field[slot]);
+  async function presentAttack({side, slot, targetSlot,otherTargets=[],attackerId}) {
+    const attacker = cards.get(attackerId || battle.state[side].field[slot]);
     if (attacker) document.querySelector('#battleStatus').textContent = attacker.name + 'がアタック';
     drawAttackArrow(side,slot,[targetSlot,...otherTargets]);
     await animateUnitOrientation(side,slot,true);
@@ -1579,11 +1587,7 @@
           transform: 'translate(-50%,-50%) rotate(' + facing + 'deg) rotateY(0deg)'
         };
         // 各プレイヤーの山札と同じ横位置。
-        const end = {
-          left: (50 + direction * 30.9) + '%',
-          top: (50 + direction * (103-45)/962*100) + '%',
-          transform: 'translate(-50%,-50%) rotate(' + (facing-90) + 'deg) rotateY(180deg)'
-        };
+        const end = checkFacePosition(direction);
         flyer.style.visibility = 'visible';
         const motion = flyer.animate([start,end], {
           duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 720,
@@ -1597,20 +1601,7 @@
         if(isTrigger || !hasMore) await finishZoom();
         const {reading,damageIndex}=await applyEffect();
         await displayPower(reading);
-        if (damageIndex !== undefined) {
-          const landing = {
-            ...end,
-            left: (50 - direction * 35.85) + '%',
-            top: (50 + direction * (35.6 + .25 * (20 + damageIndex * 11.5 - 50))) + '%',
-            width: '7.37%'
-          };
-          const slide = flyer.animate([end,landing], {
-            duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 520,
-            easing:'ease-out', fill:'both'
-          });
-          await slide.finished;
-          slide.cancel();
-        }
+        if (damageIndex !== undefined) await landCheck(flyer, direction, damageIndex);
         motion.cancel();
       } finally {
         flyer.remove();
@@ -1619,16 +1610,58 @@
     }
     return {reveal,finish:finishZoom,cancel:cancelZoom};
   }
-  async function* guardAnimation({guardians, guardIndices, guardSources=[], defendingSide, declared, guarded}) {
+  function checkPosition(direction) {
+    return {
+      left:(50 + direction * 30.9) + '%',
+      top:(50 + direction * (103 - 45) / 962 * 100) + '%'
+    };
+  }
+  function checkFacePosition(direction) {
+    return {
+      ...checkPosition(direction),
+      transform:'translate(-50%,-50%) rotate(' + (direction === 1 ? -90 : 90) + 'deg) rotateY(180deg)'
+    };
+  }
+  async function landCheck(flyer, direction, index) {
+    const start = checkFacePosition(direction);
+    const landing = {
+      ...start,
+      left:(50 - direction * 35.85) + '%',
+      top:(50 + direction * (35.6 + .25 * (20 + index * 11.5 - 50))) + '%',
+      width:'7.37%'
+    };
+    const slide = flyer.animate([start, landing], {
+      duration:matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 520,
+      easing:'ease-out', fill:'both'
+    });
+    try { await slide.finished; }
+    finally { slide.cancel(); }
+  }
+  function guardianPresentation(side) {
+    const guard = document.createElement('div');
+    guard.className = 'guardian-play';
+    guard.style.setProperty('--facing', side === 'player' ? '0deg' : '180deg');
+    return guard;
+  }
+  function guardianCard(id, index, count) {
+    const img = new Image();
+    const card = cards.get(id);
+    img.src = card?.image || backImage;
+    img.alt = card?.name || 'ガーディアン';
+    const spacing = Math.min(field.clientHeight * .14, field.clientWidth * .85 / count);
+    img.style.height = spacing + 'px';
+    img.style.left = 'calc(50% + ' + ((index - (count - 1) / 2) * spacing) + 'px)';
+    return img;
+  }
+  async function* guardAnimation({guardians, guardIndices, guardSources=[], defendingSide, declared, guarded, animateDefeated=true}) {
     const arena = field.closest('.arena');
     const wasInert = arena.inert;
     arena.inert = true;
-    const guard = document.createElement('div');
+    const guard = guardianPresentation(defendingSide);
     displayPower(declared);
-    guard.className = 'guardian-play';
-    guard.style.setProperty('--facing', defendingSide === 'player' ? '0deg' : '180deg');
     const status = document.querySelector('#battleStatus');
     const pause = ms => new Promise(done => setTimeout(done, ms));
+    const hiddenSources = new Map();
     try {
       if (guardians.length) {
         if(mission?.learn && defendingSide==='opponent') await LearnFight.coach(mission,'初ガード');
@@ -1637,12 +1670,7 @@
         field.append(guard);
         displayPower(guarded);
         for (const [i,id] of guardians.entries()) {
-          const img = new Image();
-          img.src = cards.get(id).image;
-          img.alt = cards.get(id).name;
-          const spacing=Math.min(field.clientHeight*.14, field.clientWidth*.85/guardians.length);
-          img.style.height=spacing+'px';
-          img.style.left='calc(50% + '+((i-(guardians.length-1)/2)*spacing)+'px)';
+          const img = guardianCard(id, i, guardians.length);
           guard.append(img);
           const origin=guardSources[i];
           const source = origin?.sourceElement || (origin?.source==='field' ? field.querySelector('[data-unit-side="'+defendingSide+'"][data-unit-slot="'+origin.slot+'"]') : handCard(defendingSide,guardIndices[i]));
@@ -1652,7 +1680,10 @@
             const to = img.getBoundingClientRect();
             const dx = from.left + from.width/2 - to.left - to.width/2;
             const dy = from.top + from.height/2 - to.top - to.height/2;
-            if(source?.isConnected)source.style.visibility = 'hidden';
+            if (source?.isConnected && !hiddenSources.has(source)) {
+              hiddenSources.set(source, source.style.visibility);
+              source.style.visibility = 'hidden';
+            }
             img.animate([{translate:dx+'px '+dy+'px'},{translate:'0px 0px'}],{duration:320,easing:'ease-out'});
           }
         }
@@ -1681,12 +1712,13 @@
       }
       yield;
       const target = defendingSide === 'opponent' ? declared.targetSlot : declared.slot;
-      if (target !== 'vanguard' && !battle.state[defendingSide].field[target]) {
+      if (animateDefeated && target !== 'vanguard' && !battle.state[defendingSide].field[target]) {
         const defeated = field.querySelector('[data-unit-side="'+defendingSide+'"][data-unit-slot="'+target+'"] img');
         await moveToZone(battle.state[defendingSide].drop.at(-1), defeated, defendingSide, 'drop');
       }
 
     } finally {
+      for (const [source, visibility] of hiddenSources) source.style.visibility = visibility;
       guard.remove();
       arena.inert = wasInert;
     }
@@ -2363,7 +2395,12 @@
     const lobby = 'free-fight.html?mode=online';
     const controls = document.querySelector('.controls');
     const status = text => { document.querySelector('#battleStatus').textContent = text; };
-    let decision, drawing = false, jankenAcknowledged = false;
+    const opponentName = document.querySelector('.opponent.hud b');
+    const invite = document.querySelector('#online-room-invite');
+    const passcode = document.querySelector('#online-room-code');
+    const checks = createCheckPresentation();
+    let decision, shown, guard, lastCue = 0;
+    let presenting = false, stoodUp = false, jankenAcknowledged = false;
     const code = params.get('room') || '';
     async function chooseOnline(next, signal) {
       if (next.stage === 'opening') {
@@ -2441,7 +2478,184 @@
       void run();
     }
 
-    function onlineUpdate(next, previous) {
+    function onlineSide(side) {
+      return onlineFight.side(side === 'player' ? 0 : 1);
+    }
+
+    function onlineReading(reading) {
+      if (!reading || onlineFight.state.you === 0) return reading;
+      return {...reading, slot:reading.targetSlot, targetSlot:reading.slot,
+        units:{player:reading.units.opponent, opponent:reading.units.player}};
+    }
+
+    function cueSource(side, zone, index, slot) {
+      if (zone === 'field') return fieldUnit(side, slot)?.querySelector('.unit-face');
+      if (zone === 'deck' || zone === 'ride') {
+        const pile = zone === 'ride' ? 'rideDeck' : zone;
+        return field.querySelector('.hidden-pile[data-side="'+side+'"][data-zone="'+pile+'"] img');
+      }
+      if (zone === 'damage') return field.querySelector('.board-pile.damage[data-side="'+side+'"] img[data-pile-index="'+index+'"]');
+      return handCard(side, index);
+    }
+
+    async function playPlacement(cue, side) {
+      const card = cards.get(cue.id);
+      if (!card) return;
+      const start = cueSource(side, cue.zone, cue.index)?.getBoundingClientRect();
+      const unit = document.createElement('div');
+      unit.className = side === 'player' ? 'unit' : 'unit opponent-unit';
+      unit.dataset.unitSide = side;
+      unit.dataset.unitSlot = cue.slot;
+      unit.dataset.cardId = cue.id;
+      const direction = side === 'player' ? 1 : -1;
+      const [x,y] = positions[cue.slot];
+      unit.style.left = (680 + direction * (x - 480)) / 1360 * 100 + '%';
+      unit.style.top = (481 + direction * (y - 45)) / 962 * 100 + '%';
+      const image = new Image();
+      image.className = 'unit-face';
+      image.src = card.image;
+      image.alt = card.name;
+      const power = document.createElement('span'), critical = document.createElement('span');
+      power.className = 'power';
+      critical.className = 'critical-badge';
+      power.hidden = critical.hidden = true;
+      unit.append(image, power, critical);
+      fieldUnit(side, cue.slot)?.remove();
+      field.append(unit);
+      await animatePlacement(side, cue.slot, start, unit);
+    }
+
+    async function playCheckResult(cue, side) {
+      await displayPower(onlineReading(cue.reading));
+      if (cue.damageIndex === undefined) return;
+      const direction = side === 'player' ? 1 : -1;
+      const flyer = document.createElement('div');
+      flyer.className = 'check-flight';
+      flyer.style.visibility = 'visible';
+      Object.assign(flyer.style, checkFacePosition(direction));
+      const image = new Image();
+      image.className = 'check-face';
+      image.src = cards.get(cue.id)?.image || backImage;
+      flyer.append(image);
+      field.append(flyer);
+      try { await landCheck(flyer, direction, cue.damageIndex); }
+      finally { flyer.remove(); }
+    }
+
+    async function playCues(cues, opening) {
+      const wasInert = board.inert;
+      const damage = Object.fromEntries(['player', 'opponent'].map(side => {
+        const seat = side === 'player' ? shown.you : 1 - shown.you;
+        return [side, [...(shown.players[seat]?.piles.damage || [])]];
+      }));
+      function refreshDamage(side) {
+        field.querySelector('.board-pile.damage[data-side="'+side+'"]')?.remove();
+        const pile = damage[side];
+        const down = new Set(pile.flatMap((card, index) => card.down ? [index] : []));
+        renderPile(pile.map(card => card.id || onlineFight.hidden), 'damage', side === 'player' ? 1 : -1, down);
+      }
+      function placeDamage(result, side) {
+        if (result?.damageIndex === undefined) return;
+        if (result.damageIndex > damage[side].length) return;
+        damage[side][result.damageIndex] = {id:result.id};
+        refreshDamage(side);
+      }
+      board.inert = true;
+      try {
+        if (opening) {
+          await standUpVanguards();
+          board.inert = true;
+        }
+        field.querySelectorAll('.online-combat-card').forEach(node => node.remove());
+        for (let i = 0; ; i++) {
+          if (i === cues.length) {
+            const queued = (onlineFight.state.presentation || []).filter(cue => cue.seq > lastCue);
+            if (!queued.length) break;
+            lastCue = queued.at(-1).seq;
+            cues.push(...queued);
+          }
+          const cue = cues[i], side = cue.side && onlineSide(cue.side);
+          switch (cue.type) {
+            case 'turn':
+              await announce(side === 'player' ? 'あなたのターン' : '相手のターン', '', 780, side);
+              await Promise.all(cue.stood.map(slot => animateUnitOrientation(side, slot, false)));
+              break;
+            case 'draw':
+              await animateTurnDraw(side, cue.id);
+              break;
+            case 'phase':
+              await announce(phaseNames[cue.phase], '', 780, side);
+              break;
+            case 'place':
+              await playPlacement(cue, side);
+              break;
+            case 'skill':
+              await presentSkillActivation({...cue, side}, 1000);
+              break;
+            case 'attack':
+              await presentAttack({...cue, side});
+              break;
+            case 'attackEnd':
+              await presentAttackEnd(cue.banner);
+              break;
+            case 'boost':
+              await animateUnitOrientation(side, cue.slot, true);
+              break;
+            case 'guard': {
+              await guard?.return();
+              const placed = shown.players[side === 'player' ? shown.you : 1 - shown.you]?.piles.guardian?.length;
+              const guardSources = placed ? [] : cue.sources.map((source, index) => ({
+                sourceElement:cueSource(side, source.source, source.index ?? cue.guardIndices[index], source.slot)
+              }));
+              guard = guardAnimation({...cue, guardSources, guardIndices:placed ? [] : cue.guardIndices,
+                defendingSide:side, animateDefeated:false,
+                declared:onlineReading(cue.declared), guarded:onlineReading(cue.guarded)});
+              await guard.next();
+              break;
+            }
+            case 'guardResult':
+              await guard?.next(cue.blocked);
+              await guard?.return();
+              guard = null;
+              break;
+            case 'check': {
+              const candidate = cues[i + 1];
+              const resolved = candidate?.type === 'checkResult' && candidate.check === cue.seq ? candidate : null;
+              await checks.reveal({...cue, side, hasMore:!!resolved && cue.hasMore}, () => ({
+                reading:onlineReading(resolved?.reading), damageIndex:resolved?.damageIndex
+              }));
+              if (resolved) {
+                placeDamage(resolved, side);
+                i++;
+              }
+              break;
+            }
+            case 'checkResult':
+              await playCheckResult(cue, side);
+              placeDamage(cue, side);
+              break;
+            case 'toDrop': {
+              const source = cueSource(side, cue.zone, cue.index, cue.slot);
+              await moveToZone(cue.id, source, side, 'drop');
+              if (cue.zone === 'field') fieldUnit(side, cue.slot)?.remove();
+              if (cue.zone === 'damage') {
+                damage[side].splice(cue.index, 1);
+                refreshDamage(side);
+              }
+              break;
+            }
+          }
+          if (cues[i + 1]?.type !== 'check') await checks.finish();
+        }
+      } finally {
+        checks.cancel();
+        board.inert = wasInert;
+      }
+    }
+
+    function onlineUpdate(next) {
+      if (presenting) return;
+      const previous = shown;
       const sameJanken = previous?.janken?.round === next.janken?.round &&
         previous?.janken?.result?.winner === next.janken?.result?.winner &&
         previous?.janken?.submitted === next.janken?.submitted;
@@ -2451,8 +2665,29 @@
       }
       decision?.abort();
       decision = null;
-      if (drawing) return;
-      render(next.stage === 'opening' ? 'faceDown' : undefined);
+      const journal = next.presentation || [];
+      if (!previous) lastCue = journal.at(-1)?.seq || 0;
+      const cues = journal.filter(cue => cue.seq > lastCue);
+      const opening = !stoodUp && previous?.stage === 'opening' && next.stage === 'playing';
+      if (opening || cues.length) {
+        stoodUp ||= opening;
+        lastCue = cues.at(-1)?.seq ?? lastCue;
+        presenting = true;
+        void playCues(cues, opening).catch(async error => {
+          console.warn('オンライン対戦の演出を再生できませんでした。', error);
+          const wasInert = board.inert;
+          try { await guard?.return(); }
+          finally { guard = null; board.inert = wasInert; }
+        }).finally(() => {
+          presenting = false;
+          onlineUpdate(onlineFight.state);
+        });
+        return;
+      }
+      shown = next;
+      opponentName.textContent = next.players[1 - next.you]?.name || '対戦相手を待っています';
+      invite.hidden = next.stage !== 'waiting';
+      render(['waiting', 'opening'].includes(next.stage) ? 'faceDown' : undefined);
       status(next.note);
       field.querySelector('.attack-arrow')?.remove();
       if (next.attack) {
@@ -2465,24 +2700,23 @@
           } : {slot:to, targetSlot:from, units:{player:{[to]:defense}, opponent:{[from]:strength}}});
         }
       }
-      renderOnlineChecks();
+      renderOnlineChecks(!!guard, next.waitingFor != null || !journal.length);
       if (next.stage === 'ended') {
+        if (guard) {
+          const wasInert = board.inert;
+          void guard.return().finally(() => { board.inert = wasInert; });
+          guard = null;
+        }
         if (previous?.stage !== 'ended') {
+          const backToLobby = [button('フリーファイトに戻る', exit)];
+          if (next.winner == null) {
+            show('ルーム終了', next.note, null, backToLobby);
+            return;
+          }
           const won = next.winner === next.you;
           void announce(won ? 'WIN' : 'LOSE', won ? 'win' : 'lose')
-            .then(() => show(won ? '勝利' : '敗北', next.note, null, [button('フリーファイトに戻る', exit)]));
+            .then(() => show(won ? '勝利' : '敗北', next.note, null, backToLobby));
         }
-      } else if (previous?.stage === 'opening' && next.stage === 'playing' && !next.prompt) {
-        drawing = true;
-        void standUpVanguards().catch(() => render()).finally(() => {
-          drawing = false;
-          const current = onlineFight.state;
-          if (current.version !== next.version) onlineUpdate(current, next);
-          else {
-            status(next.note);
-            onlinePhaseControls(next, previous);
-          }
-        });
       } else {
         startDecision(next);
         onlinePhaseControls(next, previous);
@@ -2503,11 +2737,11 @@
     }
 
     async function exit() {
-      if (onlineFight?.state?.stage !== 'ended' && !confirm('対戦ルームから退出しますか？')) return;
+      if (['opening', 'playing'].includes(onlineFight.state.stage) && !confirm('対戦ルームから退出しますか？')) return;
       if (await onlineFight.leave()) leaveFight(lobby);
     }
 
-    const connection = FreeFightArena.connect(code, {controls, update:onlineUpdate, status});
+    const connection = FreeFightArena.connect(code, {controls, update:onlineUpdate, status:text => { if (!presenting) status(text); }});
     const [initial, catalog] = await Promise.all([connection.load(), MissionData.cards()]);
     await FightLandscape.ready('vg', () => leaveFight(lobby));
     cards = new Map(catalog.map(card => [card.cardId, card.image ? card : {...card, image:backImage, onlineNoArtwork:true}]));
@@ -2520,8 +2754,18 @@
     document.title = 'オンラインフリーファイト | ヴァンガード';
     board.setAttribute('aria-label', 'オンラインフリーファイトの盤面');
     board.hidden = false;
-    setOpponentHud(initial.players[1 - initial.you].name);
+    opponentName.closest('.hud').classList.add('learn-hud');
     document.querySelector('.player.hud b').textContent = initial.players[initial.you].name;
+    passcode.value = code;
+    document.querySelector('#online-room-copy').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(passcode.value);
+        status('パスコードをコピーしました。');
+      } catch {
+        passcode.select();
+        status('選択したパスコードをコピーして相手に伝えてください。');
+      }
+    };
     document.querySelector('#learning-data').hidden = true;
     const back = document.querySelector('#return');
     back.href = lobby;
@@ -2533,26 +2777,33 @@
     connection.start(initial);
   }
 
-  function renderOnlineChecks() {
-    field.querySelectorAll('.online-zone-card').forEach(node => node.remove());
+  function renderOnlineChecks(animatedGuard, previewChecks) {
+    field.querySelectorAll('.online-combat-card').forEach(node => node.remove());
     for (const [side, direction] of [['player', 1], ['opponent', -1]]) {
-      const who = battle.state[side];
-      for (const [list, label, x, y] of [[who.guardian, 'ガーディアン', 16, 7], [who.reveal, 'チェック', 33, -6]]) {
-        if (!list.length) continue;
-        const preview = button('', () => showCardChoices(label,
-          list.map(id => cardChoice(cards.get(id), cards.get(id)?.name || label, () => details(cards.get(id))))));
-        preview.className = 'online-zone-card board-pile';
-        preview.style.left = 50 + x * direction + '%';
-        preview.style.top = 50 + y * direction + '%';
-        preview.style.setProperty('--facing', direction === 1 ? '0deg' : '180deg');
-        const image = new Image();
-        image.src = cards.get(list.at(-1))?.image || backImage;
-        image.alt = label;
-        const caption = document.createElement('span');
-        caption.textContent = label + ' ' + list.length + '枚';
-        preview.append(image, caption);
-        field.append(preview);
+      const {guardian, reveal} = battle.state[side];
+      if (guardian.length) {
+        field.querySelector('.attack-arrow')?.remove();
+        if (!animatedGuard) {
+          const guard = guardianPresentation(side);
+          guard.classList.add('online-combat-card');
+          guard.append(...guardian.map((id, index) => guardianCard(id, index, guardian.length)));
+          field.append(guard);
+        }
       }
+      if (!previewChecks || !reveal.length) continue;
+      const preview = button('', () => showCardChoices('チェック',
+        reveal.flatMap(id => {
+          const card = cards.get(id);
+          return card ? [cardChoice(card, card.name, () => details(card))] : [];
+        })));
+      preview.className = 'online-combat-card online-check-card check-flight';
+      Object.assign(preview.style, checkPosition(direction));
+      preview.style.transform = 'translate(-50%,-50%) rotate(' + (direction === 1 ? -90 : 90) + 'deg)';
+      const image = new Image();
+      image.src = cards.get(reveal.at(-1))?.image || backImage;
+      image.alt = 'チェック ' + reveal.length + '枚';
+      preview.append(image);
+      field.append(preview);
     }
   }
 
