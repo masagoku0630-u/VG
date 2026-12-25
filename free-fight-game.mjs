@@ -83,7 +83,7 @@ function view(room, seatIndex) {
       return {
         name, ready, energy:current.energy,
         markers:current.markers, infiniteMarkers:current.infiniteMarkers, gifts:current.gifts,
-        ryujuMarkers:current.ryujuMarkers, fusedUnits:current.fusedUnits,
+        ryujuMarkers:current.ryujuMarkers, fusedUnits:current.fusedUnits, dressUnits:current.dressUnits,
         piles:Object.fromEntries(Object.entries(current.piles).map(([zone, pile]) => {
           if (zone === 'deck' || (zone === 'hand' && index !== seatIndex)) return [zone, Array.isArray(pile) ? pile.length : pile];
           return [zone, pile.map(card => (index !== seatIndex && card.down)

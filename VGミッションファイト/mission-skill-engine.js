@@ -15,7 +15,17 @@ const MissionSkillEngine = (() => {
       return programsByEffect.get(effect);
     }
     const hasOp = (id, op) => programs(card(id).effect).some(p => p.ok && p.steps.some(step => step.op === op));
-    function names(id, zone = 'V', who) { const out = [name(id)]; if(who?.field.vanguard===id&&zone==='V'&&who.vanguardSilenced)return out;if(enabled()&&who?.field.vanguard===id&&zone==='V'&&who.copiedVanguardId)out.push(name(who.copiedVanguardId));if (enabled()) for (const line of (card(id).effect || '').split(/\r?\n/)) { const m = /^【永】(?:【\(V\)】)?:この(?:ユニット|カード)は「([^」]+)」としても扱う/.exec(line); if (m && (zone === 'V' || !line.includes('【(V)】'))) out.push(norm(m[1])); } return out; }
+    function names(id, zone = 'V', who) {
+      const out = [name(id)];
+      const vanguard = who?.field.vanguard === id && zone === 'V';
+      if (!enabled() || (vanguard && who.vanguardSilenced)) return out;
+      if (vanguard && who.copiedVanguardId) out.push(name(who.copiedVanguardId));
+      for (const line of (card(id).effect || '').split(/\r?\n/)) {
+        const alias = /^【永】(?:【([^】]+)】)?:この(?:ユニット|カード)は「([^」]+)」としても扱う/u.exec(line);
+        if (alias && (!alias[1] || alias[1].split('/').includes('(' + zone + ')'))) out.push(norm(alias[2]));
+      }
+      return out;
+    }
     function persona(oldId, newId,who) {
       const hasIcon = id => metadata ? metadata.personaIcon(card(id)) : card(id).personaRideIcon === true;
       if(enabled()&&hasOp(newId,'animusRide')&&Number(card(oldId).grade)===3&&names(oldId,'V',who).some(n=>n.includes('オディウム')||n.includes('アモルタ')))return true;
@@ -33,10 +43,15 @@ const MissionSkillEngine = (() => {
     const infiniteTotal=who=>['own','enemy'].reduce((sum,scope)=>sum+Object.values(who.infiniteMarkers?.[scope]||{}).reduce((n,v)=>n+v,0),0);
     const onfallActive=who=>enabled()&&state[state.turn]===who&&grade(who,'vanguard')>=3&&name(who.field.vanguard).includes('レヴィドラス')&&infiniteTotal(who)>=3;
     const rideDiscardFree=(who,id)=>enabled()&&name(id)==='マンティサイス・ドラゴン'.replace(/\s/g,'')&&hasOp(who.field.vanguard,'scorpiaFreeRide')&&who.soul.some(id=>name(id)==='スタグニッパー・ドラゴン');
-    function resetSlot(who, slot) {
+    function resetSlot(who, slot, dressDestination = 'drop') {
       if(slot==='vanguard'){delete who.copiedVanguardId;delete who.vanguardSilenced;}
       if(who.selectedByVanguard)delete who.selectedByVanguard[slot];
       if(who.fusedUnits?.[slot]){who.drop.push(...who.fusedUnits[slot]);delete who.fusedUnits[slot];}
+      const dress = who.dressUnits?.[slot];
+      if (dress) {
+        if (dressDestination) who[dress.toDrop ? 'drop' : dressDestination].push(...dress.cards);
+        delete who.dressUnits[slot];
+      }
       if (who.skillModifiers) delete who.skillModifiers[slot];
       if (who.attackCounts) delete who.attackCounts[slot];
       if (who.abilityCalled) delete who.abilityCalled[slot];
@@ -44,7 +59,7 @@ const MissionSkillEngine = (() => {
       for (const key of Object.keys(who.skillUsed || {})) if (key.startsWith(slot + '|')) delete who.skillUsed[key];
     }
     function swapRear(who,slot,target){
-      for(const values of [who.field,who.turnPower,who.critical,who.usedAbilities,who.skillModifiers,who.attackCounts,who.abilityCalled,who.enteredTurn,who.fusedUnits,who.selectedByVanguard]){
+      for(const values of [who.field,who.turnPower,who.critical,who.usedAbilities,who.skillModifiers,who.attackCounts,who.abilityCalled,who.enteredTurn,who.fusedUnits,who.dressUnits,who.selectedByVanguard]){
         if(!values)continue;const a=values[slot],b=values[target];delete values[slot];delete values[target];if(a!==undefined)values[target]=a;if(b!==undefined)values[slot]=b;
       }
       const uses={};for(const [key,value]of Object.entries(who.skillUsed||{})){const prefix=key.split('|')[0];uses[(prefix===slot?target:prefix===target?slot:prefix)+key.slice(prefix.length)]=value;}who.skillUsed=uses;
@@ -528,11 +543,11 @@ const MissionSkillEngine = (() => {
           const id = who.field[slot];
           if (!id || who.locked.has(slot) || (reason==='effect'&&who === enemy && protectedRear(who, slot)) || (to === 'bind' && !canBind(id)) || (to==='drop'&&reason==='effect'&&retireProtected(who,slot,own,(who===own?side:other(side))===state.turn))) continue;
           motions.push({ side: who === own ? side : other(side), id, from: slot, to, pileIndex: who[to].length, batch,reason,faceDown,recoverWhenRetired:to==='drop'&&modifiers(who,slot).some(m=>m.recoverWhenRetired) });
-          resetSlot(who, slot);
           if(card(id).cardType!=='トークン'){
             if(to==='bind'&&faceDown)(who.bindDown??=new Set()).add(who.bind.length);
             who[to].push(id);
           }
+          resetSlot(who, slot, to);
           if(to==='drop'&&who===enemy)own.enemyRearRetired=(own.enemyRearRetired||0)+1;
           if(to==='drop'&&who===own)enemy.enemyRearRetired=(enemy.enemyRearRetired||0)+1;
           if(to==='drop')(who.retiredNamesThisTurn??=[]).push(name(id));

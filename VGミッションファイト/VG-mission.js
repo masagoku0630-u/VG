@@ -449,7 +449,7 @@
       const unit = fieldUnit(side, slot);
       if (!unit) continue;
       unit.classList.remove('rested');
-      standImage(unit.querySelector('.unit-face'));
+      for (const image of unit.querySelectorAll('.unit-face,.soul-under,.unit-under')) standImage(image);
     }
     for (const index of orders) {
       const image = orderImage(side, index);
@@ -590,11 +590,16 @@
               const prior=Math.min(0.8,(Number(card.power)||0)/20000)-(old?0.7:0)
                 -(card.cardType==='トリガーユニット'?0.6:0)-(who.hand.length<=2?0.7:0);
               choices.push({key:slot+'|'+id,value:{index,slot},prior,strategy:MissionAI.mainCallScore(battle,cards,id,slot)});
+              for (const dress of battle.dressOptions(index,slot)) {
+                const usesDestination = dress.sources.includes(slot);
+                choices.push({key:dress.type+'|'+slot+'|'+id+'|'+dress.sources.join(','), value:{index,slot,dress},
+                  prior:prior+(usesDestination ? .8 : .25)-.12*(dress.sources.length-1), strategy:MissionAI.mainCallScore(battle,cards,id,slot)});
+              }
             });
           }
           const choice=MissionLearning.action(state,cards,'call',choices);
           if(!choice)break;
-          if(!await placeUnit(choice.index,choice.slot))break;
+          if(!await placeUnit(choice.index,choice.slot,false,undefined,undefined,choice.dress))break;
         }
         for (const rule of customRules) {
           await resolveRegistered(rule);
@@ -660,21 +665,23 @@
     }
     gallery(deckOnly?'ライドデッキからライドするカードを選択':'ライドするカードを選択',choices);
   }
-  async function placeUnit(index, slot, fromDeck = false, discard, onPlaced) {
+  async function placeUnit(index, slot, fromDeck = false, discard, onPlaced, dress) {
     const side = battle.state.turn;
     const ride = slot === 'vanguard';
     const rideFrom = ride ? battle.state[side].field.vanguard : undefined;
-    const overwritten=!ride?battle.state[side].field[slot]:null,overwrittenIndex=battle.state[side].drop.length;
+    const overwritten=!ride && !dress?.sources.includes(slot) ? battle.state[side].field[slot] : null;
+    const overwrittenIndex=battle.state[side].drop.length;
+    const enterFrom = dress?.type || (fromDeck ? 'rideDeck' : 'hand');
     const source = fromDeck
       ? field.querySelector('.hidden-pile[data-side="'+side+'"][data-zone="rideDeck"] img')
       : handCard(side,index);
     const start = source?.getBoundingClientRect();
     const replaced = field.querySelector('[data-unit-side="'+side+'"][data-unit-slot="'+slot+'"] img');
-    const ok = ride ? battle.ride(index, fromDeck, discard) : battle.call(index, slot);
+    const ok = ride ? battle.ride(index, fromDeck, discard) : battle.call(index, slot, dress?.sources);
     if (!ok) return false;
     async function finishPlacement() {
       if (onPlaced) {
-        onPlaced({side, slot, rideFrom,enterFrom:fromDeck?'rideDeck':'hand'});
+        onPlaced({side, slot, rideFrom,enterFrom});
         return true;
       }
       if (ride && battle.state.lastPersona) {
@@ -691,14 +698,14 @@
       if (ride) await riddenAbilities(side);
       if(overwritten){const transition={side,id:overwritten,index:overwrittenIndex,from:slot,to:'drop',reason:'rule'};await skillEvent('retired',{side,transition});for(const owner of ['player','opponent'])await skillEvent('rearRetired',{side:owner,transition});}
       await entryAbilities(slot);
-      await skillEvent('enter',{side,slot,rideFrom,enterFrom:fromDeck?'rideDeck':'hand'});
+      await skillEvent('enter',{side,slot,rideFrom,enterFrom});
       await skillEvent('unitEntered',{side,enteredSlot:slot,enteredId:battle.state[side].field[slot]});
       if(ride)await skillEvent('vanguardEntered',{side,rideFrom,enterFrom:fromDeck?'rideDeck':'hand'});
       return true;
     }
-    if ((fromDeck&&battle.state.rideDiscard) || (!ride && replaced)) {
-      await moveToZone(battle.state[side].drop.at(-1), fromDeck
-        ? handCard(side,discard) : replaced, side, 'drop');
+    if ((fromDeck && battle.state.rideDiscard) || (overwritten && replaced)) {
+      await moveToZone(fromDeck ? battle.state.rideDiscard.id : overwritten,
+        fromDeck ? handCard(side,discard) : replaced, side, 'drop');
     }
     render();
     await animatePlacement(side, slot, start, fieldUnit(side, slot));
@@ -711,16 +718,17 @@
 
     const arena = field.closest('.arena');
     const wasInert = arena.inert;
-    const destination = unit.querySelector('img').getBoundingClientRect();
+    const face = unit.querySelector('.unit-face');
+    const destination = face.getBoundingClientRect();
     const dx = start.left + start.width / 2 - destination.left - destination.width / 2;
     const dy = start.top + start.height / 2 - destination.top - destination.height / 2;
-    const flyer = unit.querySelector('img').cloneNode();
+    const flyer = face.cloneNode();
     flyer.alt = '';
     Object.assign(flyer.style, {position:'fixed', pointerEvents:'none', zIndex:12, objectFit:'contain',
       left:destination.left+'px', top:destination.top+'px', width:destination.width+'px', height:destination.height+'px'});
     arena.append(flyer);
     arena.inert = true;
-    unit.style.visibility = 'hidden';
+    face.style.visibility = 'hidden';
     const facing = side === 'player' ? 0 : 180;
     const ring = document.createElement('span');
     ring.className = 'summon-ring' + (ride ? ' ride-ring' : '');
@@ -732,7 +740,7 @@
         {transform:'rotate('+facing+'deg)'}
       ], {duration:580, easing:'ease-in-out'}).finished;
       flyer.remove();
-      unit.style.visibility = '';
+      face.style.visibility = '';
       const sparkCount = ride ? 12 : 8;
       for (let i = 0; i < sparkCount; i++) {
         const spark = document.createElement('i');
@@ -750,7 +758,7 @@
     } finally {
       flyer.remove();
       ring.remove();
-      unit.style.visibility = '';
+      face.style.visibility = '';
       arena.inert = wasInert;
     }
   }
@@ -1124,7 +1132,7 @@
     unit.classList.toggle('rested',rested);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const from = rested ? 0 : 90, to = rested ? 90 : 0;
-    await Promise.allSettled([...unit.querySelectorAll('.unit-face,.soul-under')].map(face=>
+    await Promise.allSettled([...unit.querySelectorAll('.unit-face,.soul-under,.unit-under')].map(face=>
       face.animate([{transform:'rotate('+from+'deg)'},{transform:'rotate('+to+'deg)'}],
         {duration:rested?280:380,easing:'ease-out'}).finished));
   }
@@ -1349,8 +1357,19 @@
     for (const [slot,[x,y]] of Object.entries(positions)) {
       if ((slot === 'vanguard') !== ride || (!ride && battle.state.player.locked.has(slot))) continue;
       const target = button('', async () => {
-        if (onlineFight) return onlineFight.send({type:ride ? 'ride' : 'call', zone:fromDeck ? 'ride' : 'hand', index, slot});
-        if (!await placeUnit(index,slot,fromDeck,discard)) return;
+        const options = ride ? [] : battle.dressOptions(index, slot);
+        const choice = options.length ? await pickAbilityOption(labels[slot] + 'への配置', '配置方法を選んでください。', [
+          {label:'ノーマルコール', value:{}},
+          ...options.map(option => {
+            const name = option.type === 'overDress' ? 'オーバードレス' : 'クロスオーバードレス';
+            const bases = option.sources.map(source => labels[source] + 'の' + cards.get(battle.state.player.field[source])?.name);
+            return {label:name + '（' + bases.join('、') + '）', value:option};
+          })
+        ]) : {};
+        if (!choice) return;
+        const dress = choice.sources ? choice : undefined;
+        if (onlineFight) return onlineFight.send({type:ride ? 'ride' : 'call', zone:fromDeck ? 'ride' : 'hand', index, slot, dress:dress?.sources});
+        if (!await placeUnit(index,slot,fromDeck,discard,undefined,dress)) return;
         if (ride) return phase('main');
         render();
 
@@ -2253,6 +2272,63 @@
     header.querySelector('h1').textContent = result ? '結果' : phaseNames[phase] ||
       ({setup:'準備',start:'ターン開始',stand:'スタンド',draw:'ドロー'}[phase] || phase);
   }
+  function renderCircleStack(side, slot, center, attached) {
+    const who = battle.state[side], enemy = battle.state[side === 'player' ? 'opponent' : 'player'];
+    const markers = (who.markers?.[slot] || []).flatMap(id => {
+      const card = cards.get(id);
+      return card ? [{card, label:VGCardMetadata.isKakugetsuOrder(card) ? '赫月マーカー' : card.name}] : [];
+    });
+    if (who.ryujuMarkers?.has(slot)) markers.push({label:'龍樹マーカー'});
+    const ownCount = who.infiniteMarkers?.own?.[slot] || 0, enemyCount = enemy.infiniteMarkers?.enemy?.[slot] || 0;
+    if (ownCount) markers.push({label:'無限鱗粉マーカー', count:ownCount, context:(side === 'player' ? '自分' : '相手') + 'が配置 ×' + ownCount});
+    if (enemyCount) markers.push({label:'無限鱗粉マーカー', count:enemyCount, context:(side === 'player' ? '相手' : '自分') + 'が配置 ×' + enemyCount});
+    if (!markers.length && !attached.length) return;
+
+    if (markers.length) {
+      const layers = document.createElement('div');
+      layers.className = 'circle-stack circle-markers' + (side === 'opponent' ? ' opponent-markers' : '');
+      layers.setAttribute('aria-hidden', 'true');
+      Object.assign(layers.style, center);
+      for (const {card,label,context} of markers) {
+        const layer = card ? new Image() : document.createElement('span');
+        if (card) { layer.src = card.image || backImage; layer.alt = ''; }
+        else layer.textContent = context ? label + ' ×' + (ownCount + enemyCount) : label;
+        layers.append(layer);
+      }
+      field.append(layers);
+    }
+
+    const controls = document.createElement('div');
+    controls.className = 'circle-stack circle-stack-controls';
+    Object.assign(controls.style, center);
+    const title = (side === 'player' ? '自分の' : '相手の') + MissionAbilities.slots[slot] + 'の重なり';
+    const count = attached.length + markers.reduce((total, marker) => total + (marker.count || 1), 0);
+    const inspect = button('重なり ' + count, () => {
+      const choices = [...attached, ...markers].map(({card,label,context}) => {
+        if (card) return cardChoice(card, card.name, () => details(card), context || (label !== card.name ? label : ''));
+        const detail = document.createElement('span');
+        detail.className = 'circle-marker-detail';
+        detail.textContent = label + (context ? '（' + context + '）' : '');
+        return detail;
+      });
+      const close = button('閉じる', () => dialog.close());
+      showCardChoices(title, choices, [close]);
+      if (!choices.some(choice => choice.tagName === 'BUTTON')) close.focus();
+    });
+    inspect.setAttribute('aria-label', title + ' ' + count + '枚を確認');
+    controls.append(inspect);
+    field.append(controls);
+  }
+  function appendUnderCards(unit, materials, className) {
+    for (const card of materials) {
+      if (!card) continue;
+      const under = new Image();
+      under.className = className;
+      under.src = card.image || backImage;
+      under.alt = '';
+      unit.append(under);
+    }
+  }
   function render(openingStage, previewHands) {
     const previousStats=statsRenderBattle===battle
       ? new Map([...field.querySelectorAll('[data-unit-side][data-unit-slot]')].map(unit=>[unitStatKey(unit),{power:Number(unit.dataset.actualPower),critical:Number(unit.dataset.actualCritical)}]))
@@ -2263,7 +2339,7 @@
     handAction.hidden = true;
     selected = null; selectedBooster = null; inspected = null; inspectButton.disabled = true;
     renderGenerators();
-    field.querySelectorAll('.unit, .board-pile, .call-slot, .kakugetsu-marker, .unit-counter').forEach(el=>el.remove()); hand.replaceChildren();
+    field.querySelectorAll('.unit, .board-pile, .call-slot, .circle-stack').forEach(el=>el.remove()); hand.replaceChildren();
     const state = battle.state;
     const hands = previewHands || {player:state.player.hand, opponent:state.opponent.hand};
     renderTurnHeader(state.turn, previewHands ? 0 : state.turnNumber, previewHands ? 'setup' : state.phase,
@@ -2322,20 +2398,16 @@
       for (const [slot,[x,y]] of Object.entries(positions)) {
         if (slot==='vanguard' && openingStage==='waiting') continue;
         const card = cards.get(data.field[slot]);
-        const ownMarker=data.infiniteMarkers?.own?.[slot]||0,enemyMarker=state[side==='player'?'opponent':'player'].infiniteMarkers?.enemy?.[slot]||0;
-        if(ownMarker||enemyMarker){const mark=document.createElement('span');mark.className='unit-counter infinite-marker';mark.textContent='鱗粉 '+(ownMarker?'自'+ownMarker:'')+(ownMarker&&enemyMarker?'・':'')+(enemyMarker?'相'+enemyMarker:'');mark.title='無限鱗粉マーカー';mark.style.left=(680+direction*(x-480))/1360*100+'%';mark.style.top=((481+direction*(y-45))/962*100-direction*8)+'%';field.append(mark);}
-        if(data.ryujuMarkers?.has(slot)){const mark=document.createElement('span');mark.className='unit-counter infinite-marker';mark.textContent='龍樹';mark.style.left=(680+direction*(x-480))/1360*100+'%';mark.style.top=((481+direction*(y-45))/962*100-direction*8)+'%';field.append(mark);}
-        const marker = (data.markers?.[slot] || []).map(id=>cards.get(id)).find(VGCardMetadata.isKakugetsuOrder);
-        if (marker) {
-          const markerButton = button('',()=>details(marker));
-          markerButton.className='kakugetsu-marker'+(direction<0?' opponent-marker':'');
-          markerButton.setAttribute('aria-label','赫月マーカー：'+marker.name);
-          markerButton.style.left=((680+direction*(x-480))/1360*100+direction*(card?3:0))+'%';
-          markerButton.style.top=(481+direction*(y-45))/962*100+'%';
-          const markerImage=new Image();markerImage.src=marker.image||backImage;markerImage.alt=marker.name;
-          const markerLabel=document.createElement('span');markerLabel.textContent='赫月';
-          markerButton.append(markerImage,markerLabel);field.append(markerButton);
-        }
+        const center = {left:(680+direction*(x-480))/1360*100+'%', top:(481+direction*(y-45))/962*100+'%'};
+        const attachmentGroups = [
+          [data.fusedUnits?.[slot], '魔獣合成'],
+          [data.dressUnits?.[slot]?.cards, 'ドレス元']
+        ];
+        const attached = data.locked.has(slot) ? [] : attachmentGroups.flatMap(([ids,context]) => (ids || []).flatMap(id => {
+          const material = cards.get(id);
+          return material ? [{card:material, label:material.name, context}] : [];
+        }));
+        if (slot !== 'vanguard') renderCircleStack(side, slot, center, attached);
         if (!card) continue;
         const el = button('', async () => {
           const main = playable && side==='player' && state.phase==='main';
@@ -2396,8 +2468,7 @@
         if(battle.skills?.isFriend(data,slot))el.title=card.name+'（友達）';
         if (direction === 1) el.dataset.slot = slot;
         if (data.rested.has(slot)) el.classList.add('rested');
-        el.style.left = (680+direction*(x-480))/1360*100+'%';
-        el.style.top = (481+direction*(y-45))/962*100+'%';
+        Object.assign(el.style, center);
         const img = new Image(); img.className = 'unit-face'; img.src = el.disabled ? backImage : card.image; img.alt = el.disabled ? '呪縛カード' : card.name;
         const power = document.createElement('span'); power.className='power'; power.textContent=battle.power(data,slot).toLocaleString();
         const criticalBadge=document.createElement('span');criticalBadge.className='critical-badge';criticalBadge.hidden=true;
@@ -2407,21 +2478,10 @@
           power.style.visibility='hidden';
         }
         el.append(img,power,criticalBadge);
-        const isVanguard = slot === 'vanguard';
-        const fused=data.fusedUnits?.[slot]||[];
-        const beneath = cards.get(isVanguard ? data.soul.at(-1) : fused.at(-1)||data.markers?.[slot]?.filter(id=>!VGCardMetadata.isKakugetsuOrder(cards.get(id))).at(-1));
-        if (beneath) {
-          const under = new Image();
-          under.className = isVanguard ? 'soul-under' : 'marker-under';
-          under.src = beneath.image;
-          under.alt = '';
-          el.append(under);
-        }
+        const soul = slot === 'vanguard' && cards.get(data.soul.at(-1));
+        if (soul) appendUnderCards(el, [soul], 'soul-under');
+        appendUnderCards(el, attached.map(entry => entry.card), 'unit-under');
         field.append(el);
-        if(fused.length){
-          const stack=button('魔獣合成 '+fused.length+'枚',()=>showCardChoices('魔獣合成されたカード',fused.map(id=>cardChoice(cards.get(id),cards.get(id).name,()=>details(cards.get(id))))));
-          stack.className='unit-counter fusion-stack';stack.style.left=((680+direction*(x-480))/1360*100+direction*4)+'%';stack.style.top=(481+direction*(y-45))/962*100+'%';field.append(stack);
-        }
       }
       document.querySelector((direction>0?'.player':'.opponent')+'.hud span').textContent =
         'DAMAGE '+data.damage.length+' / 6　手札 '+hands[side].length;
@@ -2676,6 +2736,8 @@
       critical.className = 'critical-badge';
       power.hidden = critical.hidden = true;
       unit.append(image, power, critical);
+      appendUnderCards(unit, (cue.dressCards || []).map(id => cards.get(id)), 'unit-under');
+      for (const source of cue.materials || []) fieldUnit(side, source)?.remove();
       fieldUnit(side, cue.slot)?.remove();
       field.append(unit);
       await animatePlacement(side, cue.slot, start, unit);

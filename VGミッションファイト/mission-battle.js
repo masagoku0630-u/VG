@@ -35,6 +35,7 @@ const MissionBattle = (() => {
         gauge: expand(data.gauge), gaugeDown: faceDownIndices(data.gauge),
         removed: [], bind: expand(data.bind), bindDown: faceDownIndices(data.bind),
         field: { ...data.field }, markers: { ...data.markers }, hand: expand(data.hand), damage: expand(data.damage),
+        dressUnits: structuredClone(data.dressUnits || {}),
         damageDown: faceDownIndices(data.damage),
         energy: Number.isInteger(data.energy) && data.energy >= 0 ? data.energy : 0,
         generatorActive:Number(cards.get(data.field?.vanguard)?.grade)>0||Number(data.energy)>0,
@@ -564,6 +565,7 @@ const MissionBattle = (() => {
       async function retireHitRear(rear){
         const retired = opponent.field[rear];
         if(!retired)return;
+        const dropIndex=opponent.drop.length;
         if(cards.get(retired)?.cardType!=='トークン')opponent.drop.push(retired);
         (opponent.retiredNamesThisTurn??=[]).push(String(cards.get(retired)?.name||'').normalize('NFKC').replace(/[\s“”"「」]/g,''));
         player.enemyRearRetired=(player.enemyRearRetired||0)+1;
@@ -573,9 +575,9 @@ const MissionBattle = (() => {
         delete opponent.turnPower[rear]; delete opponent.critical[rear];
         delete opponent.attackCounts[rear];
         await view.retire?.({side:opponent===state.player?'player':'opponent',id:retired,
-          from:rear,to:'drop',pileIndex:opponent.drop.length-1});
+          from:rear,to:'drop',pileIndex:dropIndex});
         battleRetirements.push({side:defendingSide,id:retired,from:rear,to:'drop',
-          index:cards.get(retired)?.cardType==='トークン'?-1:opponent.drop.length-1,reason:'battle'});
+          index:cards.get(retired)?.cardType==='トークン'?-1:dropIndex,reason:'battle'});
         log.push(cards.get(retired).name+'にヒット。');
       }
       if(!state.result)for(const {slot:rear} of hitRears)await retireHitRear(rear);
@@ -692,14 +694,61 @@ const MissionBattle = (() => {
       return state.phase === 'main' && unit(id) && (!skills||skills.allowsCall(who,id,'hand',index)) && grade(id) <= (skills?skills.grade(who,'vanguard'):grade(who.field.vanguard))
         && rearSlots.some(slot => !who.locked.has(slot));
     }
-    function call(index, slot) {
+    function dressOptions(index, slot) {
+      const who = state[state.turn];
+      if (state.abilities === false || !canCall(index) || !rearSlots.includes(slot) || who.locked.has(slot)) return [];
+      const line = (cards.get(who.hand[index])?.effect || '').normalize('NFKC').split('\n')
+        .find(text => /^【(?:クロス)?オーバードレス】\s*[-‐–—―]/u.test(text.trim()));
+      if (!line) return [];
+      const requirement = line.split('((R)')[0];
+      const sources = rearSlots.filter(source => who.field[source] && !who.locked.has(source) &&
+        cards.get(who.field[source])?.cardType !== 'トークン');
+      const nameAt = source => cards.get(who.field[source])?.name;
+      const namesAt = source => who.field[source] ? skills.names(who.field[source], 'R', who) : [];
+      const type = requirement.includes('【クロスオーバードレス】') ? 'crossOverDress' : 'overDress';
+      if (type === 'overDress') {
+        const limit = /グレード(\d+)以下/u.exec(requirement);
+        const hasNamedBase = [...requirement.matchAll(/「([^」]+)」/gu)].some(match => namesAt(slot).includes(match[1]));
+        const dressed = requirement.includes('【オーバードレス】状態') && who.dressUnits?.[slot]?.type === type &&
+          who.dressUnits[slot].cards.length && (!limit || skills.grade(who,slot) <= Number(limit[1]));
+        return sources.includes(slot) && (hasNamedBase || dressed) ? [{type, sources:[slot]}] : [];
+      }
+      if (!requirement.includes('「トリクスタ」') || !requirement.includes('〈プレアドラゴン〉')) return [];
+      const minimum = Number(/(\d+)枚以上/u.exec(requirement)?.[1] || 1);
+      const dragons = sources.filter(source => cards.get(who.field[source])?.race?.includes('プレアドラゴン'));
+      const groups = dragons.reduce((groups, source) => [...groups,
+        ...groups.filter(group => group.every(other => nameAt(other) !== nameAt(source))).map(group => [...group,source])], [[]]);
+      return sources.filter(source => namesAt(source).includes('トリクスタ')).flatMap(base => {
+        const countsAsTwo = cards.get(who.field[base])?.effect?.includes('合計2枚分として選んでよい');
+        return groups.filter(group => {
+          if (group.includes(base) && !countsAsTwo) return false;
+          return requirement.includes('望む枚数') ? group.length >= minimum : group.length === minimum;
+        }).map(group => ({type, sources:[base,...group.filter(source => source !== base)]}));
+      });
+    }
+    function call(index, slot, sources) {
       const who = state[state.turn];
       if (!canCall(index) || !rearSlots.includes(slot) || who.locked.has(slot)) return false;
+      const dress = sources !== undefined && Array.isArray(sources) && dressOptions(index, slot).find(option =>
+        option.sources.length === sources.length && option.sources.every((source, index) => source === sources[index]));
+      if (sources !== undefined && !dress) return false;
+      const materials = dress && dress.sources.flatMap(source => {
+        const ids = [...(who.dressUnits?.[source]?.cards || []),who.field[source]];
+        skills.resetSlot(who,source,null);
+        delete who.field[source];
+        delete who.turnPower[source];
+        delete who.critical[source];
+        delete who.usedAbilities?.[source];
+        who.rested.delete(source);
+        return ids;
+      });
       if (state.turn === 'player' && typeof MissionLearning !== 'undefined') MissionLearning.observe(state, cards, 'call', slot + '|' + who.hand[index]);
       if (who.field[slot]){if(cards.get(who.field[slot])?.cardType!=='トークン')who.drop.push(who.field[slot]);(who.retiredNamesThisTurn??=[]).push(String(cards.get(who.field[slot])?.name||'').normalize('NFKC').replace(/[\s“”"「」]/g,''));state[state.turn==='player'?'opponent':'player'].enemyRearRetired=(state[state.turn==='player'?'opponent':'player'].enemyRearRetired||0)+1;}
       if (who.usedAbilities) delete who.usedAbilities[slot];
       skills?.resetSlot(who,slot);
       who.field[slot] = who.hand.splice(index, 1)[0];
+      if (dress) (who.dressUnits ??= {})[slot] = {type:dress.type, cards:materials,
+        toDrop:cards.get(who.field[slot])?.effect?.includes('ドロップ以外に置かれるなら、このユニットのドレス元すべてをドロップに置く') === true};
       (who.enteredTurn??={})[slot]=state.turnNumber;
       who.rested.delete(slot); delete who.critical[slot]; delete who.turnPower[slot]; return true;
     }
@@ -761,6 +810,7 @@ const MissionBattle = (() => {
       const who = state[state.turn];
       if (state.turn === 'player' && typeof MissionLearning !== 'undefined') MissionLearning.observe(state, cards, 'feather', target);
       who.soul.push(who.field[support]);
+      skills?.resetSlot(who,support,'soul');
       delete who.field[support];
       delete who.turnPower[support];
       who.rested.delete(support);
@@ -843,7 +893,7 @@ const MissionBattle = (() => {
         return sequence;
       } finally { [player, opponent] = [opponent, player]; }
     }
-    return { skills, state, chargeEnergy, chargeTurnEnergy, standForTurn, drawForTurn, canSetOrder, setOrder, canCall, call, rearMoveTarget, moveRear, canRide, hasRideOption, ride, drawForPersona, incomingAttack, guardOptions,validGuardSelection, enemyAttack,effectDamage, featherTargets, resolveFeather, attackers, booster, attack, power, shield };
+    return { skills, state, chargeEnergy, chargeTurnEnergy, standForTurn, drawForTurn, canSetOrder, setOrder, canCall, dressOptions, call, rearMoveTarget, moveRear, canRide, hasRideOption, ride, drawForPersona, incomingAttack, guardOptions,validGuardSelection, enemyAttack,effectDamage, featherTargets, resolveFeather, attackers, booster, attack, power, shield };
   }
   return { start };
 })();

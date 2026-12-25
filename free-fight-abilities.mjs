@@ -84,7 +84,11 @@ export function createOnlineAbilities(engine, catalog) {
     } else if (state.phase === 'main') {
       const destinations = rearCircles.filter(slot => !who.locked.has(slot));
       hand.forEach((id, index) => {
-        if (battle.canCall(index)) menu.cards.push({zone:'hand', index, type:'call', destinations});
+        if (battle.canCall(index)) {
+          const dress = Object.fromEntries(destinations.map(slot => [slot,battle.dressOptions(index,slot)])
+            .filter(([, options]) => options.length));
+          menu.cards.push({zone:'hand', index, type:'call', destinations, ...(Object.keys(dress).length ? {dress} : {})});
+        }
         const setOrder = battle.canSetOrder(index);
         if (setOrder || skills.normalOrderRule(index)) menu.cards.push({zone:'hand', index, type:'order', setOrder});
       });
@@ -127,7 +131,7 @@ export function createOnlineAbilities(engine, catalog) {
         })) : [];
       }
       return {energy:who.energy, piles, markers:who.markers, infiniteMarkers:who.infiniteMarkers, gifts:who.gifts,
-        ryujuMarkers:[...(who.ryujuMarkers || [])], fusedUnits:who.fusedUnits};
+        ryujuMarkers:[...(who.ryujuMarkers || [])], fusedUnits:who.fusedUnits, dressUnits:who.dressUnits};
     });
     const active = state.activeAttacker;
     const defender = active && opposing(active.side);
@@ -397,7 +401,7 @@ export function createOnlineAbilities(engine, catalog) {
 
     async function play() {
       const side = state.turn, who = state[side];
-      const {type, zone, slot, from, to, boost, index:cardIndex} = command;
+      const {type, zone, slot, from, to, boost, dress, index:cardIndex} = command;
       if (['ride', 'call', 'order', 'ability'].includes(type)) {
         requireValid(Number.isInteger(cardIndex) && cardIndex >= 0, 'カードまたは能力を選び直してください。');
       }
@@ -431,11 +435,15 @@ export function createOnlineAbilities(engine, catalog) {
           who.hand.map((id, index) => ({id, index})), {optional:true, skipLabel:'ライドをやめる'}) : null;
         if (fromDeck && !discard && !skills.rideDiscardFree(who, id)) return;
         const previous = who.field[target], dropIndex = who.drop.length;
-        requireValid(ride ? battle.ride(cardIndex, fromDeck, discard?.index) : battle.call(cardIndex, target), 'このカードは配置できません。');
+        requireValid(ride ? battle.ride(cardIndex, fromDeck, discard?.index) : battle.call(cardIndex, target, dress), 'このカードは配置できません。');
+        const dressed = !ride && dress !== undefined ? who.dressUnits[target] : null;
+        const replaced = !ride && previous && !(dressed && dress.includes(target)) ? previous : null;
         if (discard) cue('toDrop', {side, id:discard.id, zone:'hand', index:discard.index});
-        if (!ride && previous) cue('toDrop', {side, id:previous, zone:'field', slot:target});
-        cue('place', {side, id, slot:target, zone:fromDeck ? 'ride' : 'hand', index:cardIndex});
-        note(cardName(id) + (ride ? 'にライド' : 'をコール'));
+        if (replaced) cue('toDrop', {side, id:replaced, zone:'field', slot:target});
+        cue('place', {side, id, slot:target, zone:fromDeck ? 'ride' : 'hand', index:cardIndex,
+          ...(dressed ? {materials:dress, dressCards:dressed.cards} : {})});
+        note(cardName(id) + (ride ? 'にライド' : dressed?.type === 'overDress' ? 'をオーバードレス' :
+          dressed?.type === 'crossOverDress' ? 'をクロスオーバードレス' : 'をコール'));
         if (ride) {
           if (state.lastPersona && who.deck.length) cue('draw', {side, id:who.deck[0]});
           battle.drawForPersona();
@@ -447,12 +455,12 @@ export function createOnlineAbilities(engine, catalog) {
             state.rideDiscard = null;
           }
           await riddenAbilities(side);
-        } else if (previous) {
-          const transition = {side, id:previous, index:dropIndex, from:target, to:'drop', reason:'rule'};
+        } else if (replaced) {
+          const transition = {side, id:replaced, index:dropIndex, from:target, to:'drop', reason:'rule'};
           await skillEvent('retired', {side, transition});
           for (const owner of battleSides) await skillEvent('rearRetired', {side:owner, transition});
         }
-        const ctx = {side, slot:target, rideFrom:ride ? previous : undefined, enterFrom:fromDeck ? 'rideDeck' : 'hand'};
+        const ctx = {side, slot:target, rideFrom:ride ? previous : undefined, enterFrom:dressed?.type || (fromDeck ? 'rideDeck' : 'hand')};
         await entryAbilities(target);
         await skillEvent('enter', ctx);
         await skillEvent('unitEntered', {...ctx, enteredId:who.field[target], enteredSlot:target});

@@ -156,6 +156,36 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
     assert.ok(!motion.faceDown);
   }
 
+  const trickstar = 'D-SD01/009', erger = 'D-BT02/002', expecta = 'D-BT03/001';
+  const dressFight = await fixture({field:{vanguard:inbaldio,frontLeft:trickstar}, hand:entries(erger,expecta),
+    markers:{frontLeft:[light]}});
+  const callErger = dressFight.initial.menu.cards.find(card => card.index === 0 && card.type === 'call');
+  assert.deepEqual(callErger.dress, {frontLeft:[{type:'overDress', sources:['frontLeft']}]});
+  const dressed = await dressFight.request({type:'call', zone:'hand', index:0, slot:'frontLeft', dress:['frontLeft']});
+  assert.equal(dressed.players[0].piles.frontLeft[0].id, erger);
+  const redressed = await dressFight.request({type:'call', zone:'hand', index:0, slot:'frontLeft', dress:['frontLeft']});
+  assert.equal(redressed.players[0].piles.frontLeft[0].id, expecta);
+  for (const seat of [0, 1]) {
+    const updated = await dressFight.request(null, seat);
+    assert.deepEqual(updated.players[0].dressUnits.frontLeft.cards, [trickstar, erger]);
+    assert.deepEqual(updated.players[0].markers.frontLeft, [light]);
+    assert.deepEqual(updated.presentation.filter(cue => cue.type === 'place').at(-1).dressCards, [trickstar, erger]);
+    assert.ok(!updated.players[0].piles.drop.some(card => card.id === trickstar));
+  }
+  const moved = await dressFight.request({type:'swap', slot:'frontLeft'});
+  assert.equal(moved.players[0].piles.backLeft[0].id, expecta);
+  assert.deepEqual(moved.players[0].dressUnits.backLeft.cards, [trickstar, erger]);
+  assert.deepEqual(moved.players[0].markers.frontLeft, [light]);
+
+  const dragon = 'D-BT13/019', bram = 'DZ-SS22/009';
+  const crossFight = await fixture({field:{vanguard:inbaldio,frontLeft:trickstar,backLeft:dragon}, hand:entries(bram)});
+  const crossCall = crossFight.initial.menu.cards.find(card => card.type === 'call');
+  assert.deepEqual(crossCall.dress.frontRight, [{type:'crossOverDress', sources:['frontLeft','backLeft']}]);
+  const cross = await crossFight.request({type:'call', zone:'hand', index:0, slot:'frontRight', dress:['frontLeft','backLeft']});
+  assert.equal(cross.players[0].piles.frontRight[0].id, bram);
+  assert.deepEqual(cross.players[0].dressUnits.frontRight.cards, [trickstar, dragon]);
+  assert.equal(cross.players[0].piles.frontLeft.length + cross.players[0].piles.backLeft.length, 0);
+
   for (const [vanguard, resources, target] of [
     ['DZ-BT13/008', {hand:entries(light), drop:entries(fusionUnit)}, fusionUnit],
     ['DZ-BT02/013', {energy:5, drop:entries('D-BT01/055', starter)}, starter],

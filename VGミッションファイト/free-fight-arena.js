@@ -33,7 +33,7 @@ const FreeFightArena = (() => {
       gaugeDown:down('gauge'),
       order:(piles.order || []).map(card => ({cardId:card.id || hidden, rested:card.rest, faceDown:card.down})),
       markers:player.markers, infiniteMarkers:player.infiniteMarkers, gifts:player.gifts || [],
-      ryujuMarkers:new Set(player.ryujuMarkers || []), fusedUnits:player.fusedUnits
+      ryujuMarkers:new Set(player.ryujuMarkers || []), fusedUnits:player.fusedUnits, dressUnits:player.dressUnits
     };
   }
 
@@ -52,6 +52,7 @@ const FreeFightArena = (() => {
       canRide:(id, fromDeck) => current?.menu?.cards.some(item => item.type === 'ride' &&
         item.zone === (fromDeck ? 'ride' : 'hand') && (fromDeck ? board.state.player.rideDeck : board.state.player.hand)[item.index] === id),
       canCall:index => !!ownOption('call', 'hand', index),
+      dressOptions:(index, slot) => ownOption('call', 'hand', index)?.dress?.[slot] || [],
       canSetOrder:index => !!ownOption('order', 'hand', index)?.setOrder,
       rearMoveTarget:slot => ownOption('swap', slot) ? oppositeRow[slot] : null,
       attackers:() => current?.menu?.attackers.map(item => item.slot) || [],
