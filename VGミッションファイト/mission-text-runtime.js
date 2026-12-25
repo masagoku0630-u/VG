@@ -137,7 +137,10 @@ const MissionTextRuntime = (() => {
         if (index === riddenSoulIndex) riddenSoulIndex = null;
         else if (index < riddenSoulIndex) riddenSoulIndex--;
       }
-      if(zone==='bind')own.bindDown=new Set([...(own.bindDown||[])].filter(i=>i!==index).map(i=>i>index?i-1:i));
+      if (zone === 'bind' || zone === 'gauge') {
+        const key = zone + 'Down';
+        own[key] = new Set([...(own[key] || [])].filter(i => i !== index).map(i => i > index ? i - 1 : i));
+      }
       return own[zone].splice(index, 1);
     }
     const add = (slot, values) => { own.skillModifiers ??= {}; (own.skillModifiers[slot] ??= []).push({ ...values, owner: side,sourceId:rule.id,sourceSlot:rule.slot }); };
@@ -189,8 +192,9 @@ const MissionTextRuntime = (() => {
       motions.push({ side, id, from: zone, index, to: dest.slot, summon: true }); addEntry(dest.slot,id,zone); return true;
     }
     function moveCard(zone, chosen, to, reveal = false,faceDown=false) {
-      if(to==='bind'&&faceDown)(own.bindDown??=new Set()).add(own.bind.length);
-      own[to].push(...takeFrom(zone, chosen.index));
+      const removed = takeFrom(zone, chosen.index);
+      if (faceDown && (to === 'bind' || to === 'gauge')) (own[to + 'Down'] ??= new Set()).add(own[to].length);
+      own[to].push(...removed);
       motions.push({ side, id: chosen.id, from: zone, index: chosen.index, to, pileIndex: own[to].length - 1, reveal,faceDown });
     }
     async function selectCards(step){

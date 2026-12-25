@@ -266,8 +266,8 @@
     if(mission?.learn) await LearnFight.coach(mission,'先攻決定');
     void turnStart(battle.state.firstPlayer);
   }
-  async function standUpVanguards() {
-    render('faceDown');
+  async function standUpVanguards(previewHands) {
+    render('faceDown', previewHands);
     board.inert=true;
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
     const starters=['player','opponent'].map(side=>{
@@ -296,7 +296,7 @@
         if(!reduced) await img.animate([{transform:'rotateY(-90deg)'},{transform:'rotateY(0deg)'}],{duration:200,easing:'ease-out'}).finished;
       })]);
     } finally {
-      render();
+      render(undefined, previewHands);
       board.inert=false;
     }
   }
@@ -1220,7 +1220,7 @@
           const pile = battle.state[side][to];
           if (pile?.[pileIndex] !== id) continue;
           field.querySelector('.board-pile.'+to+'[data-side="'+side+'"]')?.remove();
-          const down = to === 'damage' ? battle.state[side].damageDown : to === 'bind' ? battle.state[side].bindDown : undefined;
+          const down = battle.state[side][to+'Down'];
           renderPile(pile.slice(0,pileIndex+1),to,side==='player'?1:-1,down);
         }
       }
@@ -1571,17 +1571,8 @@
       nextLane = entry.lane+1;
     }
     const laneCount = Math.max(3,nextLane);
-    const arena = field.closest('.arena');
-    const generator = arena.querySelector('.generator-'+side);
-    if (generator) {
-      const who = battle.state[side];
-      const usesMagicOrders = generator.classList.contains('generator-by-magic') || magic.length > 0 || barriers.length > 0 ||
-        [who.deck,who.hand,who.drop,who.bind].some(ids => ids?.some(id => VGCardMetadata.isMagicOrder(cards.get(id))));
-      generator.classList.toggle('generator-by-magic',usesMagicOrders);
-      if (usesMagicOrders) {
-        if (generator.parentElement !== field) field.append(generator);
-      } else if (generator.parentElement !== arena) arena.append(generator);
-    }
+    const generator = board.querySelector('.generator-'+side);
+    if (generator) placeEnergyGenerator(generator, battle.state[side]);
     function createLanePile(lane, lanes = laneCount) {
       const pile = basePile();
       pile.classList.add('magic-order-pile');
@@ -2184,6 +2175,17 @@
       animation.finished.catch(()=>{}).finally(()=>spark.remove());
     }
   }
+  function placeEnergyGenerator(generator, who) {
+    const vanguard = cards.get(who.field.vanguard);
+    const usesMagicOrders = (!who.locked.has('vanguard') && /ベルクレア|ゼーリス/.test(vanguard?.name || '')) ||
+      who.order.some(order => {
+        const card = !order.faceDown && cards.get(order.cardId);
+        return VGCardMetadata.isMagicOrder(card) || isMagicBarrier(card);
+      });
+    generator.classList.toggle('generator-by-magic',usesMagicOrders);
+    const destination = usesMagicOrders ? field : board;
+    if (generator.parentElement !== destination) destination.append(generator);
+  }
   function renderGenerators() {
     const source = mission || practiceSource;
     const arena = field.closest('.arena');
@@ -2222,18 +2224,7 @@
       const count = document.createElement('span');count.className = 'energy-count';count.textContent = 'エネルギー ' + energy;
       el.setAttribute('aria-label', image.alt + '：エネルギー' + energy);
       el.append(orbs, count);
-      // ライド前・結界を置く前から、最初のデッキ構成で魔法デッキの配置を予約する。
-      const initialIds = [
-        ...Object.values(deck?.field || {}),
-        ...['ride','remainingRide','main','remainingMain','remainingDeck','hand','damage','soul','drop','bind','order']
-          .flatMap(zone => (deck?.[zone] || []).map(entry => entry.cardId))
-      ];
-      const usesMagicOrders = initialIds.some(id => {
-        const card = cards.get(id);
-        return card && (VGCardMetadata.isMagicOrder(card) || isMagicBarrier(card) || /ベルクレア|ゼーリス/.test(card.name));
-      });
-      el.classList.toggle('generator-by-magic',usesMagicOrders);
-      (usesMagicOrders ? field : arena).append(el);
+      placeEnergyGenerator(el,battle.state[side]);
     }
   }
   function handCard(side,index) {
@@ -2246,6 +2237,21 @@
     row.replaceChildren(...Array.from({length:count},()=>{
       const img=new Image();img.src=backImage;img.alt='';return img;
     }));
+  }
+  function renderTurnHeader(turn, turnNumber, phase, result) {
+    const header = document.querySelector('.phase');
+    header.dataset.turn = turnNumber ? turn : 'setup';
+    const digits = '零一二三四五六七八九';
+    const turnLabel = turnNumber > 0 && turnNumber < 10000
+      ? [[1000,'千'],[100,'百'],[10,'十'],[1,'']].map(([unit,label]) => {
+        const digit = Math.floor(turnNumber / unit) % 10;
+        return digit ? (digit === 1 && unit > 1 ? '' : digits[digit]) + label : '';
+      }).join('')
+      : String(turnNumber);
+    header.querySelector('small').textContent = turnNumber
+      ? '第' + turnLabel + 'ターン/' + (turn === 'player' ? '自分のターン' : '相手のターン') : 'ファイト準備';
+    header.querySelector('h1').textContent = result ? '結果' : phaseNames[phase] ||
+      ({setup:'準備',start:'ターン開始',stand:'スタンド',draw:'ドロー'}[phase] || phase);
   }
   function render(openingStage, previewHands) {
     const previousStats=statsRenderBattle===battle
@@ -2260,16 +2266,8 @@
     field.querySelectorAll('.unit, .board-pile, .call-slot, .kakugetsu-marker, .unit-counter').forEach(el=>el.remove()); hand.replaceChildren();
     const state = battle.state;
     const hands = previewHands || {player:state.player.hand, opponent:state.opponent.hand};
-    const phaseHeader=document.querySelector('.phase');
-    const turnNumber=previewHands ? 0 : state.turnNumber;
-    phaseHeader.dataset.turn=turnNumber?state.turn:'setup';
-    const digits='零一二三四五六七八九';
-    const turnLabel=turnNumber>0&&turnNumber<10000
-      ? [[1000,'千'],[100,'百'],[10,'十'],[1,'']].map(([unit,label])=>{const n=Math.floor(turnNumber/unit)%10;return n?((n===1&&unit>1?'':digits[n])+label):'';}).join('')
-      : String(turnNumber);
-    phaseHeader.querySelector('small').textContent=turnNumber
-      ? '第'+turnLabel+'ターン/'+(state.turn==='player'?'自分のターン':'相手のターン') : 'ファイト準備';
-    document.querySelector('.phase h1').textContent=previewHands?'準備':state.result?'結果':phaseNames[state.phase] || ({setup:'準備',start:'ターン開始',stand:'スタンド',draw:'ドロー'}[state.phase] || state.phase);
+    renderTurnHeader(state.turn, previewHands ? 0 : state.turnNumber, previewHands ? 'setup' : state.phase,
+      previewHands ? '' : state.result);
     document.querySelector('.phase span').textContent = onlineFight ? mission.title : mission.character ? mission.character+'とのファイト' : training ? '練習盤面' : mission.title;
     document.querySelector('#battleStatus').textContent = state.result || '前列のユニットを選んでアタック';
     const playable=onlineFight ? !previewHands && onlineFight.canAct : !abilityDemo && (training || ready()) && !state.result && state.turn==='player';
@@ -2319,7 +2317,8 @@
       hiddenPile(data.deck,direction,false);
       if (mission?.learnRules?.useRideDeck !== false) hiddenPile(data.rideDeck,direction,true);
       renderPile(data.damage,'damage',direction,data.damageDown);
-      renderPile(data.drop,'drop',direction);renderPile(data.bind||[],'bind',direction,data.bindDown);renderPile(data.removed||[],'removed',direction);renderPile(data.gauge||[],'gauge',direction);
+      renderPile(data.drop,'drop',direction);renderPile(data.bind||[],'bind',direction,data.bindDown);renderPile(data.removed||[],'removed',direction);
+      renderPile(data.gauge||[],'gauge',direction,data.gaugeDown);
       for (const [slot,[x,y]] of Object.entries(positions)) {
         if (slot==='vanguard' && openingStage==='waiting') continue;
         const card = cards.get(data.field[slot]);
@@ -2731,7 +2730,7 @@
           }
           const cue = cues[i], side = cue.side && onlineSide(cue.side);
           if (standUp && cue.type !== 'mulligan') {
-            await standUpVanguards();
+            await standUpVanguards(hands);
             board.inert = true;
             standUp = false;
           }
@@ -2760,13 +2759,17 @@
               break;
             }
             case 'turn':
+              renderTurnHeader(side, cue.turnNumber ?? battle.state.turnNumber, 'start');
               await announce(side === 'player' ? 'あなたのターン' : '相手のターン', '', 780, side);
+              renderTurnHeader(side, cue.turnNumber ?? battle.state.turnNumber, 'stand');
               await animateTurnStand(side, cue.stood, cue.stoodOrders);
               break;
             case 'draw':
+              if (cue.turnNumber) renderTurnHeader(side, cue.turnNumber, 'draw');
               await animateTurnDraw(side, cue.id);
               break;
             case 'phase':
+              renderTurnHeader(side, cue.turnNumber ?? battle.state.turnNumber, cue.phase);
               await announce(phaseNames[cue.phase], '', 780, side);
               break;
             case 'place':
@@ -2839,7 +2842,7 @@
           }
           if (cues[i + 1]?.type !== 'check') await checks.finish();
         }
-        if (standUp) await standUpVanguards();
+        if (standUp) await standUpVanguards(hands);
       } finally {
         checks.cancel();
         board.inert = wasInert;

@@ -105,7 +105,7 @@ function presentationForSeat(event, seatIndex) {
     return {...visible, count:returned.length};
   }
   if (!event.motions) return event;
-  const privateZones = ['deck', 'rideDeck', 'hand', 'gauge'];
+  const privateZones = ['deck', 'rideDeck', 'hand'];
   return {...event, motions:event.motions.map(motion => {
     if (motion.side === own) return motion;
     const {id, index, ...visible} = motion;

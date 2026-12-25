@@ -85,7 +85,7 @@ test('3種類のデッキを既存のカードデータからNPC・オンライ�
   assert.ok(decks.some(deck => deck.id === 'recipe:current-overdress'));
 });
 
-test('裏のバインドは持ち主にだけ表示し、ゾルガの起動能力は盤面でコール先を選べる', async () => {
+test('オンラインの能力、コール先とゲージを同期し、裏向きのカードの公開範囲を守る', async () => {
   const {battleSource, compactBattleCards} = await import('../free-fight-host/battle-source.mjs');
   const {createOnlineAbilities} = await import('../free-fight-abilities.mjs');
   const {fightRequest} = await import('../free-fight-game.mjs');
@@ -133,6 +133,29 @@ test('裏のバインドは持ち主にだけ表示し、ゾルガの起動能�
   assert.equal(nexusCircle.prompt.circles, true);
   assert.equal((await hidden.choose(0)).players[0].piles.frontLeft[0].id, fusionUnit);
 
+  const inbaldio = 'DZ-BT04/008';
+  const gauge = await fixture({field:{vanguard:inbaldio}, order:entries('DZ-BT14/T02'), drop:entries(light, starter),
+    gauge:[...entries(starter), {cardId:fusionUnit, count:1, faceDown:true}]});
+  assert.deepEqual(gauge.initial.players[0].piles.gauge.map(({id, down}) => [id, down]),
+    [[starter, false], [fusionUnit, true]]);
+  const spectator = await gauge.request(null, 1);
+  assert.deepEqual(spectator.players[0].piles.gauge.map(({id, down}) => [id, down]),
+    [[starter, false], [undefined, true]]);
+  const gaugeSkill = gauge.initial.menu.skills.find(rule => rule.id === inbaldio);
+  assert.ok(gaugeSkill);
+  const chooseGauge = await gauge.request({type:'ability', index:gaugeSkill.index});
+  assert.match(chooseGauge.prompt.title, /自己改修ゲージ/);
+  assert.equal(chooseGauge.prompt.options[0].id, light);
+  const chooseCall = await gauge.choose(0);
+  if (chooseCall.prompt) await gauge.request({type:'choose', values:[]});
+  for (const seat of [0, 1]) {
+    const updated = await gauge.request(null, seat);
+    assert.equal(updated.players[0].piles.gauge.at(-1).id, light);
+    const motion = updated.presentation.flatMap(cue => cue.motions || []).find(move => move.to === 'gauge');
+    assert.equal(motion?.id, light);
+    assert.ok(!motion.faceDown);
+  }
+
   for (const [vanguard, resources, target] of [
     ['DZ-BT13/008', {hand:entries(light), drop:entries(fusionUnit)}, fusionUnit],
     ['DZ-BT02/013', {energy:5, drop:entries('D-BT01/055', starter)}, starter],
@@ -168,6 +191,8 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   const arena = await fetch(base + '/VGミッションファイト/VG-mission.html?free=online').then(response => response.text());
   const npcArena = await fetch(base + '/VGミッションファイト/VG-mission.html?free=npc').then(response => response.text());
   assert.equal(arena, npcArena);
+  const learnArena = await fetch(base + '/VGミッションファイト/VG-mission.html?learn=D').then(response => response.text());
+  assert.equal(arena, learnArena);
   assert.match(arena, /id="field"/);
   assert.match(arena, /id="online-room-invite" hidden/);
   assert.match(arena, /free-fight-chat\.js/);
@@ -255,6 +280,7 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   assert.equal(playing.turn, 1);
   assert.ok(!playing.players[0].piles.hand.some(card => card.key === replaced));
   assert.deepEqual(playing.presentation.map(cue => cue.type), ['mulligan', 'turn', 'draw', 'phase']);
+  assert.deepEqual(playing.presentation.slice(1).map(cue => cue.turnNumber), [1, 1, 1]);
   const mulligan = playing.presentation[0];
   assert.deepEqual(mulligan.returned, [{id:'DZ-BT14/116', index:0}]);
   assert.deepEqual(mulligan.drawn, ['DZ-BT14/116']);

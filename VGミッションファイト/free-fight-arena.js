@@ -30,6 +30,7 @@ const FreeFightArena = (() => {
     return {
       ...zones, field, power, critical, rested, locked, friends, energy,
       generator:piles.crest?.[0]?.id, rideDeck:cardIds(piles.ride), damageDown:down('damage'), bindDown:down('bind'),
+      gaugeDown:down('gauge'),
       order:(piles.order || []).map(card => ({cardId:card.id || hidden, rested:card.rest, faceDown:card.down})),
       markers:player.markers, infiniteMarkers:player.infiniteMarkers, gifts:player.gifts || [],
       ryujuMarkers:new Set(player.ryujuMarkers || []), fusedUnits:player.fusedUnits

@@ -113,7 +113,8 @@ export function createOnlineAbilities(engine, catalog) {
         guardian:pack('guardian', state.guarding?.side === side ? state.guarding.cards.map(card => card.id) : []),
         damage:pack('damage', who.damage, index => ({down:who.damageDown.has(index)})),
         drop:pack('drop', who.drop), bind:pack('bind', who.bind, index => ({down:who.bindDown.has(index)})),
-        soul:pack('soul', who.soul), gauge:pack('gauge', who.gauge, () => ({down:true})), removed:pack('removed', who.removed),
+        soul:pack('soul', who.soul), gauge:pack('gauge', who.gauge, index => ({down:!!who.gaugeDown?.has(index)})),
+        removed:pack('removed', who.removed),
         order:pack('order', who.order.map(row => row.cardId), index => ({down:who.order[index].faceDown, rest:who.order[index].rested})),
         reveal:pack('reveal', checks[side])
       };
@@ -372,7 +373,7 @@ export function createOnlineAbilities(engine, catalog) {
 
     async function nextPhase(phase) {
       state.phase = phase;
-      cue('phase', {phase, side:state.turn});
+      cue('phase', {phase, side:state.turn, turnNumber:state.turnNumber});
       if (phase === 'ride') {
         battle.chargeTurnEnergy(state.turn);
         await skillEvent('rideStart', {side:state.turn});
@@ -386,10 +387,10 @@ export function createOnlineAbilities(engine, catalog) {
       const rested = [...state[side].rested];
       const restedOrders = state[side].order.map(order => order.rested);
       battle.standForTurn(side);
-      cue('turn', {side, stood:rested.filter(slot => !state[side].rested.has(slot)),
+      cue('turn', {side, turnNumber:state.turnNumber, stood:rested.filter(slot => !state[side].rested.has(slot)),
         stoodOrders:restedOrders.flatMap((rested, index) => rested && !state[side].order[index].rested ? [index] : [])});
       const id = state[side].deck[0];
-      if (id) cue('draw', {side, id});
+      if (id) cue('draw', {side, id, turnNumber:state.turnNumber});
       battle.drawForTurn(side);
       if (!state.result) await nextPhase(state.activeExtra?.skip.includes('ride') ? 'battle' : 'ride');
     }

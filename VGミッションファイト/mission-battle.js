@@ -6,6 +6,8 @@ const MissionBattle = (() => {
   const compiler = typeof MissionTextCompiler !== 'undefined' ? MissionTextCompiler : require('./mission-text-compiler.js');
   const rideRules = typeof VGDeckRules !== 'undefined' ? VGDeckRules : require('../VGデッキ作成/VG-Deck-rules.js');
   const expand = entries => (entries || []).flatMap(e => Array(e.count).fill(e.cardId));
+  const faceDownIndices = entries => new Set((entries || []).flatMap(entry => Array(entry.count).fill(!!entry.faceDown))
+    .flatMap((down, index) => down ? [index] : []));
   function startingDeck(entries = []) {
     const deck = Array(entries.reduce((sum, e) => sum + e.count, 0)).fill(null);
     const random = [];
@@ -30,8 +32,10 @@ const MissionBattle = (() => {
       // 配置で指定された順序を使い、追加のオーバートリガーを一番下に置く。
       rideDeck.sort((a, b) => Number(rideRules.isOverTrigger(cards.get(a))) - Number(rideRules.isOverTrigger(cards.get(b))));
       return {
-        gauge: expand(data.gauge), removed: [], bind: expand(data.bind),bindDown:new Set((data.bind||[]).flatMap(row=>Array(row.count).fill(!!row.faceDown)).flatMap((down,index)=>down?[index]:[])), field: { ...data.field }, markers: { ...data.markers }, hand: expand(data.hand), damage: expand(data.damage),
-        damageDown: new Set((data.damage || []).flatMap(e => Array(e.count).fill(!!e.faceDown)).flatMap((down, i) => down ? [i] : [])),
+        gauge: expand(data.gauge), gaugeDown: faceDownIndices(data.gauge),
+        removed: [], bind: expand(data.bind), bindDown: faceDownIndices(data.bind),
+        field: { ...data.field }, markers: { ...data.markers }, hand: expand(data.hand), damage: expand(data.damage),
+        damageDown: faceDownIndices(data.damage),
         energy: Number.isInteger(data.energy) && data.energy >= 0 ? data.energy : 0,
         generatorActive:Number(cards.get(data.field?.vanguard)?.grade)>0||Number(data.energy)>0,
         generator: expand(data.generator || data.ride).find(id => cards.get(id)?.name === 'エネルギージェネレーター'),
