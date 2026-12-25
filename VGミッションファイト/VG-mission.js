@@ -316,7 +316,7 @@
     if (state.turn !== 'player' || state.result || state.player.hand[index] !== id) return;
     if (onlineFight) {
       if (state.phase === 'ride') return onlineFight.send({type:'ride', zone:'hand', index});
-      if (battle.skills.normalOrderRule(index)) return onlineFight.send({type:'order', index});
+      if (battle.canSetOrder(index) || battle.skills.normalOrderRule(index)) return onlineFight.send({type:'order', index});
       if (battle.canCall(index)) field.querySelector('.call-slot')?.focus();
       return;
     }
@@ -426,6 +426,17 @@
     battle.standForTurn(side);
     battle.state.phase='stand';
     render();
+    await animateTurnStand(side, [...restedSlots].filter(slot => !who.rested.has(slot)),
+      restedOrders.flatMap((rested, index) => rested && !who.order[index].rested ? [index] : []));
+    battle.state.phase='draw';
+    render();
+    const topCard = battle.state[side].deck[0];
+    if (topCard) await animateTurnDraw(side, topCard);
+    battle.drawForTurn(side);
+    if(battle.state.result) return finish();
+    await phase(battle.state.activeExtra?.skip.includes('ride')?'battle':'ride');
+  }
+  async function animateTurnStand(side, slots, orders = []) {
     const motions = [];
     const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 520;
     function standImage(image, position = '') {
@@ -434,26 +445,21 @@
         {transform: position + ' rotate(0deg)'}
       ], {duration, easing: 'ease-out'}).finished);
     }
-    for (const unit of field.querySelectorAll('[data-unit-side="' + side + '"]')) {
-      const slot = unit.dataset.unitSlot;
-      if (restedSlots.has(slot) && !who.rested.has(slot)) standImage(unit.querySelector('img'));
+    for (const slot of slots) {
+      const unit = fieldUnit(side, slot);
+      if (!unit) continue;
+      unit.classList.remove('rested');
+      standImage(unit.querySelector('.unit-face'));
     }
-    field.querySelectorAll('.order-pile[data-side="' + side + '"] img').forEach(image => {
-      const i = Number(image.dataset.orderIndex);
-      if (restedOrders[i] && !who.order[i].rested && !image.closest('.magic-barrier-pile')) {
-        standImage(image, 'translate(-50%,-50%)');
-      }
-    });
-    const arena = field.closest('.arena');
-    arena.inert = true;
-    try { await Promise.all(motions); } finally { arena.inert = false; }
-    battle.state.phase='draw';
-    render();
-    const topCard = battle.state[side].deck[0];
-    if (topCard) await animateTurnDraw(side, topCard);
-    battle.drawForTurn(side);
-    if(battle.state.result) return finish();
-    await phase(battle.state.activeExtra?.skip.includes('ride')?'battle':'ride');
+    for (const index of orders) {
+      const image = orderImage(side, index);
+      if (!image || image.closest('.magic-barrier-pile')) continue;
+      image.style.transform = 'translate(-50%,-50%) rotate(0deg)';
+      standImage(image, 'translate(-50%,-50%)');
+    }
+    const wasInert = board.inert;
+    board.inert = true;
+    try { await Promise.all(motions); } finally { board.inert = wasInert; }
   }
   async function animateTurnDraw(side, id, duration = 1150) {
     const own = side === 'player';
@@ -830,7 +836,7 @@
       }
     }
   }
-  async function pickFieldUnit(prompt, side, candidates, skipLabel,required=false) {
+  async function pickFieldUnit(prompt, side, candidates, skipLabel,required=false, signal) {
     const previousFocus = document.activeElement;
     const picker = document.createElement('dialog');
     picker.className = 'ability-target-picker card-target-picker';
@@ -843,6 +849,7 @@
     board.append(picker);
     const targets = [];
     let selected;
+    const abort=()=>picker.close();
     function positionTargets() {
       for (const [face, hit] of targets) {
         const rect = face.getBoundingClientRect();
@@ -852,7 +859,7 @@
     try {
       for (const candidate of candidates) {
         if (candidate.skip) continue;
-        const unit = candidate.element || field.querySelector('[data-unit-side="'+side+'"][data-unit-slot="'+candidate.slot+'"]');
+        const unit = candidate.element || fieldUnit(candidate.side || side, candidate.slot);
         if (!unit) continue;
         const card = cards.get(candidate.id);
         const hit = button('', () => {selected = candidate; picker.close();});
@@ -868,7 +875,9 @@
       else controls.append(button('キャンセル', () => picker.close()));
       window.addEventListener('resize', positionTargets);
       window.addEventListener('scroll', positionTargets, true);
+      if (signal?.aborted) return;
       picker.showModal();
+      signal?.addEventListener('abort',abort,{once:true});
       positionTargets();
       targets[0]?.[1].focus();
       await new Promise(resolve => picker.addEventListener('close',resolve,{once:true}));
@@ -876,6 +885,7 @@
     } finally {
       window.removeEventListener('resize',positionTargets);
       window.removeEventListener('scroll',positionTargets,true);
+      signal?.removeEventListener('abort',abort);
       picker.remove();
       previousFocus?.focus();
     }
@@ -987,16 +997,18 @@
       await resolveRegistered(rule,slot,aiChain);
     }
   }
-  async function pickCallCircle(options, title='コール先のサークルを選択') {
+  async function pickCallCircle(options, title='コール先のサークルを選択', signal, cancelLabel='キャンセル') {
     const picker=document.createElement('dialog');picker.className='ability-target-picker';picker.setAttribute('aria-label',title);
     const guide=document.createElement('div');guide.append(document.createTextNode(title+'（光っているサークル）'));picker.append(guide);
     let selected=null;
-    guide.append(button('キャンセル',()=>picker.close()));
+    if (cancelLabel) guide.append(button(cancelLabel,()=>picker.close()));
+    else picker.addEventListener('cancel', event => event.preventDefault());
     const targets=options.map(option=>{const target=button('',()=>{selected=option;picker.close();});target.className='call-slot ability-target-hit';target.style.borderRadius='50%';target.style.transform='translate(-50%,-50%)';target.setAttribute('aria-label',MissionAbilities.slots[option.slot]+'を選択');picker.append(target);return {option,target};});
     const layout=()=>{const rect=field.getBoundingClientRect();for(const {option,target} of targets){const [x,y]=positions[option.slot],d=option.side==='opponent'?-1:1;Object.assign(target.style,{left:rect.left+rect.width*(680+d*(x-480))/1360+'px',top:rect.top+rect.height*(481+d*(y-45))/962+'px',width:rect.width*.116+'px',height:rect.width*.116+'px'});}};
     board.append(picker);window.addEventListener('resize',layout);window.addEventListener('scroll',layout,true);
-    try{picker.showModal();layout();targets[0]?.target.focus();await new Promise(resolve=>picker.addEventListener('close',resolve,{once:true}));return selected;}
-    finally{picker.remove();window.removeEventListener('resize',layout);window.removeEventListener('scroll',layout,true);}
+    const abort=()=>picker.close();
+    try{if(signal?.aborted)return null;picker.showModal();signal?.addEventListener('abort',abort,{once:true});layout();targets[0]?.target.focus();await new Promise(resolve=>picker.addEventListener('close',resolve,{once:true}));return selected;}
+    finally{signal?.removeEventListener('abort',abort);picker.remove();window.removeEventListener('resize',layout);window.removeEventListener('scroll',layout,true);}
   }
   function abilityPoint(side,zone,index) {
     const rect=field.getBoundingClientRect(),d=side==='player'?1:-1;
@@ -1124,7 +1136,7 @@
         const parked = landed.get(sourceKey);
         const landedSource = parked && parked.id === id ? parked.img : null;
         const unit = !landedSource && positions[from] ? fieldUnit(side,from) : null;
-        const source = unit?.dataset.cardId === id ? unit : null;
+        const source = unit && (unit.dataset.cardId === id || !id && motion.faceDown) ? unit : null;
         const sourceRect = landedSource?.getBoundingClientRect() || source?.querySelector('.unit-face')?.getBoundingClientRect();
         const a = motion.sourcePoint || (sourceRect
           ? {x:sourceRect.left+sourceRect.width/2, y:sourceRect.top+sourceRect.height/2}
@@ -1133,7 +1145,7 @@
         const facing = side==='player'?0:180;
         const originAngle = facing + (source?.classList.contains('rested') ? 90 : 0);
         const img = new Image();
-        img.src = motion.faceDown || (side === 'opponent' && to === 'hand') ? backImage : cards.get(id)?.image || backImage;
+        img.src = motion.faceDown || (side === 'opponent' && to === 'hand' && !(onlineFight && motion.reveal)) ? backImage : cards.get(id)?.image || backImage;
         img.alt='';img.className='ability-card-flight';
         await img.decode().catch(()=>{});
         Object.assign(img.style,{position:'fixed',left:b.x+'px',top:b.y+'px',width:width+'px',height:height+'px',objectFit:'contain',pointerEvents:'none',zIndex:20});board.append(img);
@@ -1170,7 +1182,8 @@
           const pile = battle.state[side][to];
           if (pile?.[pileIndex] !== id) continue;
           field.querySelector('.board-pile.'+to+'[data-side="'+side+'"]')?.remove();
-          renderPile(pile.slice(0,pileIndex+1),to,side==='player'?1:-1);
+          const down = to === 'damage' ? battle.state[side].damageDown : to === 'bind' ? battle.state[side].bindDown : undefined;
+          renderPile(pile.slice(0,pileIndex+1),to,side==='player'?1:-1,down);
         }
       }
     } finally {
@@ -1198,7 +1211,8 @@
     const multipleSources = new Set(options.filter(option=>option.id).map(option=>option.zone)).size > 1;
     const zoneNames = {...MissionAbilities.zones, soul:'ソウル', damage:'ダメージ', field:'盤面'};
     return pickAbilityOption(title,'',options.map(option=>({
-      label:option.label || option.slot, value:option, card:option.faceDown?{image:backImage,name:'裏向きのカード'}:cards.get(option.id),disabled:option.disabled,
+      label:option.label || MissionAbilities.slots[option.slot], value:option,
+      card:option.faceDown&&!option.inspectFaceDown?{image:backImage,name:'裏向きのカード'}:cards.get(option.id),disabled:option.disabled,
       context:option.disabled?'選択不可':option.context || (option.zone==='field'?MissionAbilities.slots[option.slot]:(multipleSources ? zoneNames[option.zone] : ''))
     })),required?null:finishLabel ?? (optional?'使わない':'キャンセル'));
   }
@@ -1260,13 +1274,13 @@
     else if (choice) await resolveRegistered(choice,undefined,[],slot);
   }
 
-  async function moveToZone(id, source, side, zone) {
+  async function moveToZone(id, source, side, zone, orderIndex) {
     if (!source || !cards.has(id) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const arena = field.closest('.arena'), wasInert = arena.inert;
     const board = field.getBoundingClientRect(), from = source.getBoundingClientRect();
     const direction = side === 'player' ? 1 : -1;
     if(zone==='order')refreshOrderPiles(side);
-    const target = zone==='order' ? orderImage(side,battle.state[side].order.length-1) : null;
+    const target = zone==='order' ? orderImage(side,orderIndex ?? battle.state[side].order.length-1) : null;
     const destination = target?.getBoundingClientRect();
     const x = destination ? destination.left+destination.width/2 : board.left + board.width * (.5 + direction * (zone === 'drop' ? .309 : -.3585));
     const y = destination ? destination.top+destination.height/2 : board.top + board.height * (.5 + direction * (zone === 'drop' ? .375 : .088));
@@ -1362,6 +1376,12 @@
     const count = document.createElement('span'); count.textContent = ids.length + '枚';
     pile.append(image,count); field.append(pile);
   }
+  function bindCardChoice(card, side, faceDown) {
+    if (faceDown && side !== 'player') {
+      return cardChoice(null, '裏向きのカード', () => show('裏向きのカード','裏向きでバインドされています。'));
+    }
+    return cardChoice(card, card.name, () => details(card), faceDown ? '裏向きのバインド' : '');
+  }
   function renderPile(ids, zone, direction, down = new Set()) {
     if (!ids.length) return;
     const damage = zone === 'damage';
@@ -1381,8 +1401,12 @@
         if (!card) continue;
         const faceDown = down.has(index);
         const rules = abilitiesAt(index);
+        if (zone === 'bind') {
+          choices.push(bindCardChoice(card, direction === 1 ? 'player' : 'opponent', faceDown));
+          continue;
+        }
         choices.push(cardChoice(faceDown ? null : card,faceDown ? '裏向きのカード' : card.name,
-          () => faceDown&&zone==='bind'?show('裏向きのカード','裏向きでバインドされています。'):rules.length ? activateMainCard(card,zone+':'+index,rules) : details(card),
+          () => rules.length ? activateMainCard(card,zone+':'+index,rules) : details(card),
           rules.length ? '能力を使用可能' : ''));
       }
       showCardChoices(label + '（' + ids.length + '枚）',choices);
@@ -1926,18 +1950,19 @@
     if(onlineFight)return onlineFight.send({type:'swap',slot});
     if(!battle.moveRear(slot)) return;
     board.inert=true;
-    try{
-      if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
-        const flights=[slot,target].map((key,i)=>{
-          const face=field.querySelector('[data-slot="'+key+'"] .unit-face');
-          if(!face) return;
-          const dy=(positions[i?slot:target][1]-positions[key][1])*field.clientHeight/962;
-          return face.animate([{translate:'0 0'},{translate:(i?-1:1)*field.clientWidth*.035+'px '+dy/2+'px'},{translate:'0 '+dy+'px'}],
-            {duration:420,easing:'ease-in-out',fill:'forwards'}).finished;
-        });
-        await Promise.all(flights);
-      }
-    }finally{render();board.inert=false;}
+    try{await animateRearMove('player',slot,target);}
+    finally{render();board.inert=false;}
+  }
+  async function animateRearMove(side, slot, target) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const direction=side==='player'?1:-1;
+    await Promise.all([slot,target].map((key,i)=>{
+      const face=fieldUnit(side,key)?.querySelector('.unit-face');
+      if(!face)return;
+      const dy=direction*(positions[i?slot:target][1]-positions[key][1])*field.clientHeight/962;
+      return face.animate([{translate:'0 0'},{translate:direction*(i?-1:1)*field.clientWidth*.035+'px '+dy/2+'px'},{translate:'0 '+dy+'px'}],
+        {duration:420,easing:'ease-in-out',fill:'forwards'}).finished;
+    }));
   }
   function chooseGuard(slot,incoming,target,signal) {
     if (!incoming.options.length) return [];
@@ -2140,7 +2165,7 @@
       const img=new Image();img.src=backImage;img.alt='';return img;
     }));
   }
-  function render(openingStage) {
+  function render(openingStage, previewHands) {
     const previousStats=statsRenderBattle===battle
       ? new Map([...field.querySelectorAll('[data-unit-side][data-unit-slot]')].map(unit=>[unitStatKey(unit),{power:Number(unit.dataset.actualPower),critical:Number(unit.dataset.actualCritical)}]))
       : undefined;
@@ -2152,19 +2177,20 @@
     renderGenerators();
     field.querySelectorAll('.unit, .board-pile, .call-slot, .kakugetsu-marker, .unit-counter').forEach(el=>el.remove()); hand.replaceChildren();
     const state = battle.state;
+    const hands = previewHands || {player:state.player.hand, opponent:state.opponent.hand};
     const phaseHeader=document.querySelector('.phase');
-    phaseHeader.dataset.turn=state.turnNumber?state.turn:'setup';
-    const turnNumber=state.turnNumber;
+    const turnNumber=previewHands ? 0 : state.turnNumber;
+    phaseHeader.dataset.turn=turnNumber?state.turn:'setup';
     const digits='零一二三四五六七八九';
     const turnLabel=turnNumber>0&&turnNumber<10000
       ? [[1000,'千'],[100,'百'],[10,'十'],[1,'']].map(([unit,label])=>{const n=Math.floor(turnNumber/unit)%10;return n?((n===1&&unit>1?'':digits[n])+label):'';}).join('')
       : String(turnNumber);
     phaseHeader.querySelector('small').textContent=turnNumber
       ? '第'+turnLabel+'ターン/'+(state.turn==='player'?'自分のターン':'相手のターン') : 'ファイト準備';
-    document.querySelector('.phase h1').textContent=state.result?'結果':phaseNames[state.phase] || ({setup:'準備',start:'ターン開始',stand:'スタンド',draw:'ドロー'}[state.phase] || state.phase);
+    document.querySelector('.phase h1').textContent=previewHands?'準備':state.result?'結果':phaseNames[state.phase] || ({setup:'準備',start:'ターン開始',stand:'スタンド',draw:'ドロー'}[state.phase] || state.phase);
     document.querySelector('.phase span').textContent = onlineFight ? mission.title : mission.character ? mission.character+'とのファイト' : training ? '練習盤面' : mission.title;
     document.querySelector('#battleStatus').textContent = state.result || '前列のユニットを選んでアタック';
-    const playable=onlineFight ? onlineFight.canAct : !abilityDemo && (training || ready()) && !state.result && state.turn==='player';
+    const playable=onlineFight ? !previewHands && onlineFight.canAct : !abilityDemo && (training || ready()) && !state.result && state.turn==='player';
     termButton.hidden=!!onlineFight || !playable || mission?.abilities===false || !['ride','main','battle'].includes(state.phase);
     advance.hidden=!playable || !['ride','main','battle',...(onlineFight?['end']:[])].includes(state.phase);
     advance.textContent={ride:'ライドをスキップ',main:'メイン終了',battle:'アタック終了',end:'ターン終了'}[state.phase] || '';
@@ -2202,7 +2228,7 @@
         bound=button('',()=>showCardChoices('バインドゾーン',battle.state[side].bind.flatMap((id,index)=>{
           const card = cards.get(id);if(!card)return [];
           const down=battle.state[side].bindDown?.has(index);
-          return [cardChoice(down?null:card,down?'裏向きのカード':card.name,()=>down?show('裏向きのカード','裏向きでバインドされています。'):details(card))];
+          return [bindCardChoice(card,side,down)];
         })));
         bound.className='bound-cards';hud.append(bound);
       }
@@ -2317,11 +2343,11 @@
         }
       }
       document.querySelector((direction>0?'.player':'.opponent')+'.hud span').textContent =
-        'DAMAGE '+data.damage.length+' / 6　手札 '+data.hand.length;
+        'DAMAGE '+data.damage.length+' / 6　手札 '+hands[side].length;
     }
     const statAnimations=displayPower(null,previousStats);
-    renderEnemyHand(state.opponent.hand.length);
-    state.player.hand.forEach((id,index)=>{
+    renderEnemyHand(hands.opponent.length);
+    hands.player.forEach((id,index)=>{
       const card=cards.get(id), el=button('',()=>{const riding = state.phase === 'ride' && battle.canRide(id, false);
         const normalOrder = battle.skills.normalOrderRule(index);
         const rules=mainCardAbilities('hand:'+index);
@@ -2400,8 +2426,35 @@
     const passcode = document.querySelector('#online-room-code');
     const checks = createCheckPresentation();
     let decision, shown, guard, lastCue = 0;
-    let presenting = false, stoodUp = false, jankenAcknowledged = false;
+    let presenting = false, stoodUp = false, jankenAcknowledged = false, dealt = false;
     const code = params.get('room') || '';
+
+    function handsAt(snapshot) {
+      const ours = snapshot.players[snapshot.you].piles.hand;
+      const theirs = snapshot.players[1 - snapshot.you]?.piles.hand || 0;
+      return {player:ours.map(card => card.id), opponent:Array(theirs).fill(onlineFight.hidden)};
+    }
+
+    async function dealOpening(next, signal) {
+      const initial = handsAt(next);
+      const preview = {player:[], opponent:[]};
+      const wasInert = board.inert;
+      board.inert = true;
+      try {
+        for (const [index, id] of initial.player.entries()) {
+          if (signal.aborted) return;
+          render('waiting', preview);
+          await animateTurnDraw('player', id, 280);
+          preview.player.push(id);
+          if (index < initial.opponent.length) preview.opponent.push(onlineFight.hidden);
+        }
+        if (!signal.aborted) {
+          render('waiting', initial);
+          dealt = true;
+        }
+      } finally { board.inert = wasInert; }
+    }
+
     async function chooseOnline(next, signal) {
       if (next.stage === 'opening') {
         const game = next.janken;
@@ -2420,6 +2473,8 @@
             jankenAcknowledged = true;
           }
         }
+        if (!dealt) await dealOpening(next, signal);
+        if (signal.aborted) return null;
         const keys = next.players[next.you].piles.hand.map(card => card.key);
         const selected = await selectHand(keys.map((_, index) => index), indices => '引き直す ' + indices.length + '枚',
           '手札を確定', true, [], undefined, undefined, signal);
@@ -2448,8 +2503,28 @@
         await waitForDetailClose();
         return signal.aborted ? null : {type:'choose', values};
       }
+      const candidates = prompt.options.map((option, index) => ({
+        ...option, value:index, side:option.side ? onlineSide(option.side) : 'player',
+        element:option.zone === 'damage' ? cueSource(onlineSide(option.side), 'damage', option.index) : undefined
+      }));
+      const fieldTargets = candidates.every(option => option.zone === 'field' &&
+        fieldUnit(option.side, option.slot) && option.id);
+      const damageTargets = candidates.every(option => option.zone === 'damage' && option.element);
+      const circles = prompt.circles || candidates.every(option => positions[option.slot] && !option.id && option.zone !== 'damage');
+      if (fieldTargets || damageTargets || circles) {
+        let selected;
+        if (circles) {
+          selected = await pickCallCircle(candidates, prompt.title, signal,
+            prompt.optional ? prompt.skipLabel || '選ばずに進む' : null);
+        } else {
+          const items = prompt.optional ? [...candidates, {skip:true}] : candidates;
+          selected = await pickFieldUnit(prompt.title, candidates[0].side, items, prompt.skipLabel || '使わない', !prompt.optional, signal);
+        }
+        return signal.aborted ? null : {type:'choose', values:selected?.value === undefined ? [] : [selected.value]};
+      }
       const options = prompt.options.map((option, index) => ({
-        label:option.label, value:index, card:cards.get(option.id), context:option.context
+        label:option.label === option.slot ? MissionAbilities.slots[option.slot] || option.label : option.label,
+        value:index, card:cards.get(option.id), context:option.context
       }));
       signal.addEventListener('abort', () => { if (dialog.open) dialog.close(); }, {once:true});
       const value = await pickAbilityOption(prompt.title, '', options, prompt.optional ? prompt.skipLabel || '使わない' : null);
@@ -2544,6 +2619,7 @@
 
     async function playCues(cues, opening) {
       const wasInert = board.inert;
+      const hands = handsAt(shown);
       const damage = Object.fromEntries(['player', 'opponent'].map(side => {
         const seat = side === 'player' ? shown.you : 1 - shown.you;
         return [side, [...(shown.players[seat]?.piles.damage || [])]];
@@ -2562,10 +2638,7 @@
       }
       board.inert = true;
       try {
-        if (opening) {
-          await standUpVanguards();
-          board.inert = true;
-        }
+        let standUp = opening;
         field.querySelectorAll('.online-combat-card').forEach(node => node.remove());
         for (let i = 0; ; i++) {
           if (i === cues.length) {
@@ -2575,10 +2648,38 @@
             cues.push(...queued);
           }
           const cue = cues[i], side = cue.side && onlineSide(cue.side);
+          if (standUp && cue.type !== 'mulligan') {
+            await standUpVanguards();
+            board.inert = true;
+            standUp = false;
+          }
           switch (cue.type) {
+            case 'mulligan': {
+              const returned = cue.returned || hands[side].slice(-cue.count).map((id, index) => ({
+                id, index:hands[side].length - cue.count + index
+              }));
+              const drawn = cue.drawn || Array(cue.count).fill(onlineFight.hidden);
+              const indices = new Set(returned.map(card => card.index));
+              const motions = returned.map(({id, index}) => {
+                const sourcePoint = abilityPoint(side, 'hand', index);
+                const item = handCard(side, index);
+                if (item) item.style.visibility = 'hidden';
+                return {side, id, sourcePoint, from:'hand', to:'deck'};
+              });
+              await animateSkillMotions(motions);
+              hands[side] = hands[side].filter((_, index) => !indices.has(index));
+              render('waiting', hands);
+              await animateSkillMotions([{side, shuffle:true}]);
+              for (const id of drawn) {
+                await animateTurnDraw(side, id, 520);
+                hands[side].push(id);
+                render('waiting', hands);
+              }
+              break;
+            }
             case 'turn':
               await announce(side === 'player' ? 'あなたのターン' : '相手のターン', '', 780, side);
-              await Promise.all(cue.stood.map(slot => animateUnitOrientation(side, slot, false)));
+              await animateTurnStand(side, cue.stood, cue.stoodOrders);
               break;
             case 'draw':
               await animateTurnDraw(side, cue.id);
@@ -2589,8 +2690,17 @@
             case 'place':
               await playPlacement(cue, side);
               break;
+            case 'setOrder':
+              await moveToZone(cue.id, cueSource(side, 'hand', cue.index), side, 'order', cue.orderIndex);
+              break;
+            case 'swap':
+              await animateRearMove(side, cue.slot, cue.target);
+              break;
             case 'skill':
               await presentSkillActivation({...cue, side}, 1000);
+              if (cue.motions?.length) {
+                await animateSkillMotions(cue.motions.map(motion => ({...motion, side:onlineSide(motion.side)})));
+              }
               break;
             case 'attack':
               await presentAttack({...cue, side});
@@ -2647,6 +2757,7 @@
           }
           if (cues[i + 1]?.type !== 'check') await checks.finish();
         }
+        if (standUp) await standUpVanguards();
       } finally {
         checks.cancel();
         board.inert = wasInert;

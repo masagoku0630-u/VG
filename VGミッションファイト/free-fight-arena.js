@@ -51,14 +51,17 @@ const FreeFightArena = (() => {
       canRide:(id, fromDeck) => current?.menu?.cards.some(item => item.type === 'ride' &&
         item.zone === (fromDeck ? 'ride' : 'hand') && (fromDeck ? board.state.player.rideDeck : board.state.player.hand)[item.index] === id),
       canCall:index => !!ownOption('call', 'hand', index),
-      canSetOrder:() => false,
+      canSetOrder:index => !!ownOption('order', 'hand', index)?.setOrder,
       rearMoveTarget:slot => ownOption('swap', slot) ? oppositeRow[slot] : null,
       attackers:() => current?.menu?.attackers.map(item => item.slot) || [],
       booster:slot => current?.menu?.attackers.find(item => item.slot === slot)?.boost ? boosterSlots[slot] : null,
       skills:{
         critical:(who, slot) => who.critical[slot] ?? 1,
         isFriend:(who, slot) => who.friends.has(slot),
-        normalOrderRule:index => ownOption('order', 'hand', index)
+        normalOrderRule(index) {
+          const option = ownOption('order', 'hand', index);
+          return option?.setOrder ? null : option;
+        }
       },
       validGuardSelection(options, indices) {
         const selected = options.filter(option => indices.includes(option.index) && option.source === 'hand');

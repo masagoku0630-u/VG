@@ -77,11 +77,7 @@ function view(room, seatIndex) {
     prompt:pending?.prompt.index === seatIndex ? pending.prompt : null,
     menu:!pending && room.stage === 'playing' && room.turn === seatIndex ? board?.menu : null,
     notices:board?.notices || [],
-    presentation:(room.automatic?.presentation || []).map(event => {
-      if (event.type !== 'draw' || event.side === (seatIndex === 0 ? 'player' : 'opponent')) return event;
-      const {id, ...visible} = event;
-      return visible;
-    }),
+    presentation:(room.automatic?.presentation || []).map(event => presentationForSeat(event, seatIndex)),
     players:room.seats.map(({name, piles, ready, energy}, index) => {
       const current = board?.players[index] || {piles, energy};
       return {
@@ -96,6 +92,36 @@ function view(room, seatIndex) {
       };
     })
   };
+}
+
+function presentationForSeat(event, seatIndex) {
+  const own = seatIndex === 0 ? 'player' : 'opponent';
+  if (event.type === 'draw' && event.side !== own) {
+    const {id, ...visible} = event;
+    return visible;
+  }
+  if (event.type === 'mulligan' && event.side !== own) {
+    const {returned, drawn, ...visible} = event;
+    return {...visible, count:returned.length};
+  }
+  if (!event.motions) return event;
+  const privateZones = ['deck', 'rideDeck', 'hand', 'gauge'];
+  return {...event, motions:event.motions.map(motion => {
+    if (motion.side === own) return motion;
+    const {id, index, ...visible} = motion;
+    const concealed = motion.faceDown || !motion.reveal && privateZones.includes(motion.to);
+    return {...visible, id:concealed ? undefined : id, faceDown:concealed,
+      index:['deck', 'rideDeck'].includes(motion.from) ? undefined : index};
+  })};
+}
+
+export function savePresentation(room, cues, firstCue) {
+  const history = room.automatic.presentation || [];
+  const start = firstCue ?? (history.at(-1)?.seq || 0) + 1;
+  room.automatic.presentation = [
+    ...history.filter(cue => cue.seq < start),
+    ...cues.map((cue, index) => ({...cue, seq:start + index}))
+  ].slice(-96);
 }
 
 function changed(room, board = true) {
@@ -158,6 +184,13 @@ async function mulligan(room, index, keys, abilities) {
     seat.piles.hand = kept.concat(deck.splice(0, returned.length));
     deck.push(...returned);
     shuffle(deck);
+  }
+  if (room.automatic && returned.length) {
+    savePresentation(room, [{
+      type:'mulligan', side:index === 0 ? 'player' : 'opponent',
+      returned:hand.flatMap((card, index) => keys.includes(card.key) ? [{id:card.id, index}] : []),
+      drawn:seat.piles.hand.slice(kept.length).map(card => card.id)
+    }]);
   }
   seat.ready = true;
   room.note = seat.name + 'が初期手札を確定しました。';

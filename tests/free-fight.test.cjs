@@ -44,6 +44,9 @@ test('自作デッキを公開JSONに送らず、保存したブラウザの一�
 test('3種類のデッキを既存のカードデータからNPC・オンライン対戦用に読み込む', async () => {
   const catalog = JSON.parse(readFileSync(resolve(root, 'VGカードリスト/cards_data.json'), 'utf8'));
   const deckData = file => JSON.parse(readFileSync(resolve(root, 'VGデッキ作成', file), 'utf8'));
+  const spinner = catalog.find(card => card.cardId === 'DZ-SS22/127');
+  assert.match(decodeURIComponent(spinner.image), /\/イントレピッド・スピナー\.webp$/);
+  assert.ok(readFileSync(resolve(root, 'VGカードリスト', decodeURIComponent(spinner.image))).length);
   const sources = {
     recipe:deckData('VG-registered-recipes.json').recipes,
     trial:deckData('VG-trial-decks.json').decks.filter(deck => !deck.draft && deck.published),
@@ -80,6 +83,75 @@ test('3種類のデッキを既存のカードデータからNPC・オンライ�
   }
   assert.ok(!decks.some(deck => deck.id === 'recipe:masanori-001'));
   assert.ok(decks.some(deck => deck.id === 'recipe:current-overdress'));
+});
+
+test('裏のバインドは持ち主にだけ表示し、ゾルガの起動能力は盤面でコール先を選べる', async () => {
+  const {battleSource, compactBattleCards} = await import('../free-fight-host/battle-source.mjs');
+  const {createOnlineAbilities} = await import('../free-fight-abilities.mjs');
+  const {fightRequest} = await import('../free-fight-game.mjs');
+  const raw = compactBattleCards(JSON.parse(readFileSync(resolve(root, 'VGカードリスト/cards_data.json'), 'utf8')));
+  const engine = vm.runInNewContext(await battleSource() + '\nonlineBattleEngine', {structuredClone});
+  const catalog = engine.metadata.fillOrderSubtypes(raw);
+  const cards = new Map(catalog.map(card => [card.cardId, card]));
+  const abilities = createOnlineAbilities(engine, catalog);
+  const starter = 'DZ-BT14/113', light = 'DZ-BT13/055', fusionUnit = 'DZ-BT13/039';
+  const entries = (...ids) => ids.map(cardId => ({cardId, count:1}));
+  async function fixture(player) {
+    const base = {field:{vanguard:starter}, remainingMain:entries(starter, starter), damage:entries(starter)};
+    const battle = engine.Battle.start({player:{...base, ...player}, opponent:base}, cards, engine.custom, engine.blocks);
+    Object.assign(battle.state, {phase:'ride', turn:'player', turnNumber:5});
+    const seats = [{name:'A', token:'seat-a'}, {name:'B', token:'seat-b'}];
+    let room = {format:'D', stage:'playing', seats, revision:0, version:0, chat:[],
+      automatic:{state:JSON.stringify(battle.state, (_, value) =>
+        Object.prototype.toString.call(value) === '[object Set]' ? {$set:[...value]} : value)}};
+    const store = {get:async () => room, update:async (_code, _revision, next) => { room = next; return true; }};
+    const request = async (data, index = 0) => {
+      const route = data ? 'TESTCASE/action' : 'TESTCASE';
+      const response = await fightRequest(new Request('http://localhost/' + route, {
+        method:data ? 'POST' : 'GET',
+        headers:{Authorization:'Bearer ' + seats[index].token, 'Content-Type':'application/json'},
+        body:data && JSON.stringify({...data, version:room.version})
+      }), route, store, abilities);
+      return response.json();
+    };
+    const initial = await request({type:'advance'});
+    return {initial, request, choose:index => request({type:'choose', values:[index]})};
+  }
+
+  const nexus = 'DZ-BT08/004';
+  const hidden = await fixture({field:{vanguard:nexus}, soul:entries('DZ-BT02/004'),
+    bind:[{cardId:fusionUnit, count:1, faceDown:true}]});
+  assert.equal(hidden.initial.players[0].piles.bind[0].id, fusionUnit);
+  assert.equal((await hidden.request(null, 1)).players[0].piles.bind[0].id, undefined);
+  const skill = hidden.initial.menu.skills.find(rule => rule.id === nexus);
+  const reveal = await hidden.request({type:'ability', index:skill.index});
+  assert.match(reveal.prompt.title, /裏向きのバインド/);
+  assert.deepEqual(reveal.prompt.options.map(option => option.id), [fusionUnit, 'DZ-BT02/004']);
+  assert.equal(reveal.prompt.options[0].label, cards.get(fusionUnit).name);
+  assert.equal((await hidden.request(null, 1)).prompt, null);
+  const nexusCircle = await hidden.choose(0);
+  assert.equal(nexusCircle.prompt.circles, true);
+  assert.equal((await hidden.choose(0)).players[0].piles.frontLeft[0].id, fusionUnit);
+
+  for (const [vanguard, resources, target] of [
+    ['DZ-BT13/008', {hand:entries(light), drop:entries(fusionUnit)}, fusionUnit],
+    ['DZ-BT02/013', {energy:5, drop:entries('D-BT01/055', starter)}, starter],
+    ['D-BT01/009', {drop:entries(starter)}, starter],
+    ['D-BT10/013', {soul:entries('DZ-BT13/008'), drop:entries(starter)}, starter]
+  ]) {
+    const fight = await fixture({field:{vanguard}, ...resources});
+    const rule = fight.initial.menu.skills.find(rule => rule.id === vanguard);
+    assert.ok(rule, vanguard);
+    let position = await fight.request({type:'ability', index:rule.index});
+    if (position.prompt?.options[0]?.id === target) position = await fight.choose(0);
+    assert.equal(position.prompt.circles, true, vanguard);
+    assert.deepEqual(position.prompt.options.find(option => option.slot === 'backRight'),
+      {label:'右後列', side:'player', zone:'circle', slot:'backRight'});
+    const chosen = position.prompt.options.findIndex(option => option.slot === 'backRight');
+    const resolved = await fight.choose(chosen);
+    assert.equal(resolved.players[0].piles.backRight[0].id, target, vanguard);
+    assert.ok(!resolved.menu.skills.some(skill => skill.id === vanguard), vanguard);
+  }
 });
 
 test('能力ありのオンライン対戦で、入力の担当、能力の解決、チェック、チャットを同期する', {timeout:30_000}, async t => {
@@ -182,9 +254,13 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   assert.equal(playing.abilities, true);
   assert.equal(playing.turn, 1);
   assert.ok(!playing.players[0].piles.hand.some(card => card.key === replaced));
-  assert.deepEqual(playing.presentation.map(cue => cue.type), ['turn', 'draw', 'phase']);
+  assert.deepEqual(playing.presentation.map(cue => cue.type), ['mulligan', 'turn', 'draw', 'phase']);
+  const mulligan = playing.presentation[0];
+  assert.deepEqual(mulligan.returned, [{id:'DZ-BT14/116', index:0}]);
+  assert.deepEqual(mulligan.drawn, ['DZ-BT14/116']);
   assert.equal(playing.presentation.find(cue => cue.type === 'draw').id, undefined);
   const guestBoard = await request(path, {token:guest.token});
+  assert.deepEqual(guestBoard.presentation[0], {type:'mulligan', side:'player', seq:mulligan.seq, count:1});
   assert.equal(guestBoard.presentation.find(cue => cue.type === 'draw').id, 'DZ-BT13/143');
 
   const waitingForChat = poll(guest, playing.revision);
@@ -219,9 +295,17 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   // 後攻のグレード0の自動能力で、ライドコストに使った分を引く。
   assert.equal(board.players[secondIndex].piles.hand.length, beforeRide);
   assert.ok(board.notices.some(note => note.includes('未来の魔法師 ゼーリス')));
+  const rearDraw = board.presentation.findLast(cue => cue.type === 'skill' && cue.event === 'ridden');
+  assert.equal(rearDraw.motions.find(motion => motion.from === 'deck' && motion.to === 'hand').id, 'DZ-BT14/116');
+  const otherRearDraw = (await request(path, {token:first.token})).presentation.find(cue => cue.seq === rearDraw.seq);
+  const hiddenDraw = otherRearDraw.motions.find(motion => motion.from === 'deck' && motion.to === 'hand');
+  assert.equal(hiddenDraw.id, undefined);
+  assert.equal(hiddenDraw.faceDown, true);
 
   board = await action(second, board.version, {type:'order', index:0});
   assert.equal(board.players[secondIndex].piles.order.length, 1);
+  const orderCue = board.presentation.findLast(cue => cue.type === 'setOrder');
+  assert.deepEqual(orderCue, {type:'setOrder', side:'player', id:'DZ-BT14/116', index:0, orderIndex:0, seq:orderCue.seq});
   const beforePower = board.players[secondIndex].piles.vanguard[0].attackPower;
   const skill = board.menu.skills.find(rule => rule.id === board.players[secondIndex].piles.order[0].id);
   assert.ok(skill);
@@ -245,6 +329,13 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   assert.deepEqual(board.presentation.filter(cue => cue.type === 'check').map(cue => cue.label),
     ['ドライブチェック', 'ダメージチェック']);
   assert.equal(board.presentation.filter(cue => cue.type === 'checkResult').at(-1).damageIndex, 0);
+  assert.equal(board.players[secondIndex].piles.order[0].rest, true);
+  for (const seat of [second, second, first, first, first, first]) {
+    board = await action(seat, board.version, {type:'advance'});
+  }
+  assert.equal(board.turn, secondIndex);
+  assert.equal(board.players[secondIndex].piles.order[0].rest, false);
+  assert.deepEqual(board.presentation.findLast(cue => cue.type === 'turn').stoodOrders, [0]);
 
   const criticalDeck = deck('D-BT01/063');
   const guardHost = await request('create', {data:{name:'ガード確認A', deck:criticalDeck}, status:201});
@@ -264,6 +355,12 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   const placed = fight.presentation.at(-1);
   assert.equal(placed.type, 'place');
   assert.equal(placed.slot, 'frontLeft');
+  fight = await guardAction(attacker, fight.version, {type:'swap', slot:'frontLeft'});
+  const swap = fight.presentation.at(-1);
+  assert.equal(swap.type, 'swap');
+  assert.equal(swap.target, 'backLeft');
+  assert.equal(fight.players[attacker].piles.backLeft[0].id, placed.id);
+  fight = await guardAction(attacker, fight.version, {type:'swap', slot:'backLeft'});
   fight = await guardAction(attacker, fight.version, {type:'advance'});
   fight = await guardAction(attacker, fight.version, {type:'attack', from:'vanguard', to:'vanguard'});
   assert.equal(fight.prompt, null);
@@ -282,6 +379,8 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
     const pending = await request(guardHost.code, {token:guardSeats[attacker].token});
     const option = pending.prompt.options.findIndex(option => option.label === 'ヴァンガード');
     assert.ok(option >= 0);
+    assert.equal(pending.prompt.options[option].zone, 'field');
+    assert.equal(pending.prompt.options[option].slot, 'vanguard');
     return guardAction(attacker, pending.version, choose([option]));
   };
   fight = await chooseVanguard();

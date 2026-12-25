@@ -1,4 +1,4 @@
-import {RequestError, requireValid} from './free-fight-game.mjs';
+import {RequestError, requireValid, savePresentation} from './free-fight-game.mjs';
 
 const battleSides = ['player', 'opponent'];
 const attackTargets = ['frontLeft', 'vanguard', 'frontRight'];
@@ -7,6 +7,14 @@ const circleNames = {vanguard:'ヴァンガード', frontLeft:'左前列', front
   backLeft:'左後列', backCenter:'中央後列', backRight:'右後列'};
 const opposing = side => battleSides[1 - battleSides.indexOf(side)];
 const asEntries = ids => ids.map(cardId => ({cardId, count:1}));
+
+function presentationMotions(motions) {
+  const batches = new Map();
+  return motions.map(({side, id, from, to, index, pileIndex, orderIndex, stand, slot, summon, shuffle, reveal, faceDown, batch}) => {
+    if (batch && !batches.has(batch)) batches.set(batch, batches.size + 1);
+    return {side, id, from, to, index, pileIndex, orderIndex, stand, slot, summon, shuffle, reveal, faceDown, batch:batches.get(batch)};
+  });
+}
 
 // 能力の途中で待っても、部屋を処理するインスタンスに依存しない。
 const saveBattle = state => JSON.stringify(state, (_, value) => value instanceof Set ? {$set:[...value]} : value);
@@ -77,7 +85,8 @@ export function createOnlineAbilities(engine, catalog) {
       const destinations = rearCircles.filter(slot => !who.locked.has(slot));
       hand.forEach((id, index) => {
         if (battle.canCall(index)) menu.cards.push({zone:'hand', index, type:'call', destinations});
-        if (battle.canSetOrder(index) || skills.normalOrderRule(index)) menu.cards.push({zone:'hand', index, type:'order'});
+        const setOrder = battle.canSetOrder(index);
+        if (setOrder || skills.normalOrderRule(index)) menu.cards.push({zone:'hand', index, type:'order', setOrder});
       });
       for (const slot of rearCircles) if (battle.rearMoveTarget(slot)) menu.cards.push({zone:slot, index:0, type:'swap'});
       menu.skills = mainOptions(battle).map(({rule, registered, slot}, index) => ({
@@ -154,28 +163,39 @@ export function createOnlineAbilities(engine, catalog) {
     // 回答後は同じ処理をやり直すので、公開済みの演出にも同じ番号を割り当てる。
     const history = room.automatic.presentation || [];
     const firstCue = previous?.firstCue ?? (history.at(-1)?.seq || 0) + 1;
+    const extendedPresentation = !previous || previous.extendedPresentation === true;
+    const strictChoices = !previous || previous.strictChoices === true;
     const cues = [];
     function cue(type, data = {}) {
       const seq = firstCue + cues.length;
-      cues.push({seq, type, ...data});
+      cues.push({type, ...data});
       return seq;
     }
-    const choiceLabel = option => option.label || (option.slot && circleNames[option.slot]) || cardName(option.id);
+    const choiceLabel = option => option.label && option.label !== option.slot ? option.label :
+      circleNames[option.slot] || cardName(option.id);
 
     async function choose(side, title, options, settings = {}) {
       const available = options.filter(option => !option.disabled);
       const {multiple = false, optional = false, skipLabel, validate, guard} = settings;
       if (!available.length) return multiple ? [] : null;
-      if (available.length === 1 && !optional && !multiple) return available[0];
-      const prompt = {index:battleSides.indexOf(side), title, multiple, optional, skipLabel, guard,
-        options:available.map(option => ({
-          id:option.faceDown ? undefined : option.id,
-          label:option.faceDown ? '裏向きのカード' : choiceLabel(option),
-          context:option.context,
-          shield:option.shield,
-          ...(guard && {index:option.index, slot:option.slot, source:option.source, grade:option.grade,
-            gradeGroup:option.gradeGroup, handGroup:option.handGroup, perfectGuard:option.perfectGuard})
-        }))};
+      const circles = !guard && available.every(option => !option.id && circleNames[option.slot] && option.zone !== 'field');
+      if (available.length === 1 && !optional && !multiple && !(circles && strictChoices)) return available[0];
+      const prompt = {index:battleSides.indexOf(side), title, multiple, optional, skipLabel, guard, circles,
+        options:available.map(option => {
+          const canInspect = option.zone === 'bind' && option.inspectFaceDown && option.side === side;
+          const hidden = option.faceDown && !canInspect;
+          return {
+            id:hidden ? undefined : option.id,
+            label:hidden ? '裏向きのカード' : choiceLabel(option),
+            context:option.context,
+            shield:option.shield,
+            ...(option.slot || option.zone === 'damage' ? {
+              slot:option.slot, side:option.side || side, zone:circles ? 'circle' : option.zone, index:option.index
+            } : {}),
+            ...(guard && {index:option.index, slot:option.slot, source:option.source, grade:option.grade,
+              gradeGroup:option.gradeGroup, handGroup:option.handGroup, perfectGuard:option.perfectGuard})
+          };
+        })};
       if (choiceNumber >= answers.length) {
         const board = boardOf(battle, checks, announcements, true);
         if (guard && board.attack) Object.assign(board.attack, {to:guard.target, strength:guard.strength, defense:guard.defense});
@@ -191,18 +211,24 @@ export function createOnlineAbilities(engine, catalog) {
       return multiple ? selected : selected[0] ?? null;
     }
 
-    async function execute(rule) {
+    async function execute(rule, announceFailure = false) {
       const resolved = await skills.run(rule, (title, options, optional, finishLabel, context) =>
         choose(context?.chooserSide || rule.side, title, options, {
-          optional:!options.every(option => option.required), skipLabel:finishLabel ?? (optional ? '使わない' : 'キャンセル')
+          optional:(!strictChoices || optional) && !options.every(option => option.required),
+          skipLabel:finishLabel ?? (optional ? '選ばずに進む' : 'キャンセル')
         }));
       const events = Events.consume(state, resolved);
+      const motions = presentationMotions(state.skillMotions);
       state.skillMotions = [];
       if (resolved) {
         cue('skill', {side:rule.side, id:rule.id, slot:rule.slot, event:rule.event, title:rule.title,
+          text:rule.text || rule.program?.text, sourceZone:rule.sourceZone, sourceIndex:rule.sourceIndex, normalIndex:rule.normalIndex,
+          motions,
           divine:rule.divine || rule.program?.divine, phantom:rule.program?.phantom || rule.text?.startsWith('【ファントムスキル】')});
         note(cardName(rule.id) + 'の能力を解決しました。');
         await Events.dispatch(battle, rule, events, {skillEvent, entryAbilities, riddenAbilities, effectDamage});
+      } else if (announceFailure) {
+        note(cardName(rule.id) + 'の能力は解決できませんでした。コストや対象を確認してください。');
       }
       return resolved;
     }
@@ -239,7 +265,22 @@ export function createOnlineAbilities(engine, catalog) {
       const cost = rule.cb ? await choose(side, '裏向きにするダメージを選択', who.damage.flatMap((id, index) =>
         who.damageDown.has(index) ? [] : [{id, index}])) : undefined;
       const rideFrom = who.field.vanguard;
+      const replaced = who.field[choice.slot];
       if (!Registered.apply(state, cards, rule, choice, entered, cost?.index, skills)) return;
+      if (extendedPresentation) {
+        const motions = [];
+        if (Registered.movement(rule.kind)) {
+          if (replaced) motions.push({side, id:replaced, from:choice.slot, to:rule.kind === 'ride' ? 'soul' : 'drop'});
+          motions.push({side, id:choice.id, from:rule.from, index:choice.index, to:choice.slot,
+            summon:rule.kind !== 'set', orderIndex:rule.kind === 'set' ? who.order.length - 1 : undefined});
+          if (rule.from === 'deck') motions.push({side, shuffle:true});
+        } else if (rule.kind !== 'lock') {
+          motions.push({side:rule.target === 'enemy' ? opposing(side) : side, id:choice.id, from:choice.slot,
+            to:rule.kind === 'bind' ? 'bind' : 'drop'});
+        }
+        cue('skill', {side, id:rule.cardId, slot:choice.source, event:rule.trigger === 'enter' ? 'enter' : 'main',
+          title:Registered.labels[rule.kind], motions});
+      }
       note(cardName(rule.cardId) + 'の能力を解決しました。');
       if (rule.kind === 'ride') await riddenAbilities(side);
       if (rule.kind === 'call') skills.recordAbilityCall(who, choice.slot, rule.cardId, choice.source === 'vanguard');
@@ -260,7 +301,7 @@ export function createOnlineAbilities(engine, catalog) {
     }
 
     const trigger = async (card, purpose, slots, side) =>
-      (await choose(side, card.name + ' ・ ' + purpose, slots.map(slot => ({slot, id:state[side].field[slot]}))))?.slot;
+      (await choose(side, card.name + ' ・ ' + purpose, slots.map(slot => ({slot, side, zone:'field', id:state[side].field[slot]}))))?.slot;
     const callbacks = {
       twoPlayers:true,
       async skill(event, ctx) {
@@ -276,6 +317,9 @@ export function createOnlineAbilities(engine, catalog) {
       },
       guardianAbilities:ctx => skillEvent('guardianEnter', ctx),
       playBlitz:execute,
+      skillActivation(rule) {
+        if (extendedPresentation) cue('skill', rule);
+      },
       boost: (side, slot) => cue('boost', {side, slot}),
       guard({guardians, guardIndices, guardSources, defendingSide, declared, guarded}) {
         cue('guard', {guardians:[...guardians], guardIndices:[...guardIndices], side:defendingSide, declared, guarded,
@@ -298,7 +342,7 @@ export function createOnlineAbilities(engine, catalog) {
       },
       async chooseMultiTarget(defender, slots) {
         return (await choose(opposing(defender), '同時にアタックする相手の前列', slots.flatMap(slot =>
-          state[defender].field[slot] && !state[defender].locked.has(slot) ? [{slot, id:state[defender].field[slot]}] : [])))?.slot;
+          state[defender].field[slot] && !state[defender].locked.has(slot) ? [{slot, side:defender, zone:'field', id:state[defender].field[slot]}] : [])))?.slot;
       },
       async chooseBlitz(id, eligible, side) {
         return eligible && !!await choose(side, '山札の上をガーディアンにコールしますか？', [{id, label:cardName(id)}],
@@ -311,7 +355,7 @@ export function createOnlineAbilities(engine, catalog) {
       },
       async chooseHeal(who) {
         const side = who === state.player ? 'player' : 'opponent';
-        return (await choose(side, '回復するダメージを選択', who.damage.map((id, index) => ({id, index}))))?.index;
+        return (await choose(side, '回復するダメージを選択', who.damage.map((id, index) => ({id, index, side, zone:'damage'}))))?.index;
       },
       async reveal(data, apply) {
         checks[data.side].push(data.id);
@@ -340,8 +384,10 @@ export function createOnlineAbilities(engine, catalog) {
     async function startTurn(side) {
       state.turnNumber = (state.turnNumber || 0) + 1;
       const rested = [...state[side].rested];
+      const restedOrders = state[side].order.map(order => order.rested);
       battle.standForTurn(side);
-      cue('turn', {side, stood:rested.filter(slot => !state[side].rested.has(slot))});
+      cue('turn', {side, stood:rested.filter(slot => !state[side].rested.has(slot)),
+        stoodOrders:restedOrders.flatMap((rested, index) => rested && !state[side].order[index].rested ? [index] : [])});
       const id = state[side].deck[0];
       if (id) cue('draw', {side, id});
       battle.drawForTurn(side);
@@ -420,16 +466,19 @@ export function createOnlineAbilities(engine, catalog) {
         const normal = skills.normalOrderRule(cardIndex);
         if (normal) return execute(normal);
         requireValid(battle.setOrder(cardIndex), 'このオーダーはプレイできません。');
+        if (extendedPresentation) cue('setOrder', {side, id, index:cardIndex, orderIndex:who.order.length - 1});
         note(cardName(id) + 'をプレイ');
         return skillEvent('orderUsed', {side, orderUse:{id, event:'setOrder'}});
       }
       if (type === 'ability') {
         const option = state.phase === 'main' && mainOptions(battle)[cardIndex];
         requireValid(option, 'この能力は使えません。');
-        return option.rule ? execute(option.rule) : registeredAbility(option.registered, undefined, option.slot);
+        return option.rule ? execute(option.rule, true) : registeredAbility(option.registered, undefined, option.slot);
       }
       if (type === 'swap') {
+        const target = battle.rearMoveTarget(slot);
         requireValid(battle.moveRear(slot), 'このリアガードは移動できません。');
+        if (extendedPresentation) cue('swap', {side, slot, target});
         return;
       }
       if (type === 'attack') {
@@ -457,10 +506,10 @@ export function createOnlineAbilities(engine, catalog) {
       room.automatic.board = boardOf(battle, checks, announcements);
     } catch (error) {
       if (!(error instanceof BattleInput)) throw error;
-      room.automatic.pending = {command, answers, randomValues, prompt:error.prompt, firstCue};
+      room.automatic.pending = {command, answers, randomValues, prompt:error.prompt, firstCue, extendedPresentation, strictChoices};
       room.automatic.board = error.board;
     }
-    room.automatic.presentation = [...history.filter(event => event.seq < firstCue), ...cues].slice(-96);
+    savePresentation(room, cues, firstCue);
     const {board, pending} = room.automatic;
     Object.assign(room, {turn:board.turn, turnNumber:board.turnNumber, attack:board.attack, phase:board.phase});
     room.note = pending ? room.seats[pending.prompt.index].name + 'の選択を待っています。' :

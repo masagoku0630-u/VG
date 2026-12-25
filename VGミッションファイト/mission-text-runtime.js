@@ -166,7 +166,7 @@ const MissionTextRuntime = (() => {
       const down=zone==='bind'&&own.bindDown?.has(index);
       return filter(id)&&(!down||includeDown)&&(zone!=='bind'||down||ctx.canMoveBound?.(id)!==false)?[option(id,index,zone,down?{faceDown:true,label:'裏向きのカード'}:{})]:[];
     });
-    const circles = () => rear.filter(slot => !own.locked.has(slot)).map(slot => ({ slot, side, label: slot }));
+    const circles = () => rear.filter(slot => !own.locked.has(slot)).map(slot => ({ slot, side, zone:'circle' }));
     function revealedProduct(id){return metadata.isKakugetsuOrder(card(rule.id))&&ctx.programs(card(id).effect).some(p=>p.ok&&p.steps.some(s=>s.op==='phantomProduct'));}
     function matchesFilter(id,filter={},asRevealed=false){
       if(filter.any)return filter.any.some(f=>matchesFilter(id,f,asRevealed));
@@ -387,7 +387,9 @@ const MissionTextRuntime = (() => {
             retire(enemy,chosen.map(o=>o.slot),'bind',undefined,'choice',true);add('vanguard',{power:Math.floor(own.bindDown.size/2)*5000,duration:op==='bragNexusMain'?'turn':'battle'});
           }
           if(op==='bragNexusMain'){
-            const choice=await pick('公開する裏向きのバインドカード',zoneOptions('bind',()=>true,Infinity,true).filter(o=>o.faceDown),true);
+            const options=zoneOptions('bind',()=>true,Infinity,true).filter(o=>o.faceDown)
+              .map(o=>({...o,inspectFaceDown:true,label:card(o.id).name,context:'裏向きのバインド'}));
+            const choice=await pick('公開する裏向きのバインドカード',options,true, '公開しない');
             if(choice){motions.push({side,id:choice.id,from:'bind',to:'bind',index:choice.index,reveal:true});if(unit(choice.id)&&Number(card(choice.id).grade)<=3)return callCard('bind',choice.index);}
             else return steps([{op:'optionalSteps',steps:[{op:'draw',count:1}]}]);
           }return true;
