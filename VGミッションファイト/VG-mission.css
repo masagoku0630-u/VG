@@ -139,6 +139,10 @@ dialog.skill-activation[open]{display:grid;grid-template-columns:clamp(84px,25vw
 .unit.can-boost img{outline:2px dashed gold}
 
 .board-pile.order-pile{width:11%;height:15%}.order-pile img{top:50%;width:65%;height:95%}
+.board-pile.gauge{width:7.5%;height:15%}
+.board-pile.gauge-order-card,.board-pile.order-gauge-stack{width:5.25%;height:13.8%}
+.board-pile.moon-order-stack{width:6.6%;height:13.8%}
+.board-pile:is(.gauge-order-card,.order-gauge-stack,.moon-order-stack) img{width:100%;height:100%}
 .magic-order-pile, .generator-by-magic {
   /* 盤面の横に収まる間隔とし、横向きのカードにも余白を残す。 */
   --magic-order-gap: min(12%, calc((50vw - 35.85% - .5rem) / (var(--magic-order-lanes) - .5)));
