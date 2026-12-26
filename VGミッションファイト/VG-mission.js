@@ -817,31 +817,84 @@
     finally{if(cancelLabel===null){closeButton.hidden=hideClose;dialog.removeEventListener('cancel',preventCancel);}}
   }
 
-  function jankenSummary(hands, you, winner) {
-    const other = 1 - you;
-    const result = winner === null ? 'あいこです。もう一度選んでください。' :
-      winner === you ? 'あなたが先攻です。' : 'あなたが後攻です。';
-    return 'あなたは' + FreeFightJanken.label(hands[you]) + '、相手は' + FreeFightJanken.label(hands[other]) + '。\n' + result;
+  function renderJankenHands(result, you) {
+    const comparison = document.createElement('div');
+    comparison.className = 'janken-comparison';
+    for (const seat of [you, 1 - you]) {
+      const chosen = FreeFightJanken.hands.find(hand => hand.value === result.hands[seat]);
+      const panel = document.createElement('div');
+      panel.className = 'janken-panel';
+      panel.classList.toggle('janken-winner', result.winner === seat);
+      const name = document.createElement('strong');
+      name.textContent = seat === you ? 'あなた' : '相手';
+      const icon = document.createElement('span');
+      icon.className = 'janken-hand';
+      icon.setAttribute('role', 'img');
+      icon.setAttribute('aria-label', chosen.label);
+      icon.textContent = chosen.icon;
+      panel.append(name, icon);
+      comparison.append(panel);
+    }
+    return comparison;
   }
 
-  async function pickJankenChoice(title, text, choices) {
-    dialog.dataset.janken = 'required';
-    try { return await pickAbilityOption(title, text, choices, null); }
-    finally { delete dialog.dataset.janken; }
+  async function pickJankenChoice(heading, text, choices, {result, you = 0, signal, onLeave} = {}) {
+    if (signal?.aborted) return null;
+    const picker = document.createElement('dialog');
+    picker.className = 'janken-dialog';
+    picker.setAttribute('aria-label', heading);
+    const title = document.createElement('h2'), explanation = document.createElement('p');
+    title.textContent = heading;
+    explanation.textContent = text;
+    picker.append(title, explanation);
+    if (result) picker.append(renderJankenHands(result, you));
+    let selected = null;
+    const options = document.createElement('div');
+    options.className = 'janken-options';
+    for (const {label, value, icon} of choices) {
+      const option = button(icon || label, () => { selected = value; picker.close(); });
+      if (icon) {
+        option.className = 'janken-hand';
+        option.setAttribute('aria-label', label);
+      }
+      options.append(option);
+    }
+    if (onLeave) options.append(button('ルームから退出', onLeave));
+    if (options.childElementCount) picker.append(options);
+    picker.addEventListener('cancel', event => event.preventDefault());
+    const close = () => picker.close();
+    signal?.addEventListener('abort', close, {once:true});
+    document.body.append(picker);
+    try {
+      picker.showModal();
+      await new Promise(resolve => picker.addEventListener('close', resolve, {once:true}));
+      return signal?.aborted ? null : selected;
+    } finally {
+      signal?.removeEventListener('abort', close);
+      picker.remove();
+    }
   }
+
+  const jankenMessage = result => result ? 'あいこです。もう一度手を選んでください。' :
+    '出す手を選んでください。勝った側が先攻・後攻を選べます。';
+  const jankenWinMessage = (winner, you) => winner === you ? 'あなたの勝ちです。先攻・後攻を選んでください。' :
+    '相手の勝ちです。先攻・後攻の選択を待っています。';
+  const jankenOrderMessage = (first, you) => first === you ? 'あなたが先攻、相手が後攻です。' : '相手が先攻、あなたが後攻です。';
 
   async function npcJanken() {
-    let text = '勝った側が先攻です。出す手を選んでください。';
+    const {hands, orders, firstSeat} = FreeFightJanken;
+    let result;
     while (true) {
-      const hands = FreeFightJanken.hands;
-      const choice = await pickJankenChoice('先攻を決めるじゃんけん', text, hands);
-      const opponent = hands[Math.floor(Math.random() * hands.length)].value;
-      const winner = FreeFightJanken.winner(choice, opponent);
-      text = jankenSummary([choice, opponent], 0, winner);
-      if (winner !== null) {
-        await pickJankenChoice('じゃんけんの結果', text, [{label:'手札を引く', value:true}]);
-        return winner;
-      }
+      const hand = await pickJankenChoice('じゃんけん', jankenMessage(result), hands, {result});
+      const enemy = hands[Math.floor(Math.random() * hands.length)].value;
+      result = {hands:[hand, enemy], winner:FreeFightJanken.winner(hand, enemy)};
+      if (result.winner === null) continue;
+      const order = result.winner === 0
+        ? await pickJankenChoice('じゃんけんの結果', jankenWinMessage(0, 0), orders, {result})
+        : orders[Math.floor(Math.random() * orders.length)].value;
+      const first = firstSeat(result.winner, order);
+      await pickJankenChoice('先攻・後攻が決まりました', jankenOrderMessage(first, 0), [{label:'手札を引く', value:true}], {result});
+      return first;
     }
   }
   async function pickFieldUnit(prompt, side, candidates, skipLabel,required=false, signal) {
@@ -2533,7 +2586,7 @@
   }
   document.querySelector('#help').onclick=help;
   document.querySelector('#close').onclick=()=>dialog.close();
-  dialog.onclick=e=>{if(e.target===dialog&&!dialog.dataset.janken){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();}};
+  dialog.onclick=e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();}};
   for (const link of document.querySelectorAll('#return, #learn-return')) {
     link.onclick = event => {
       if (!insideFightViewport) return;
@@ -2600,16 +2653,22 @@
       if (next.stage === 'opening') {
         const game = next.janken;
         if (game) {
-          const result = game.result;
-          const text = result ? jankenSummary(result.hands, next.you, result.winner) :
-            '勝った側が先攻です。出す手を選んでください。';
-          signal.addEventListener('abort', () => { if (dialog.open) dialog.close(); }, {once:true});
+          const {result} = game, you = next.you;
+          const first = game.first === undefined ? result?.winner ?? null : game.first;
+          const context = {result, you, signal};
           if (result?.winner == null) {
-            const hand = await pickJankenChoice('先攻を決めるじゃんけん', text, FreeFightJanken.hands);
-            return signal.aborted ? null : {type:'janken', round:game.round, hand};
+            const hand = await pickJankenChoice('じゃんけん', jankenMessage(result), FreeFightJanken.hands, context);
+            return hand && {type:'janken', round:game.round, hand};
+          }
+          if (first === null) {
+            const choices = result.winner === you ? FreeFightJanken.orders : [];
+            const order = await pickJankenChoice('じゃんけんの結果', jankenWinMessage(result.winner, you), choices,
+              {...context, onLeave:choices.length ? undefined : exit});
+            return order && {type:'jankenOrder', round:game.round, order};
           }
           if (!jankenAcknowledged) {
-            await pickJankenChoice('じゃんけんの結果', text, [{label:'手札の引き直しへ', value:true}]);
+            await pickJankenChoice('先攻・後攻が決まりました', jankenOrderMessage(first, you),
+              [{label:'手札の引き直しへ', value:true}], context);
             if (signal.aborted) return null;
             jankenAcknowledged = true;
           }
@@ -2916,6 +2975,7 @@
       const previous = shown;
       const sameJanken = previous?.janken?.round === next.janken?.round &&
         previous?.janken?.result?.winner === next.janken?.result?.winner &&
+        previous?.janken?.first === next.janken?.first &&
         previous?.janken?.submitted === next.janken?.submitted;
       if (previous?.stage === 'opening' && next.stage === 'opening' && decision && sameJanken && !next.players[next.you].ready) {
         status(next.note);

@@ -63,6 +63,11 @@ function makeSeat(room, name, deck) {
   return {token, name, piles, ready:false, energy:0};
 }
 
+// 更新前からある対戦では、すでに確定した先攻を引き継ぐ。
+function jankenFirst(game) {
+  return game?.first === undefined ? game?.result?.winner ?? null : game.first;
+}
+
 function view(room, seatIndex) {
   const board = room.automatic?.board;
   const pending = room.stage === 'playing' ? room.automatic?.pending : null;
@@ -72,7 +77,7 @@ function view(room, seatIndex) {
     turn:room.turn, turnNumber:room.turnNumber, phase:room.phase, attack:room.attack,
     winner:room.winner, note:room.note, chat:room.chat,
     abilities:!!room.automatic,
-    janken:game ? {round:game.round, submitted:!!game.choices[seatIndex], result:game.result} : null,
+    janken:game ? {round:game.round, submitted:!!game.choices[seatIndex], result:game.result, first:jankenFirst(game)} : null,
     waitingFor:pending?.prompt.index ?? null,
     prompt:pending?.prompt.index === seatIndex ? pending.prompt : null,
     menu:!pending && room.stage === 'playing' && room.turn === seatIndex ? board?.menu : null,
@@ -164,14 +169,24 @@ function janken(room, index, {hand, round}) {
     room.note = 'あいこです。もう一度じゃんけんをしてください。';
     return;
   }
+  game.first = null;
+  room.note = room.seats[winner].name + 'が先攻・後攻を選んでいます。';
+}
+
+function chooseJankenOrder(room, index, {round, order}) {
+  const game = room.janken;
+  requireValid(room.stage === 'opening' && game?.round === round && game?.result?.winner === index &&
+    jankenFirst(game) === null, 'じゃんけんの勝者が先攻・後攻を選ぶ番です。', 409);
+  requireValid(FreeFightJanken.orders.some(option => option.value === order), '先攻か後攻を選んでください。');
+  game.first = FreeFightJanken.firstSeat(index, order);
   for (const seat of room.seats) seat.piles.hand = seat.piles.deck.splice(0, 5);
-  room.note = room.seats[winner].name + 'が先攻です。初期手札を確定してください。';
+  room.note = room.seats[game.first].name + 'が先攻です。初期手札を確定してください。';
 }
 
 async function mulligan(room, index, keys, abilities) {
   const seat = room.seats[index], {hand, deck} = seat.piles;
   requireValid(room.stage === 'opening' && !seat.ready, '初期手札は確定済みです。', 409);
-  requireValid(!room.janken || room.janken.result?.winner != null, 'じゃんけんを先に行ってください。', 409);
+  requireValid(!room.janken || jankenFirst(room.janken) !== null, '先攻・後攻を決めてから初期手札を確定してください。', 409);
   requireValid(Array.isArray(keys) && keys.length <= hand.length &&
     new Set(keys).size === keys.length && keys.every(key => hand.some(card => card.key === key)), '引き直すカードを確認してください。');
   const returned = hand.filter(card => keys.includes(card.key));
@@ -197,7 +212,7 @@ async function mulligan(room, index, keys, abilities) {
   if (room.seats.every(player => player.ready)) {
     room.stage = 'playing';
     for (const player of room.seats) player.piles.vanguard[0].down = false;
-    const first = room.janken?.result?.winner ?? randomInt(2);
+    const first = jankenFirst(room.janken) ?? randomInt(2);
     if (room.automatic) await abilities.start(room, first);
     else startTurn(room, first);
   }
@@ -259,6 +274,10 @@ async function act(room, index, action, abilities) {
   }
   if (action.type === 'janken') {
     janken(room, index, action);
+    return changed(room);
+  }
+  if (action.type === 'jankenOrder') {
+    chooseJankenOrder(room, index, action);
     return changed(room);
   }
   requireValid(action.version === room.version, '盤面が更新されました。もう一度操作してください。', 409);
@@ -392,7 +411,7 @@ export async function fightRequest(request, route, store, abilities) {
       const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), value => passcodeAlphabet[value % passcodeAlphabet.length]).join('');
       const room = {format:deck.format, stage:'waiting', seats:[], note:'対戦相手を待っています。', chat:[],
         turn:null, turnNumber:0, phase:null, attack:null, winner:null, cardKey:0, revision:0, version:0,
-        touched:Date.now(), janken:{round:1, choices:[null, null], result:null}};
+        touched:Date.now(), janken:{round:1, choices:[null, null], result:null, first:null}};
       if (abilities) room.automatic = {state:null, pending:null, board:null};
       room.seats.push(makeSeat(room, name, deck));
       if (await store.create(code, room)) return json({code, token:room.seats[0].token, state:view(room, 0)}, 201);
@@ -417,7 +436,7 @@ export async function fightRequest(request, route, store, abilities) {
         if (room.automatic) abilities.validateDeck(deck);
         room.seats.push(makeSeat(room, name, deck));
         room.stage = 'opening';
-        room.note = room.janken ? 'じゃんけんで先攻を決めます。' : '引き直すカードを選び、初期手札を確定してください。';
+        room.note = room.janken ? 'じゃんけんで先攻・後攻を決めます。' : '引き直すカードを選び、初期手札を確定してください。';
         changed(room);
         if (await store.update(code, revision, room)) return json({code, token:room.seats[1].token, state:view(room, 1)});
       } else {

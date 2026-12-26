@@ -207,6 +207,17 @@ dialog.skill-activation[open]{display:grid;grid-template-columns:clamp(84px,25vw
 .circle-stack-controls{z-index:6;display:flex;justify-content:center;align-items:flex-start}
 .circle-stack-controls>button{margin-top:2px;padding:1px 4px;border:1px solid #8ba6be;border-radius:4px;color:#fff;background:#243943;font-size:clamp(8px,1.1vh,13px);white-space:nowrap;pointer-events:auto}
 .circle-marker-detail{align-self:center;padding:.5em .75em;border:1px solid #80c596;border-radius:5px;background:#163f2a}
+.janken-dialog{width:min(440px,92vw);padding:clamp(12px,3vh,28px);text-align:center}
+.janken-dialog h2{margin:0;padding:0}
+.janken-dialog p{margin:.65em 0 1em;line-height:1.5}
+.janken-comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.janken-panel{display:grid;justify-items:center;gap:3px;padding:8px;border:1px solid #829d8b;border-radius:8px;background:#0b1914}
+.janken-panel.janken-winner{border-color:#f4d67b;background:#2d2715}
+.janken-hand{font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-size:clamp(34px,10vmin,64px);line-height:1.2}
+.janken-options{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
+.janken-options button{min-height:44px;padding:6px 10px;border:1px solid #89b4a1;border-radius:7px;background:#172f25;color:#fff}
+.janken-options button.janken-hand{flex:1;min-width:54px}
+.janken-options button:hover,.janken-options button:focus-visible{background:#254739}
 .hud .soul-button{justify-self:start;background:#10231c;color:white;border:1px solid #b8c7be;border-radius:4px;font:inherit;padding:3px 8px}
 #story{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;overflow:hidden;background:linear-gradient(168deg,#5599c6,#bbe2ed 60%,#738a97 60.4%,#405264 100%) center/cover;color:white}
 .story-cast{position:absolute;inset:0;overflow:hidden}

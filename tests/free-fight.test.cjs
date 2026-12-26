@@ -269,6 +269,7 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   const poll = (seat, since) => request(path + '?since=' + since, {token:seat.token});
   const action = (seat, version, data, status) => request(path + '/action', {token:seat.token, data:{...data, version}, status});
   const throwHand = (hand, round = 1) => ({type:'janken', hand, round});
+  const chooseOrder = (order, round = 2) => ({type:'jankenOrder', order, round});
   assert.deepEqual(await request(path), {format:'D', stage:'opening'});
   await request(path + '?since=0', {token:'invalid', status:401});
   const opening = await poll(host, host.state.revision);
@@ -281,20 +282,32 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   assert.equal(opening.players[1].piles.vanguard[0].id, undefined);
   assert.equal(guest.state.players[0].piles.deck, 50);
   await action(host, opening.version, {type:'mulligan', keys:[]}, 409);
+  await action(host, opening.version, chooseOrder('first', 1), 409);
   const chosen = await action(host, opening.version, throwHand('rock'));
-  assert.deepEqual(chosen.janken, {round:1, submitted:true, result:null});
+  assert.deepEqual(chosen.janken, {round:1, submitted:true, result:null, first:null});
   const guestWaiting = await request(path, {token:guest.token});
-  assert.deepEqual(guestWaiting.janken, {round:1, submitted:false, result:null});
+  assert.deepEqual(guestWaiting.janken, {round:1, submitted:false, result:null, first:null});
   await action(host, chosen.version, throwHand('paper'), 409);
   const draw = await action(guest, opening.version, throwHand('rock'));
-  assert.deepEqual(draw.janken, {round:2, submitted:false, result:{hands:['rock', 'rock'], winner:null}});
+  assert.deepEqual(draw.janken, {round:2, submitted:false, result:{hands:['rock', 'rock'], winner:null}, first:null});
   await action(guest, draw.version, throwHand('paper'), 409);
   await Promise.all([
-    action(host, draw.version, throwHand('rock', 2)),
-    action(guest, draw.version, throwHand('paper', 2))
+    action(host, draw.version, throwHand('paper', 2)),
+    action(guest, draw.version, throwHand('rock', 2))
   ]);
-  const dealt = await request(path, {token:host.token});
-  assert.deepEqual(dealt.janken.result, {hands:['rock', 'paper'], winner:1});
+  const result = await request(path, {token:host.token});
+  assert.deepEqual(result.janken, {round:2, submitted:false, result:{hands:['paper', 'rock'], winner:0}, first:null});
+  assert.equal(result.players[0].piles.hand.length, 0);
+  assert.equal(result.players[1].piles.hand, 0);
+  await action(guest, result.version, chooseOrder('first'), 409);
+  await action(host, result.version, chooseOrder('first', 1), 409);
+  await action(host, result.version, chooseOrder('invalid'), 400);
+  await action(host, result.version, {type:'mulligan', keys:[]}, 409);
+  const losingView = poll(guest, result.revision);
+  const dealt = await action(host, result.version, chooseOrder('second'));
+  assert.equal(dealt.janken.first, 1);
+  assert.deepEqual((await losingView).janken, dealt.janken);
+  await action(host, dealt.version, chooseOrder('first'), 409);
   assert.equal(dealt.players[1].piles.hand, 5);
   assert.ok(dealt.players[0].piles.hand.every(card => card.id === 'DZ-BT14/116'));
 
@@ -400,9 +413,11 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   const guardAction = (player, version, data) =>
     request(guardHost.code + '/action', {token:guardSeats[player].token, data:{...data, version}});
   await guardAction(0, guardGuest.state.version, throwHand('rock'));
-  const guardDealt = await guardAction(1, guardGuest.state.version, throwHand('scissors'));
+  const guardWinner = await guardAction(1, guardGuest.state.version, throwHand('scissors'));
+  const guardDealt = await guardAction(0, guardWinner.version, chooseOrder('first', 1));
   await guardAction(0, guardDealt.version, {type:'mulligan', keys:[]});
   let fight = await guardAction(1, guardDealt.version, {type:'mulligan', keys:[]});
+  assert.equal(fight.turn, 0);
   const defender = fight.turn, attacker = 1 - defender;
   for (const seat of [defender, defender, defender, attacker]) {
     fight = await guardAction(seat, fight.version, {type:'advance'});
