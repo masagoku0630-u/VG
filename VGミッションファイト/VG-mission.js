@@ -1004,7 +1004,8 @@
     } else choice=human?await select(entered?'登場時能力：対象を選択':'対象を選択',targets.map(c=>({value:c,card:cards.get(c.id),label:c.skip?'0枚を選んで解決':cards.get(c.id).name+'（'+(c.index==null?MissionAbilities.slots[c.slot]:MissionAbilities.zones[rule.from]+' '+(c.index+1)+'枚目')+'）'}))):npcChoice;
     if(!choice)return;
     if(human && !choice.skip && rule.kind==='call'){
-      choice=await pickCallCircle(choices.filter(c=>!c.skip&&c.index===choice.index).map(c=>({...c,side:state.turn})));
+      const destinations=choices.filter(c=>!c.skip&&c.index===choice.index).map(c=>({...c,side:state.turn}));
+      choice=await pickCallCircle(destinations,{callId:rule.from === 'hand' ? undefined : choice.id});
       if(!choice)return;
     }
     let cost;
@@ -1061,9 +1062,23 @@
       await resolveRegistered(rule,slot,aiChain);
     }
   }
-  async function pickCallCircle(options, title='コール先のサークルを選択', signal, cancelLabel='キャンセル') {
+  async function pickCallCircle(options, {title = 'コール先のサークルを選択', signal, cancelLabel = 'キャンセル', callId} = {}) {
     const picker=document.createElement('dialog');picker.className='ability-target-picker';picker.setAttribute('aria-label',title);
-    const guide=document.createElement('div');guide.append(document.createTextNode(title+'（光っているサークル）'));picker.append(guide);
+    const guide=document.createElement('div');
+    const instructions=document.createElement('section');
+    const card=cards.get(callId);
+    if (card) {
+      guide.classList.add('call-preview');
+      const image=new Image();
+      setCardImage(image,card.image);
+      image.alt='';
+      const name=document.createElement('strong');
+      name.textContent=card.name;
+      guide.append(image);
+      instructions.append(name);
+    }
+    instructions.append(document.createTextNode(title+'（光っているサークル）'));
+    guide.append(instructions);picker.append(guide);
     let selected=null;
     if (cancelLabel) guide.append(button(cancelLabel,()=>picker.close()));
     else picker.addEventListener('cancel', event => event.preventDefault());
@@ -1308,7 +1323,10 @@
     if(side==='opponent')return MissionLearning.action(battle.state,cards,'abilityCost',MissionAI.skillOptions(battle,cards,context?.rule||{},title,options,optional,context));
     const required=options.every(o=>o.required);
     if(options.every(o=>o.zone==='field')&&(!required||options.every(o=>fieldUnit(o.side,o.slot))))return pickFieldUnit(title,options[0].side,options,undefined,required);
-    if(options.every(o=>o.slot&&!o.id))return pickCallCircle(options,title);
+    if(options.every(o=>o.slot&&!o.id)) {
+      const callId = context?.callSource && context.callSource !== 'hand' ? context.callId : undefined;
+      return pickCallCircle(options,{title,callId});
+    }
     const multipleSources = new Set(options.filter(option=>option.id).map(option=>option.zone)).size > 1;
     const zoneNames = {...MissionAbilities.zones, soul:'ソウル', damage:'ダメージ', field:'盤面'};
     return pickAbilityOption(title,'',options.map(option=>({
@@ -1957,7 +1975,7 @@
           if(side==='player')return slots.find(s=>battle.state.player.field[s])||slots[0];
           const choices=slots.map(slot=>({slot,side}));
           let choice;
-          while(!choice)choice=await pickCallCircle(choices,'同時にアタックする相手の前列サークル');
+          while(!choice)choice=await pickCallCircle(choices,{title:'同時にアタックする相手の前列サークル'});
           return choice.slot;
         },
         skillActivation:presentSkillActivation,
@@ -2712,8 +2730,8 @@
       if (fieldTargets || damageTargets || circles) {
         let selected;
         if (circles) {
-          selected = await pickCallCircle(candidates, prompt.title, signal,
-            prompt.optional ? prompt.skipLabel || '選ばずに進む' : null);
+          selected = await pickCallCircle(candidates, {title:prompt.title, signal, callId:prompt.callId,
+            cancelLabel:prompt.optional ? prompt.skipLabel || '選ばずに進む' : null});
         } else {
           const items = prompt.optional ? [...candidates, {skip:true}] : candidates;
           selected = await pickFieldUnit(prompt.title, candidates[0].side, items, prompt.skipLabel || '使わない', !prompt.optional, signal);

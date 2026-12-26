@@ -148,7 +148,29 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
   assert.equal((await hidden.request(null, 1)).prompt, null);
   const nexusCircle = await hidden.choose(0);
   assert.equal(nexusCircle.prompt.circles, true);
+  assert.equal(nexusCircle.prompt.callId, fusionUnit);
+  assert.equal((await hidden.request(null, 1)).prompt, null);
   assert.equal((await hidden.choose(0)).players[0].piles.frontLeft[0].id, fusionUnit);
+
+  const zeris = 'DZ-BT17/015', firstPhantom = 'DZ-BT13/001', secondPhantom = 'DZ-BT14/016';
+  const divine = await fixture({field:{vanguard:zeris}, soul:entries(zeris), drop:entries(firstPhantom, secondPhantom)});
+  const divineRule = divine.initial.menu.skills.find(rule => rule.id === zeris && rule.label.includes('ディヴァイン'));
+  assert.ok(divineRule);
+  let divineChoice = await divine.request({type:'ability', index:divineRule.index});
+  for (const id of [firstPhantom, secondPhantom]) {
+    assert.ok(!divineChoice.prompt.circles);
+    const choiceIndex = divineChoice.prompt.options.findIndex(option => option.id === id);
+    assert.ok(choiceIndex >= 0);
+    divineChoice = await divine.choose(choiceIndex);
+  }
+  for (const [id, slot] of [[firstPhantom, 'frontLeft'], [secondPhantom, 'frontRight']]) {
+    assert.equal(divineChoice.prompt.circles, true);
+    assert.equal(divineChoice.prompt.callId, id);
+    assert.equal((await divine.request(null, 1)).prompt, null);
+    divineChoice = await divine.choose(divineChoice.prompt.options.findIndex(option => option.slot === slot));
+  }
+  assert.equal(divineChoice.players[0].piles.frontLeft[0].id, firstPhantom);
+  assert.equal(divineChoice.players[0].piles.frontRight[0].id, secondPhantom);
 
   const inbaldio = 'DZ-BT04/008';
   const gauge = await fixture({field:{vanguard:inbaldio}, order:entries('DZ-BT14/T02'), drop:entries(light, starter),

@@ -181,11 +181,12 @@ export function createOnlineAbilities(engine, catalog) {
 
     async function choose(side, title, options, settings = {}) {
       const available = options.filter(option => !option.disabled);
-      const {multiple = false, optional = false, skipLabel, validate, guard} = settings;
+      const {multiple = false, optional = false, skipLabel, validate, guard, callId} = settings;
       if (!available.length) return multiple ? [] : null;
       const circles = !guard && available.every(option => !option.id && circleNames[option.slot] && option.zone !== 'field');
       if (available.length === 1 && !optional && !multiple && !(circles && strictChoices)) return available[0];
       const prompt = {index:battleSides.indexOf(side), title, multiple, optional, skipLabel, guard, circles,
+        callId:circles ? callId : undefined,
         options:available.map(option => {
           const canInspect = option.zone === 'bind' && option.inspectFaceDown && option.side === side;
           const hidden = option.faceDown && !canInspect;
@@ -220,7 +221,8 @@ export function createOnlineAbilities(engine, catalog) {
       const resolved = await skills.run(rule, (title, options, optional, finishLabel, context) =>
         choose(context?.chooserSide || rule.side, title, options, {
           optional:(!strictChoices || optional) && !options.every(option => option.required),
-          skipLabel:finishLabel ?? (optional ? '選ばずに進む' : 'キャンセル')
+          skipLabel:finishLabel ?? (optional ? '選ばずに進む' : 'キャンセル'),
+          callId:context?.callSource && context.callSource !== 'hand' ? context.callId : undefined
         }));
       const events = Events.consume(state, resolved);
       const motions = presentationMotions(state.skillMotions);

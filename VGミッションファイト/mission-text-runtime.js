@@ -170,6 +170,8 @@ const MissionTextRuntime = (() => {
       return filter(id)&&(!down||includeDown)&&(zone!=='bind'||down||ctx.canMoveBound?.(id)!==false)?[option(id,index,zone,down?{faceDown:true,label:'裏向きのカード'}:{})]:[];
     });
     const circles = () => rear.filter(slot => !own.locked.has(slot)).map(slot => ({ slot, side, zone:'circle' }));
+    const pickCallDestination = (title, options, id, source, optional = false, decision = {}) =>
+      pick(title, options, optional, undefined, {callId:id, callSource:source, ...decision});
     function revealedProduct(id){return metadata.isKakugetsuOrder(card(rule.id))&&ctx.programs(card(id).effect).some(p=>p.ok&&p.steps.some(s=>s.op==='phantomProduct'));}
     function matchesFilter(id,filter={},asRevealed=false){
       if(filter.any)return filter.any.some(f=>matchesFilter(id,f,asRevealed));
@@ -185,7 +187,7 @@ const MissionTextRuntime = (() => {
     }
     async function callCard(zone, index, optional = false,row=null,rested=false,emptyOnly=false) {
       const id = own[zone][index]; if (!id || !unit(id)||!ctx.allowsCall(own,id,zone,index)) return false;
-      const dest = await pick('コール先のサークル', circles().filter(o=>compiler.matchesRow(row,o.slot)&&(!emptyOnly||!own.field[o.slot])), optional, undefined, {intent:'callDestination',callId:id,callSource:zone});
+      const dest = await pickCallDestination('コール先のサークル', circles().filter(o=>compiler.matchesRow(row,o.slot)&&(!emptyOnly||!own.field[o.slot])), id, zone, optional, {intent:'callDestination'});
       if (!dest) return false;
       takeFrom(zone, index); retire(own, [dest.slot],'drop',undefined,'rule'); ctx.resetSlot(own, dest.slot);
       own.field[dest.slot] = id;if(rested)own.rested.add(dest.slot);else own.rested.delete(dest.slot);delete own.turnPower[dest.slot]; delete own.critical[dest.slot];
@@ -215,7 +217,7 @@ const MissionTextRuntime = (() => {
       const destinations=new Set();
       for(const choice of selected){
         if(step.to==='call'){
-          const dest=await pick('コール先のサークル',circles().filter(o=>!destinations.has(o.slot)));
+          const dest=await pickCallDestination('コール先のサークル',circles().filter(o=>!destinations.has(o.slot)),choice.id,choice.zone);
           if(!dest)return false;destinations.add(dest.slot);choice.destination=dest.slot;
         }
       }
@@ -277,7 +279,7 @@ const MissionTextRuntime = (() => {
           for(let i=0;i<Math.min(pairs.length?2:1,pool.length);i++){const selected=await pick('コールする幻真獣',pool.filter(o=>!chosen.includes(o)),true);if(!selected)break;chosen.push(selected);}
           for(const item of [...chosen].sort((a,b)=>b.index-a.index))own.order.splice(item.index,1);
           let destinations=circles();if(chosen.length===2)destinations=destinations.filter(o=>pairs.some(pair=>pair.includes(o.slot)));
-          for(const item of chosen){const dest=await pick('同じ縦列にコールするサークル',destinations);if(!dest)return false;retire(own,[dest.slot],'drop',undefined,'rule');ctx.resetSlot(own,dest.slot);own.field[dest.slot]=item.id;own.rested.delete(dest.slot);delete own.turnPower[dest.slot];delete own.critical[dest.slot];addEntry(dest.slot,item.id,'order');motions.push({side,id:item.id,from:'order',index:item.index,to:dest.slot,summon:true});destinations=destinations.filter(o=>o.slot!==dest.slot&&pairs.some(pair=>pair.includes(dest.slot)&&pair.includes(o.slot)));}
+          for(const item of chosen){const dest=await pickCallDestination('同じ縦列にコールするサークル',destinations,item.id,'order');if(!dest)return false;retire(own,[dest.slot],'drop',undefined,'rule');ctx.resetSlot(own,dest.slot);own.field[dest.slot]=item.id;own.rested.delete(dest.slot);delete own.turnPower[dest.slot];delete own.critical[dest.slot];addEntry(dest.slot,item.id,'order');motions.push({side,id:item.id,from:'order',index:item.index,to:dest.slot,summon:true});destinations=destinations.filter(o=>o.slot!==dest.slot&&pairs.some(pair=>pair.includes(dest.slot)&&pair.includes(o.slot)));}
           own.frontPowerAura=(own.frontPowerAura||0)+5000;return true;
         }
         case 'vaizGuardian':{
@@ -290,7 +292,7 @@ const MissionTextRuntime = (() => {
           let hand=null,call=null;
           if(moon){if(!vaiz)call=selected[0]&&ctx.allowsCall(own,selected[0].id,'deck')?selected[0]:null;else call=await pick('コールする幻真獣を1枚まで選ぶ',selected.filter(o=>ctx.allowsCall(own,o.id,'deck')),true);}else hand=await pick('手札に加える幻真獣を1枚まで選ぶ',selected,true);
           for(const chosen of [...selected].sort((a,b)=>b.index-a.index))takeFrom('deck',chosen.index);
-          for(const chosen of selected){if(chosen===hand){own.hand.push(chosen.id);motions.push({side,id:chosen.id,from:'deck',index:chosen.index,to:'hand',reveal:true});}else if(chosen===call){const dest=await pick('コール先のサークル',circles());if(!dest)return false;retire(own,[dest.slot],'drop',undefined,'rule');ctx.resetSlot(own,dest.slot);own.field[dest.slot]=chosen.id;own.rested.delete(dest.slot);delete own.turnPower[dest.slot];delete own.critical[dest.slot];addEntry(dest.slot,chosen.id,'deck');motions.push({side,id:chosen.id,from:'deck',index:chosen.index,to:dest.slot,summon:true});}else if(!moon||vaiz){own.order.push({cardId:chosen.id,rested:false});motions.push({side,id:chosen.id,from:'deck',index:chosen.index,to:'order',orderIndex:own.order.length-1});}else own.deck.push(chosen.id);}
+          for(const chosen of selected){if(chosen===hand){own.hand.push(chosen.id);motions.push({side,id:chosen.id,from:'deck',index:chosen.index,to:'hand',reveal:true});}else if(chosen===call){const dest=await pickCallDestination('コール先のサークル',circles(),chosen.id,'deck');if(!dest)return false;retire(own,[dest.slot],'drop',undefined,'rule');ctx.resetSlot(own,dest.slot);own.field[dest.slot]=chosen.id;own.rested.delete(dest.slot);delete own.turnPower[dest.slot];delete own.critical[dest.slot];addEntry(dest.slot,chosen.id,'deck');motions.push({side,id:chosen.id,from:'deck',index:chosen.index,to:dest.slot,summon:true});}else if(!moon||vaiz){own.order.push({cardId:chosen.id,rested:false});motions.push({side,id:chosen.id,from:'deck',index:chosen.index,to:'order',orderIndex:own.order.length-1});}else own.deck.push(chosen.id);}
           shuffleDeck();return true;
         }
         case 'frenelGate':{
@@ -354,7 +356,7 @@ const MissionTextRuntime = (() => {
         case 'shadowPower':add(rule.slot,{power:5000,duration:'turn'});if(rule.orderUse?.fused){const chosen=await pick('手札に戻す他のリアガード',rear.filter(slot=>slot!==rule.slot&&own.field[slot]&&!own.locked.has(slot)).map(slot=>option(own.field[slot],null,'field',{slot})),true);if(chosen)retire(own,[chosen.slot],'hand');}return true;
         case 'dragonBoneCall':{
           const chosen=await pick('退却させるリアガード',rear.filter(slot=>own.field[slot]&&!own.locked.has(slot)).map(slot=>option(own.field[slot],null,'field',{slot})));if(!chosen)return false;retire(own,[chosen.slot],'drop',undefined,'cost');
-          const dest=await pick('龍樹マーカーのあるコール先',circles().filter(o=>own.ryujuMarkers?.has(o.slot)));if(!dest)return true;if(own.drop[rule.sourceIndex]!==rule.id)return false;takeFrom('drop',rule.sourceIndex);retire(own,[dest.slot],'drop',undefined,'rule');ctx.resetSlot(own,dest.slot);own.field[dest.slot]=rule.id;own.rested.delete(dest.slot);delete own.turnPower[dest.slot];delete own.critical[dest.slot];addEntry(dest.slot,rule.id,'drop');motions.push({side,id:rule.id,from:'drop',index:rule.sourceIndex,to:dest.slot,summon:true});return true;
+          const dest=await pickCallDestination('龍樹マーカーのあるコール先',circles().filter(o=>own.ryujuMarkers?.has(o.slot)),rule.id,'drop');if(!dest)return true;if(own.drop[rule.sourceIndex]!==rule.id)return false;takeFrom('drop',rule.sourceIndex);retire(own,[dest.slot],'drop',undefined,'rule');ctx.resetSlot(own,dest.slot);own.field[dest.slot]=rule.id;own.rested.delete(dest.slot);delete own.turnPower[dest.slot];delete own.critical[dest.slot];addEntry(dest.slot,rule.id,'drop');motions.push({side,id:rule.id,from:'drop',index:rule.sourceIndex,to:dest.slot,summon:true});return true;
         }
         case 'maskSkillRide':{
           const chosen=await pick('公開してライドするマスクス',zoneOptions('hand',id=>unit(id)&&Number(card(id).grade)===3&&name(id).includes('マスクス')&&ctx.allowsRide(own,id)));if(!chosen)return false;rideBySkill('hand',chosen);if(own.drop[rule.sourceIndex]===rule.id)moveCard('drop',option(rule.id,rule.sourceIndex,'drop'),'soul');if(ctx.grade(enemy,'vanguard')>=3&&!own.persona){own.persona+=10000;return draw(1);}return true;
@@ -485,7 +487,7 @@ const MissionTextRuntime = (() => {
           const pool=own.order.flatMap((o,index)=>!o.faceDown&&name(o.cardId).includes('裁秤')&&metadata.normalizeOrderSubtype(card(o.cardId)).orderSubtype?.split('/').includes('プロダクト')&&ctx.programs(card(o.cardId).effect).some(p=>p.ok&&p.event==='operate')?[option(o.cardId,index,'order')]:[]),selected=[];
           for(let i=0;i<Math.min(ctx.grade(enemy,'vanguard'),pool.length);i++){const chosen=await pick('稼働させる別名のプロダクト',pool.filter(o=>!selected.some(p=>name(p.id)===name(o.id))),true);if(!chosen)break;selected.push(chosen);}
           for(const chosen of [...selected].sort((a,b)=>b.index-a.index))own.order.splice(chosen.index,1);
-          for(const chosen of selected){const operation=ctx.programs(card(chosen.id).effect).find(p=>p.ok&&p.event==='operate')?.steps[0]?.op;const dest=await pick('稼働したプロダクトをコールするサークル',circles());if(!dest)return false;
+          for(const chosen of selected){const operation=ctx.programs(card(chosen.id).effect).find(p=>p.ok&&p.event==='operate')?.steps[0]?.op;const dest=await pickCallDestination('稼働したプロダクトをコールするサークル',circles(),chosen.id,'order');if(!dest)return false;
             retire(own,[dest.slot],'drop',undefined,'rule');ctx.resetSlot(own,dest.slot);own.field[dest.slot]=chosen.id;own.rested.delete(dest.slot);delete own.turnPower[dest.slot];delete own.critical[dest.slot];
             const values=operation==='operateWaveris'?{power:10000,shield:10000,intercept:true}:operation==='operateTrisdia'?{power:13000,shield:5000}:{power:8000,shield:5000,boost:true};add(dest.slot,{...values,unitized:true,duration:'unit'});motions.push({side,id:chosen.id,from:'order',index:chosen.index,to:dest.slot,summon:true});addEntry(dest.slot,chosen.id,'order');
             if(operation==='operateWaveris'&&!await steps([{op:'optionalSteps',steps:[{op:'draw',count:1}]}]))return false;
@@ -854,7 +856,7 @@ const MissionTextRuntime = (() => {
           const used=new Set();
           for(const choice of chosen){
             const options=circles().filter(o=>!used.has(o.slot)&&columns.includes(o.slot.replace(/^front|^back/u,'')));
-            const dest=await pick('コストと同じ縦列のサークル',options);if(!dest)return false;
+            const dest=await pickCallDestination('コストと同じ縦列のサークル',options,choice.id,'drop');if(!dest)return false;
             const column=dest.slot.replace(/^front|^back/u,'');columns.splice(columns.indexOf(column),1);used.add(dest.slot);
             retire(own,[dest.slot],'drop',undefined,'rule');ctx.resetSlot(own,dest.slot);own.field[dest.slot]=choice.id;own.rested.delete(dest.slot);delete own.turnPower[dest.slot];delete own.critical[dest.slot];addEntry(dest.slot,choice.id,'drop');motions.push({side,id:choice.id,from:'drop',index:choice.index,to:dest.slot,summon:true});add(dest.slot,{gabeEnd:true,duration:'turn'});
           }return true;
@@ -1002,7 +1004,7 @@ const MissionTextRuntime = (() => {
           for(let i=0;i<limit;i++){const choice=await pick('山札から月華を探す',pool.filter(o=>!chosen.includes(o)),true);if(!choice)break;chosen.push(choice);}
           for(const choice of [...chosen].sort((a,b)=>b.index-a.index))takeFrom('deck',choice.index);
           let destinations=circles();if(chosen.length===2)destinations=destinations.filter(o=>pairs.some(pair=>pair.includes(o.slot)));
-          for(const choice of chosen){const dest=await pick('同じ縦列にコールするサークル',destinations);if(!dest)return false;
+          for(const choice of chosen){const dest=await pickCallDestination('同じ縦列にコールするサークル',destinations,choice.id,'deck');if(!dest)return false;
             retire(own,[dest.slot],'drop',undefined,'rule');ctx.resetSlot(own,dest.slot);own.field[dest.slot]=choice.id;own.rested.delete(dest.slot);delete own.turnPower[dest.slot];delete own.critical[dest.slot];addEntry(dest.slot,choice.id,'deck');motions.push({side,id:choice.id,from:'deck',index:choice.index,to:dest.slot,summon:true});
             destinations=destinations.filter(o=>o.slot!==dest.slot&&pairs.some(pair=>pair.includes(o.slot)&&pair.includes(dest.slot)));
           }
@@ -1503,7 +1505,7 @@ const MissionTextRuntime = (() => {
           if (!selected) return false;
           const used = new Set();
           for (let i = 0; i < s.count; i++) {
-            const dest = await pick('外部カードをコールするサークル ' + (i + 1) + '/' + s.count, rear.filter(slot => !own.locked.has(slot) && !used.has(slot) && compiler.matchesRow(s.row, slot)).map(slot => ({ slot, side, label: slot })), s.optional, undefined, {intent:'callDestination',callId:selected.id,callSource:'external'});
+            const dest = await pickCallDestination('外部カードをコールするサークル ' + (i + 1) + '/' + s.count, rear.filter(slot => !own.locked.has(slot) && !used.has(slot) && compiler.matchesRow(s.row, slot)).map(slot => ({ slot, side, label: slot })), selected.id, 'external', s.optional, {intent:'callDestination'});
             if (!dest) { if (s.optional) break; return false; } used.add(dest.slot);
             retire(own, [dest.slot],'drop',undefined,'rule'); ctx.resetSlot(own, dest.slot); own.field[dest.slot] = selected.id; own.rested.delete(dest.slot); delete own.turnPower[dest.slot]; delete own.critical[dest.slot];
             motions.push({ side, id: selected.id, from: 'external', to: dest.slot, summon: true }); addEntry(dest.slot,selected.id,'external');
@@ -1519,7 +1521,7 @@ const MissionTextRuntime = (() => {
           if (rule.event !== 'ridden' || rule.ridden !== ridden || !Number.isInteger(riddenSoulIndex) || own.soul[riddenSoulIndex] !== rule.id) continue;
           const choices = rear.filter(slot => !own.locked.has(slot) && compiler.matchesRow(s.row, slot)).map(slot => ({ slot, side, label: slot }));
           if (!choices.length) continue;
-          const dest = await pick('このカードをコールするサークル', choices, false, undefined, {intent:'callDestination',callId:rule.id,callSource:'soul'});
+          const dest = await pickCallDestination('このカードをコールするサークル', choices, rule.id, 'soul', false, {intent:'callDestination'});
           if (!dest) return false;
           const index = riddenSoulIndex;
           takeFrom('soul', index);
@@ -1548,8 +1550,8 @@ const MissionTextRuntime = (() => {
           }
           const destinations = new Set();
           for (const [i,x] of selected.entries()) {
-            const dest = await pick('コールするサークル', rear.filter(slot => !own.locked.has(slot) && !destinations.has(slot) && compiler.matchesRow(s.row, slot)).map(slot => ({ slot, side, label: slot })), false, undefined,
-              {intent:'callDestination',callId:x.id,callSource:source,callStep:s,remainingIds:selected.slice(i+1).map(choice=>choice.id)}); if (!dest) return false; destinations.add(dest.slot);
+            const dest = await pickCallDestination('コールするサークル', rear.filter(slot => !own.locked.has(slot) && !destinations.has(slot) && compiler.matchesRow(s.row, slot)).map(slot => ({ slot, side, label: slot })), x.id, source, false,
+              {intent:'callDestination',callStep:s,remainingIds:selected.slice(i+1).map(choice=>choice.id)}); if (!dest) return false; destinations.add(dest.slot);
             retire(own, [dest.slot],'drop',undefined,'rule'); ctx.resetSlot(own, dest.slot); own.field[dest.slot] = x.id; own.rested.delete(dest.slot); delete own.turnPower[dest.slot]; delete own.critical[dest.slot];
             motions.push({ side, id: x.id, from: source, index: x.index, to: dest.slot, summon: true });
             addEntry(dest.slot,x.id,source);

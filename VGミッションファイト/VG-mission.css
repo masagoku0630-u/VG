@@ -254,6 +254,10 @@ dialog.ability-target-picker[open] {position:fixed;inset:0;margin:0;padding:0;wi
 dialog.ability-target-picker::backdrop {background:rgba(0,0,0,.24);}
 dialog.card-target-picker::backdrop {background:transparent;}
 .ability-target-picker > div {position:absolute;z-index:1;bottom:1%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:.5em;background:#142119;padding:.5em;border-radius:.4em;}
+.ability-target-picker > .call-preview{gap:.7rem;max-width:94vw;padding:.55rem .7rem;border:1px solid #86be9d;box-shadow:0 4px 16px #0009}
+.call-preview img{flex:none;height:clamp(65px,16dvh,112px);width:auto;margin:0;object-fit:contain;pointer-events:none}
+.call-preview section{font-size:clamp(.75rem,2vmin,1rem)}
+.call-preview strong{display:block;margin-bottom:.25em;color:#ffecad;font-size:1.12em}
 .ability-target-picker .ability-target-hit {position:fixed;margin:0;padding:0;background:transparent;border:3px solid #ffe366;border-radius:.35em;box-shadow:0 0 12px #ffc545;cursor:pointer;}
 .ability-target-picker .ability-target-hit:focus-visible,.ability-target-picker .ability-target-hit:hover {outline:3px solid white;}
 .card-target-picker > div {background:#171717;}
