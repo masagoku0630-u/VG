@@ -7,6 +7,7 @@ const zones = ['deck', 'hand', 'ride', 'g', 'crest', ...circles, 'guardian', 'da
 const phases = ['ride', 'main', 'battle', 'end'];
 const passcodeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const passcodePattern = '[A-HJ-NP-Z2-9]{8}';
+const publicLearningKinds = new Set(['attack', 'call', 'ride', 'rideCost', 'move', 'trigger']);
 
 export class RequestError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -77,6 +78,7 @@ function view(room, seatIndex) {
     turn:room.turn, turnNumber:room.turnNumber, phase:room.phase, attack:room.attack,
     winner:room.winner, note:room.note, chat:room.chat,
     abilities:!!room.automatic,
+    learning:room.stage === 'ended' ? room.automatic?.learning?.[seatIndex] : undefined,
     janken:game ? {round:game.round, submitted:!!game.choices[seatIndex], result:game.result, first:jankenFirst(game)} : null,
     waitingFor:pending?.prompt.index ?? null,
     prompt:pending?.prompt.index === seatIndex ? pending.prompt : null,
@@ -354,6 +356,7 @@ async function act(room, index, action, abilities) {
     }
     case 'concede':
       win(room, 1 - index, seat.name + 'が投了しました。');
+      if (room.automatic) abilities.finishLearning(room);
       break;
     default:
       throw new RequestError(400, 'この操作は使えません。');
@@ -400,9 +403,22 @@ function seatIndex(room, token) {
   return index;
 }
 
+async function saveSharedLearning(store, room) {
+  if (!room.automatic?.learning || !store.saveLearning) return;
+  const records = room.automatic.learning.map(record => ({
+    ...record,
+    steps:record.steps.filter(step => !step.kind || (publicLearningKinds.has(step.kind) && step.action !== 'skip'))
+  }));
+  try { await store.saveLearning(records[0].id, room.automatic.learningAt, records); }
+  catch (error) { console.warn('対戦の学習データを共有できませんでした。', error); }
+}
+
 export async function fightRequest(request, route, store, abilities) {
   const {method, headers, signal} = request;
   if (method === 'GET' && route === 'health') return json({online:true});
+  if (method === 'GET' && route === 'learning') {
+    return json({version:3, records:(await store.recentLearning?.() || []).flat()});
+  }
   const data = method === 'POST' ? await readBody(request) : {};
   if (method === 'POST' && route === 'create') {
     const name = nameOf(data.name), deck = deckOf(data.deck);
@@ -441,8 +457,12 @@ export async function fightRequest(request, route, store, abilities) {
         if (await store.update(code, revision, room)) return json({code, token:room.seats[1].token, state:view(room, 1)});
       } else {
         const index = seatIndex(room, token);
+        const wasEnded = room.stage === 'ended';
         await act(room, index, data, abilities);
-        if (await store.update(code, revision, room)) return json(view(room, index));
+        if (await store.update(code, revision, room)) {
+          if (!wasEnded && room.stage === 'ended') await saveSharedLearning(store, room);
+          return json(view(room, index));
+        }
       }
     }
     throw new RequestError(409, '盤面が更新されました。もう一度操作してください。');
@@ -454,6 +474,7 @@ export async function fightRequest(request, route, store, abilities) {
   if (!token) return json({format:room.format, stage:room.stage});
   seatIndex(room, token);
   const since = new URL(request.url).searchParams.get('since');
+  if (since === null && room.stage === 'ended') await saveSharedLearning(store, room);
   if (since !== null && Number(since) === room.revision) {
     room = await store.wait(code, room.revision, signal);
     requireValid(room, missing, 404);

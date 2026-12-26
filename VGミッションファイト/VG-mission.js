@@ -212,6 +212,9 @@
     });
   }
   async function begin(demo, showIntro = true) {
+    void MissionLearning.refresh();
+    void FreeFightConnection.request('learning', {signal:AbortSignal.timeout(3000)})
+      .then(MissionLearning.useShared).catch(() => {});
     try {
       customRules = mission?.abilities === false ? [] : await MissionAbilities.read();
       await AbilityBlocks.refreshLocal().catch(error => console.warn(error.message));
@@ -330,9 +333,11 @@
         await moveToZone(id, hand.children[index], 'player', 'order');
         render();
         await skillEvent('orderUsed',{side:'player',orderUse:{id,event:'setOrder'}});
+        if (state.result) await finish();
       }
     } else if (battle.skills.normalOrderRule(index)) {
       await executeSkill(battle.skills.normalOrderRule(index));
+      if (state.result) await finish();
     } else if (state.phase === 'main' && battle.canCall(index)) {
       field.querySelector('.call-slot')?.focus();
     }
@@ -362,26 +367,31 @@
     if (mission?.learn || mission?.freeFight) { leaveFight(learnReturn); return; }
     leaveFight('../VG-rule.html#mission-'+encodeURIComponent((training ? practiceSource : mission)?.id ?? 'preview'));
   }
+  const finishedFights = new WeakSet();
   async function finish() {
     const state = battle.state;
+    if (finishedFights.has(state)) return;
+    finishedFights.add(state);
+    const opponentWon = MissionLearning.opponentWon(state.result);
+    if (opponentWon !== null) {
+      const mode = training ? 'practice' : mission?.freeFight ? 'npc' : mission?.learn ? 'learn' : 'mission';
+      void MissionLearning.complete(state.learningId, state.learningSteps, opponentWon, mode)
+        .catch(error => console.warn('NPCの学習データを記録できませんでした。', error));
+    }
     if (mission?.freeFight) {
-      const won = state.result === 'ミッションクリア！' || state.result === '相手の山札切れ';
+      const won = opponentWon === false;
       render();
-      await MissionLearning.complete(state.learningId, state.learningSteps, !won);
       await announce(won ? 'WIN' : 'LOSE', won ? 'win' : 'lose');
       show(won ? '勝利' : '敗北', state.result === 'ミッションクリア！' ? '相手に6ダメージを与えました。' : state.result,
         null, [button('もう一度ファイト', () => begin(false, false)), button('フリーファイトに戻る', returnToMissionButton)]);
       return;
     }
-    if (state.result === '相手の山札切れ') state.result = '相手の山札切れ（6ダメージの目標は未達成）';
     render();
-    const result = state.result;
+    const result = state.result === '相手の山札切れ' ? '相手の山札切れ（6ダメージの目標は未達成）' : state.result;
     if (result.startsWith('設定を確認')) {
       show('配置の確認',result,null);
     } else {
       const won = result === 'ミッションクリア！' && state.opponent.damage.length >= 6;
-      const completedFight=result==='ミッションクリア！' || result==='6ダメージで敗北' || result.includes('山札切れ');
-      if(completedFight) await MissionLearning.complete(battle.state.learningId,battle.state.learningSteps,!won);
       const outcome = won ? 'win' : 'lose';
       await announce(won ? 'WIN' : 'LOSE', outcome);
       const story = missionStories[(training ? practiceSource : mission)?.id];
@@ -625,7 +635,13 @@
 
     if(next==='battle' && !battle.attackers().length) return phase('end');
   }
-  advance.onclick=()=>onlineFight ? onlineFight.send({type:'advance'}) : phase({ride:'main',main:'battle',battle:'end'}[battle.state.phase]);
+  advance.onclick=()=>{
+    if (onlineFight) return onlineFight.send({type:'advance'});
+    const state = battle.state;
+    if (state.phase === 'ride' && battle.hasRideOption()) MissionLearning.observe(state,cards,'ride','skip');
+    if (state.phase === 'battle' && battle.attackers().length) MissionLearning.observe(state,cards,'attack','end');
+    return phase({ride:'main',main:'battle',battle:'end'}[state.phase]);
+  };
   rideButton.onclick=()=>openRideChoices(false);
   function openRideChoices(deckOnly){
     if (onlineFight) {
@@ -1322,23 +1338,31 @@
     if(side==='opponent'&&options.some(o=>o.preferred))return options.find(o=>o.preferred);
     if(side==='opponent')return MissionLearning.action(battle.state,cards,'abilityCost',MissionAI.skillOptions(battle,cards,context?.rule||{},title,options,optional,context));
     const required=options.every(o=>o.required);
-    if(options.every(o=>o.zone==='field')&&(!required||options.every(o=>fieldUnit(o.side,o.slot))))return pickFieldUnit(title,options[0].side,options,undefined,required);
-    if(options.every(o=>o.slot&&!o.id)) {
+    let choice;
+    if(options.every(o=>o.zone==='field')&&(!required||options.every(o=>fieldUnit(o.side,o.slot)))) {
+      choice = await pickFieldUnit(title,options[0].side,options,undefined,required);
+    } else if(options.every(o=>o.slot&&!o.id)) {
       const callId = context?.callSource && context.callSource !== 'hand' ? context.callId : undefined;
-      return pickCallCircle(options,{title,callId});
+      choice = await pickCallCircle(options,{title,callId});
+    } else {
+      const multipleSources = new Set(options.filter(option=>option.id).map(option=>option.zone)).size > 1;
+      const zoneNames = {...MissionAbilities.zones, soul:'ソウル', damage:'ダメージ', field:'盤面'};
+      choice = await pickAbilityOption(title,'',options.map(option=>({
+        label:option.label || MissionAbilities.slots[option.slot], value:option,
+        card:option.faceDown&&!option.inspectFaceDown?{image:backImage,name:'裏向きのカード'}:cards.get(option.id),disabled:option.disabled,
+        context:option.disabled?'選択不可':option.context || (option.zone==='field'?MissionAbilities.slots[option.slot]:(multipleSources ? zoneNames[option.zone] : ''))
+      })),required?null:finishLabel ?? (optional?'使わない':'キャンセル'));
     }
-    const multipleSources = new Set(options.filter(option=>option.id).map(option=>option.zone)).size > 1;
-    const zoneNames = {...MissionAbilities.zones, soul:'ソウル', damage:'ダメージ', field:'盤面'};
-    return pickAbilityOption(title,'',options.map(option=>({
-      label:option.label || MissionAbilities.slots[option.slot], value:option,
-      card:option.faceDown&&!option.inspectFaceDown?{image:backImage,name:'裏向きのカード'}:cards.get(option.id),disabled:option.disabled,
-      context:option.disabled?'選択不可':option.context || (option.zone==='field'?MissionAbilities.slots[option.slot]:(multipleSources ? zoneNames[option.zone] : ''))
-    })),required?null:finishLabel ?? (optional?'使わない':'キャンセル'));
+    if (options.some(option => !option.disabled)) {
+      MissionLearning.observe(battle.state,cards,'abilityCost',MissionLearning.skillChoiceKey(context?.rule || {},title,choice),side);
+    }
+    return choice;
   }
   async function executeSkill(rule, onMotions){
     if (onlineFight) return onlineFight.send({type:'ability', index:rule.onlineIndex});
     if(skillBusy)return false;skillBusy=true;
     try{
+      if (rule.side === 'player' && rule.event === 'normalOrder') MissionLearning.observe(battle.state,cards,'order',rule.id);
       const changed=await battle.skills.run(rule,(...args)=>skillChoice(args[4]?.chooserSide||rule.side,...args));
       try {
         if(changed) {
@@ -1360,11 +1384,14 @@
   }
   async function useTriggeredAbility(rule) {
     if (!rule.optional && rule.event !== 'main') return true;
-    if (rule.side === 'player') return confirmCardAction(cards.get(rule.id),'能力を使う');
-    const key = (rule.event + '|' + rule.id + '|' + rule.title).slice(0,240);
+    if (rule.side === 'player') {
+      const used = await confirmCardAction(cards.get(rule.id),'能力を使う');
+      MissionLearning.observe(battle.state,cards,'ability',MissionLearning.abilityKey(rule,used));
+      return used;
+    }
     return MissionLearning.action(battle.state,cards,'ability',[
-      {key:key+'|use',value:true,prior:0.7,strategy:MissionAI.abilityStrategy(battle,cards,rule)},
-      {key:key+'|skip',value:false,prior:0,strategy:0}
+      {key:MissionLearning.abilityKey(rule,true),value:true,prior:0.7,strategy:MissionAI.abilityStrategy(battle,cards,rule)},
+      {key:MissionLearning.abilityKey(rule,false),value:false,prior:0,strategy:0}
     ]);
   }
   async function skillEvent(event,ctx,include=()=>true){
@@ -1389,8 +1416,12 @@
       choice = await pickAbilityOption(card.name,'操作を選択',items);
       if (choice === move && move) {move();return;}
     }
-    if (choice?.event) await executeSkill(choice);
+    if (choice?.event) {
+      if (!onlineFight) MissionLearning.observe(battle.state,cards,'ability',MissionLearning.abilityKey(choice,true));
+      await executeSkill(choice);
+    }
     else if (choice) await resolveRegistered(choice,undefined,[],slot);
+    if (!onlineFight && battle.state.result) await finish();
   }
 
   async function moveToZone(id, source, side, zone, orderIndex) {
@@ -1458,9 +1489,10 @@
     function openStatus(extra=''){
       const stats=MissionLearning.stats();
       show('NPCの学習データ',
-        '完了した対戦 '+stats.matches+'件／判断の記録 '+stats.decisions+'件／学習した状況 '+stats.situations+'種類\n'
+        '完了した対戦 '+stats.matches+'件（オンライン '+stats.online+'件）／判断の記録 '+stats.decisions+'件／学習した状況 '+stats.situations+'種類\n'
         +'アタック・ガード・コール・ライド・コスト・対応済み能力などの選択を、対戦結果から更新します。\n'
-        +'途中で終了した対戦は学習に含めません。\n'+(stats.storageError || 'ブラウザに自動保存します。')+'\n'+extra,null,[
+        +'共有オンライン対戦を '+stats.sharedMatches+'件参照しています。投了は対戦結果として扱います。\n'
+        +(stats.storageError || '自分の対戦記録はブラウザに自動保存します。')+'\n'+extra,null,[
         button('JSONを書き出す',()=>{
           const blob=new Blob([JSON.stringify(MissionLearning.exportData(),null,2)],{type:'application/json'});
           const url=URL.createObjectURL(blob), link=document.createElement('a');
@@ -2987,6 +3019,11 @@
     }
 
     function onlineUpdate(next) {
+      if (next.stage === 'ended' && next.learning?.mode === 'online') {
+        const {id, steps, won, mode} = next.learning;
+        void MissionLearning.complete(id,steps,won,mode)
+          .catch(error => console.warn('オンライン対戦の学習データを記録できませんでした。', error));
+      }
       if (presenting) return;
       const previous = shown;
       const sameJanken = previous?.janken?.round === next.janken?.round &&

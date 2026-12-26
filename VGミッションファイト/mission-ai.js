@@ -284,6 +284,7 @@ const MissionAI = (() => {
   }
 
   function skillOptions(battle,cards,rule,title,options,optional,context={}) {
+    const learning = typeof MissionLearning !== 'undefined' ? MissionLearning : require('./mission-learning.js');
     const own=context.own||battle.state.opponent, enemy=context.enemy||battle.state.player;
     const entries=[...(context.entries||[]),...(context.motions||[]).filter(move=>move.summon&&move.side==='opponent').map(move=>({slot:move.to}))];
     const spec=context.callStep||{}, callId=context.callId;
@@ -341,9 +342,8 @@ const MissionAI = (() => {
       if (option.cost) return option.cost.zone==='energy'?(own.energy-option.cost.count)/10:(own.soul.length-option.cost.count)/6;
       return .3;
     }
-    const prefix=(rule.id||'')+'|'+title.slice(0,60)+'|';
-    const candidates=options.map(option=>({key:(prefix+(option.id||option.slot||option.label)+'|'+(option.zone||'')).slice(0,250),value:option,prior:0,strategy:score(option)}));
-    if (optional) candidates.push({key:(prefix+'skip').slice(0,250),value:null,prior:0,strategy:callCard||callDestination ? .25 : -.05});
+    const candidates=options.map(option=>({key:learning.skillChoiceKey(rule,title,option),value:option,prior:0,strategy:score(option)}));
+    if (optional) candidates.push({key:learning.skillChoiceKey(rule,title,null),value:null,prior:0,strategy:callCard||callDestination ? .25 : -.05});
     return candidates;
   }
 

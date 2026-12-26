@@ -113,9 +113,9 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
   const abilities = createOnlineAbilities(engine, catalog);
   const starter = 'DZ-BT14/113', light = 'DZ-BT13/055', fusionUnit = 'DZ-BT13/039';
   const entries = (...ids) => ids.map(cardId => ({cardId, count:1}));
-  async function fixture(player) {
+  async function fixture(player, opponent) {
     const base = {field:{vanguard:starter}, remainingMain:entries(starter, starter), damage:entries(starter)};
-    const battle = engine.Battle.start({player:{...base, ...player}, opponent:base}, cards, engine.custom, engine.blocks);
+    const battle = engine.Battle.start({player:{...base, ...player}, opponent:{...base, ...opponent}}, cards, engine.custom, engine.blocks);
     Object.assign(battle.state, {phase:'ride', turn:'player', turnNumber:5});
     const seats = [{name:'A', token:'seat-a'}, {name:'B', token:'seat-b'}];
     let room = {format:'D', stage:'playing', seats, revision:0, version:0, chat:[],
@@ -151,6 +151,17 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
   assert.equal(nexusCircle.prompt.callId, fusionUnit);
   assert.equal((await hidden.request(null, 1)).prompt, null);
   assert.equal((await hidden.choose(0)).players[0].piles.frontLeft[0].id, fusionUnit);
+  const ended = await hidden.request({type:'concede'});
+  assert.ok(ended.learning.steps.some(step => step.kind === 'abilityCost'));
+  assert.deepEqual((await hidden.request(null, 1)).learning.steps, []);
+
+  const finalAttack = await fixture({}, {damage:entries(...Array(5).fill(starter))});
+  await finalAttack.request({type:'advance'});
+  const victory = await finalAttack.request({type:'attack', from:'vanguard', to:'vanguard'});
+  assert.equal(victory.winner, 0);
+  assert.equal(victory.learning.won, false);
+  assert.equal(victory.learning.steps.at(-1).action, 'vanguard|vanguard|false');
+  assert.equal((await finalAttack.request(null, 1)).learning.steps[0].mode, 'take');
 
   const zeris = 'DZ-BT17/015', firstPhantom = 'DZ-BT13/001', secondPhantom = 'DZ-BT14/016';
   const divine = await fixture({field:{vanguard:zeris}, soul:entries(zeris), drop:entries(firstPhantom, secondPhantom)});
@@ -516,4 +527,64 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   assert.deepEqual(block[1].guardians, ['D-BT01/063']);
   assert.equal(block[2].blocked, true);
   assert.deepEqual((await request(guardHost.code, {token:guardSeats[attacker].token})).presentation.slice(lastAttack), block);
+  assert.equal(fight.learning, undefined);
+  assert.deepEqual((await request('learning')).records, []);
+
+  const ended = await guardAction(defender, fight.version, {type:'concede'});
+  assert.equal(ended.winner, attacker);
+  assert.equal(ended.learning.won, true);
+  assert.deepEqual(ended.learning.steps.filter(step => step.context).map(step => [step.actor, step.mode, step.blocked]),
+    [['player', 'take', false], ['player', 'minimum', true]]);
+  const won = (await request(guardHost.code, {token:guardSeats[attacker].token})).learning;
+  assert.ok(won.steps.every(step => step.actor === 'opponent'));
+  assert.deepEqual(won.steps.filter(step => step.kind === 'attack').map(step => step.action),
+    ['vanguard|vanguard|false', 'frontLeft|vanguard|false']);
+  assert.ok(won.steps.some(step => step.kind === 'call'));
+  assert.equal(won.steps.filter(step => step.kind === 'trigger').length, 2);
+  assert.deepEqual((await request(guardHost.code, {token:guardSeats[defender].token})).learning, ended.learning);
+  assert.deepEqual((await request(guardHost.code)).learning, undefined);
+
+  const feed = await request('learning');
+  assert.deepEqual(feed.records.map(record => record.id), [ended.learning.id, won.id]);
+  assert.ok(feed.records.every(record => record.steps.every(step => !['ability', 'abilityCost'].includes(step.kind))));
+  assert.doesNotMatch(JSON.stringify(feed), /ガード確認|Bearer|ルーム/);
+
+  const abandoned = await action(second, board.version, {type:'leave'});
+  assert.equal(abandoned.stage, 'ended');
+  assert.equal(abandoned.learning, undefined);
+  assert.deepEqual(await request('learning'), feed);
+});
+
+test('オンラインの判断をNPCの選択に反映し、同じ試合の個人記録と共有記録を重ねて学習しない', async () => {
+  const storage = new Map();
+  const script = readFileSync(resolve(root, 'VGミッションファイト/mission-learning.js'), 'utf8');
+  const browser = () => vm.runInNewContext(script + '\nMissionLearning', {
+    structuredClone, localStorage:{getItem:key => storage.get(key), setItem:(key, value) => storage.set(key, value)}
+  });
+  const learning = browser();
+  const side = () => ({field:{vanguard:'G3'}, hand:[], damage:[], damageDown:new Set(), rested:new Set()});
+  const state = {phase:'battle', player:side(), opponent:side(), learningSteps:[]};
+  const cards = new Map([['G3', {grade:3}]]);
+  const candidates = [
+    {key:'vanguard|vanguard|true', value:'boost', prior:0.2},
+    {key:'vanguard|vanguard|false', value:'attack', prior:0.15}
+  ];
+  const choose = api => api.action(state, cards, 'attack', candidates, () => 0.5);
+  assert.equal(choose(learning), 'boost');
+  state.learningSteps = [];
+  learning.observe(state, cards, 'attack', candidates[1].key, 'player');
+  const record = {id:'online-test-online-0', won:false, steps:state.learningSteps, mode:'online'};
+  learning.useShared({version:3, records:[record]});
+  assert.equal(choose(learning), 'attack');
+  await learning.complete(record.id, [record.steps[0]], record.won, record.mode);
+  await learning.complete(record.id, [record.steps[0]], record.won, record.mode);
+  const model = Object.values(learning.exportData().model)[0];
+  assert.equal(model[candidates[1].key].count, 1);
+  assert.equal(model[candidates[1].key].total, 1);
+  await learning.complete('online-test-online-1', [], false, 'online');
+  assert.equal(browser().stats().matches, 1);
+  assert.equal(browser().stats().online, 1);
+  assert.equal(learning.opponentWon('相手の山札切れ'), false);
+  assert.equal(learning.opponentWon('山札切れで敗北'), true);
+  assert.equal(learning.opponentWon('設定を確認してください'), null);
 });

@@ -58,10 +58,10 @@ const MissionAbilities = (() => {
   function apply(state, cards, rule, choice, entered, damageIndex,skills) {
     if (!options(state, cards, rule, entered,skills).some(c => c.source === choice.source && c.skip === choice.skip && c.id === choice.id && c.slot === choice.slot && c.index === choice.index)) return false;
     const own = state[state.turn], who = !movement(rule.kind) && rule.target === 'enemy' ? state[state.turn === 'player' ? 'opponent' : 'player'] : own;
-    if (state.turn === 'player' && typeof MissionLearning !== 'undefined') {
+    if ((state.turn === 'player' || state.learningMode === 'online') && typeof MissionLearning !== 'undefined') {
       if (rule.cb && !choice.skip && (!Number.isInteger(damageIndex) || damageIndex < 0 || damageIndex >= own.damage.length || own.damageDown.has(damageIndex))) return false;
-      MissionLearning.observe(state, cards, 'ability', rule.id + '|' + (choice.skip ? 'skip' : choice.source + '|' + choice.id + '|' + choice.slot));
-      if (rule.cb && !choice.skip) MissionLearning.observe(state, cards, 'abilityCost', own.damage[damageIndex]);
+      MissionLearning.observe(state, cards, 'ability', rule.id + '|' + (choice.skip ? 'skip' : choice.source + '|' + choice.id + '|' + choice.slot), state.turn);
+      if (rule.cb && !choice.skip) MissionLearning.observe(state, cards, 'abilityCost', own.damage[damageIndex], state.turn);
     }
     if (choice.skip) return true;
     if (rule.cb) {

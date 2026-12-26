@@ -5,7 +5,7 @@ const locations = [
   '../VGカードリスト/card-metadata.js', '../VGデッキ作成/VG-Deck-rules.js',
   ...['ability-blocks', 'ability-vocabulary-data', 'ability-vocabulary', 'mission-text-compiler',
     'mission-text-runtime', 'mission-abilities', 'mission-skill-engine', 'mission-events',
-    'mission-battle'].map(name => mission + name + '.js')
+    'mission-learning', 'mission-battle'].map(name => mission + name + '.js')
 ];
 const read = path => readFile(new URL(path, import.meta.url), 'utf8');
 
@@ -21,7 +21,7 @@ export async function battleSource() {
   return `${scripts.join('\n')}
     AbilityVocabulary.setKnownTerms(${terms});
     const onlineBattleEngine = {
-      Battle:MissionBattle, Events:MissionSkillEvents, Registered:MissionAbilities, metadata:VGCardMetadata,
+      Battle:MissionBattle, Events:MissionSkillEvents, Registered:MissionAbilities, Learning:MissionLearning, metadata:VGCardMetadata,
       blocks:new Map(${blocks}.map(row => [row.text, row])), custom:${abilities}
     };`;
 }

@@ -1,9 +1,10 @@
 /* 対戦ごとの合法な行動選択を記録し、似た状況での結果から選択の評価を更新する。 */
 const MissionLearning = (() => {
   const storageKey = 'vanguard.fightLearning.v1';
+  const maxSteps = 2000;
   const actionKinds = ['attack', 'call', 'ride', 'rideCost', 'order', 'move', 'ability', 'abilityCost', 'trigger', 'heal', 'feather'];
   const modes = ['take', 'minimum', 'reserve'];
-  let records = [], model = Object.create(null), storageError = '';
+  let records = [], shared = [], model = Object.create(null), storageError = '';
   function contextKey(c) {
     return [c.target, Math.min(5, c.damage), Math.min(3, c.critical), c.drives,
     Math.min(4, Math.ceil(Math.max(0, c.attack - c.defense) / 10000)),
@@ -15,7 +16,9 @@ const MissionLearning = (() => {
   }
   function rebuild() {
     model = Object.create(null);
-    for (const record of records) for (const step of record.steps) {
+    const localIds = new Set(records.map(record => record.id));
+    const available = records.concat(shared.filter(record => !localIds.has(record.id)));
+    for (const record of available) for (const step of record.steps) {
       const key = step.kind ? step.kind + "|" + step.situation : contextKey(step.context);
       const row = model[key] ||= Object.create(null);
       const value = row[step.kind ? step.action : step.mode] ||= { count: 0, total: 0 };
@@ -25,10 +28,11 @@ const MissionLearning = (() => {
     }
   }
   function validate(data) {
-    if (![1, 2, 3].includes(data?.version) || !Array.isArray(data.records) || data.records.length > 20000) throw Error('対応する対戦学習JSONではありません。');
+    if (![1, 2, 3].includes(data?.version) || !Array.isArray(data.records)) throw Error('対応する対戦学習JSONではありません。');
     for (const r of data.records) {
-      if (typeof r.id !== 'string' || !r.id || r.id.length > 100 || typeof r.won !== 'boolean' || !Array.isArray(r.steps) || r.steps.length > 2000) throw Error('対戦記録の形式が不正です。');
+      if (typeof r?.id !== 'string' || !r.id || r.id.length > 100 || typeof r.won !== 'boolean' || !Array.isArray(r.steps) || r.steps.length > maxSteps) throw Error('対戦記録の形式が不正です。');
       for (const s of r.steps) {
+        if (!s || typeof s !== 'object') throw Error('判断の記録が不正です。');
         if (s.actor != null && !['player', 'opponent'].includes(s.actor)) throw Error('判断者の形式が不正です。');
         if (s.kind) {
           if (!actionKinds.includes(s.kind) || typeof s.situation !== 'string' || s.situation.length > 250 ||
@@ -42,20 +46,35 @@ const MissionLearning = (() => {
     }
     return data.records;
   }
+  function merge(incoming) {
+    const ids = new Set(records.map(record => record.id));
+    for (const record of incoming) if (!ids.has(record.id)) {
+      records.push(record);
+      ids.add(record.id);
+    }
+  }
+  async function restoreBackup() {
+    if (typeof BrowserData === 'undefined' || typeof indexedDB === 'undefined') return;
+    const backup = await BrowserData.fallback(storageKey);
+    if (backup) { merge(validate(backup)); rebuild(); }
+  }
   async function persist() {
-    function save() {
+    async function save() {
       try {
+        await restoreBackup();
         const saved = localStorage.getItem(storageKey);
-        const existing = saved ? validate(JSON.parse(saved)) : [];
-        const ids = new Set(records.map(r => r.id));
-        for (const record of existing) if (!ids.has(record.id)) { records.push(record); ids.add(record.id); }
+        if (saved) merge(validate(JSON.parse(saved)));
         rebuild();
-        localStorage.setItem(storageKey, JSON.stringify({ version: 3, records }));
+        const data = {version:3, records};
+        if (typeof BrowserData !== 'undefined') await BrowserData.save(storageKey, data);
+        else localStorage.setItem(storageKey, JSON.stringify(data));
         storageError = '';
       } catch { storageError = 'ブラウザに保存できませんでした。閉じる前にJSONを書き出してください。'; }
     }
-    if (globalThis.navigator?.locks) await navigator.locks.request(storageKey, save);
-    else save();
+    if (globalThis.navigator?.locks) {
+      try { await navigator.locks.request(storageKey, save); }
+      catch { await save(); }
+    } else await save();
   }
   try {
     if (typeof localStorage !== 'undefined') {
@@ -63,6 +82,21 @@ const MissionLearning = (() => {
       if (saved) { records = validate(JSON.parse(saved)); rebuild(); }
     }
   } catch { storageError = '保存済みの学習データを読み込めませんでした。'; }
+  async function refresh() {
+    try { await restoreBackup(); }
+    catch { storageError = '保存済みの学習データを読み込めませんでした。'; }
+  }
+  function useShared(data) {
+    shared = [...new Map(validate(data).map(record => [record.id, record])).values()];
+    rebuild();
+  }
+  globalThis.window?.addEventListener('storage', event => {
+    if (event.key !== storageKey || !event.newValue) return;
+    try {
+      merge(validate(JSON.parse(event.newValue)));
+      rebuild();
+    } catch { storageError = '保存済みの学習データを読み込めませんでした。'; }
+  });
   // 必要なシールドを満たす組み合わせを、消費する手札の枚数・価値で比較する。
   function guardSet(options, required) {
     if (required <= 0) return [];
@@ -111,8 +145,31 @@ const MissionLearning = (() => {
     own.damage.length - own.damageDown.size, own.rested.size, state.abilities !== false].join('|');
   }
   function observe(state, cards, kind, key, actor = 'player') {
-    if (!actionKinds.includes(kind)) return;
-    state.learningSteps.push({ kind, situation: situationKey(state, cards, actor), action: key, actor });
+    if (!actionKinds.includes(kind) || typeof key !== 'string' || !key) return;
+    append(state, {kind, situation:situationKey(state, cards, actor), action:key.slice(0,250), actor});
+  }
+  function append(state, step) {
+    state.learningSteps ??= [];
+    if (state.learningSteps.length < maxSteps) state.learningSteps.push(step);
+  }
+  function guard(state, actor, context, mode, spent, blocked) {
+    const power = value => Math.max(0, Math.min(1000000000, value));
+    const recorded = {...context, attack:power(context.attack), defense:power(context.defense)};
+    append(state, {actor, context:recorded, mode, spent:Math.min(100,spent), blocked:!!blocked});
+  }
+  function abilityKey(rule, used) {
+    return (rule.event + '|' + rule.id + '|' + rule.title).slice(0,240) + (used ? '|use' : '|skip');
+  }
+  function skillChoiceKey(rule, title, option) {
+    const prefix = (rule.id || '') + '|' + title.slice(0,60) + '|';
+    const label = option?.faceDown && !option.inspectFaceDown ? option.slot || 'faceDown' :
+      option?.id || option?.slot || option?.label;
+    return (prefix + (option ? label + '|' + (option.zone || '') : 'skip')).slice(0,250);
+  }
+  function opponentWon(result) {
+    if (result === 'ミッションクリア！' || result === '相手の山札切れ') return false;
+    if (result === '6ダメージで敗北' || result === '山札切れで敗北') return true;
+    return null;
   }
   function action(state, cards, kind, options, random = Math.random) {
     if (!options.length) return null;
@@ -129,22 +186,32 @@ const MissionLearning = (() => {
       : ordered;
     const explore = own.damage.length < 4 && random() < 0.06;
     const choice = explore ? comparable[Math.min(comparable.length - 1, Math.floor(random() * comparable.length))] : ordered[0];
-    state.learningSteps.push({ kind, situation, action: choice.key });
+    append(state, {kind, situation, action:choice.key.slice(0,250), actor:'opponent'});
     return choice.value;
   }
-  async function complete(id, steps, won) {
-    if (!steps.length || records.some(r => r.id === id)) return;
-    records.push({ id, won, steps: structuredClone(steps) });
+  async function complete(id, steps, won, mode) {
+    if (records.some(r => r.id === id)) return;
+    const [record] = validate({version:3, records:[{id, won, steps:steps.slice(0,maxSteps), mode}]});
+    records.push(structuredClone(record));
     rebuild(); await persist();
   }
   async function importData(data) {
+    await refresh();
     const incoming = validate(data), ids = new Set(records.map(r => r.id));
     const additions = [];
     for (const r of incoming) if (!ids.has(r.id)) { ids.add(r.id); additions.push(r); }
     records.push(...structuredClone(additions)); rebuild(); await persist(); return additions.length;
   }
   function exportData() { return { version: 3, records, model }; }
-  function stats() { return { matches: records.length, decisions: records.reduce((n, r) => n + r.steps.length, 0), situations: Object.keys(model).length, storageError }; }
-  return { choose, action, observe, complete, importData, exportData, stats };
+  function stats() {
+    const matchCount = list => new Set(list.map(record => record.mode === 'online' ?
+      record.id.replace(/-online-[01]$/, '') : record.id)).size;
+    return {
+      matches:matchCount(records), online:matchCount(records.filter(record => record.mode === 'online')),
+      sharedMatches:matchCount(shared),
+      decisions:records.reduce((n, r) => n + r.steps.length, 0), situations:Object.keys(model).length, storageError
+    };
+  }
+  return { choose, action, observe, guard, abilityKey, skillChoiceKey, opponentWon, complete, importData, exportData, stats, refresh, useShared };
 })();
 if (typeof module !== 'undefined') module.exports = MissionLearning;

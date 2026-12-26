@@ -10,6 +10,14 @@ const abilities = createOnlineAbilities(onlineBattleEngine, JSON.parse(hostedFil
 
 function roomStore(db) {
   const store = {
+    async saveLearning(id, time, records) {
+      await db.prepare(`INSERT INTO fight_learning (id, collected_at, records) VALUES (?, ?, ?)
+        ON CONFLICT(id) DO NOTHING`).bind(id, time, JSON.stringify(records)).run();
+    },
+    async recentLearning() {
+      const {results} = await db.prepare('SELECT records FROM fight_learning ORDER BY collected_at DESC, id DESC LIMIT 20').all();
+      return results.map(row => JSON.parse(row.records));
+    },
     async get(code) {
       const row = await db.prepare('SELECT state FROM fight_rooms WHERE code = ? AND expires_at > ?')
         .bind(code, Date.now()).first();

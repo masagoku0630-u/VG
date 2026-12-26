@@ -18,8 +18,20 @@ const catalog = JSON.parse(cardJson);
 const abilities = createOnlineAbilities(engine, compactBattleCards(Array.isArray(catalog) ? catalog : catalog.cards));
 const rooms = new Map();
 const pending = new Map();
+const learning = new Map();
 
 const memory = {
+  saveLearning(id, time, records) {
+    if (learning.has(id)) return;
+    learning.set(id, {time, records});
+    if (learning.size > 20) {
+      const oldest = [...learning].sort(([, a], [, b]) => a.time - b.time)[0][0];
+      learning.delete(oldest);
+    }
+  },
+  recentLearning() {
+    return [...learning.values()].sort((a, b) => b.time - a.time).map(entry => entry.records);
+  },
   get(code) {
     const room = rooms.get(code);
     if (room && roomExpiresAt(room) <= Date.now()) rooms.delete(code);

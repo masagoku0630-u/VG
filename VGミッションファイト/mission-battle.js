@@ -56,6 +56,11 @@ const MissionBattle = (() => {
       }
     }
     const state = restored ?? { abilities: mission.abilities !== false, learningSteps: [], learningId: globalThis.crypto?.randomUUID?.() || Date.now() + '-' + Math.random(), player, opponent, firstPlayer: mission.learn ? 'opponent' : 'player', turn: 'player', phase: 'setup', result: '', log: [] };
+    const observeHuman = (kind, key, actor = state.turn) => {
+      if ((actor === 'player' || state.learningMode === 'online') && typeof MissionLearning !== 'undefined') {
+        MissionLearning.observe(state, cards, kind, key, actor);
+      }
+    };
     if (mission.freeFight && !restored) state.firstPlayer = Math.random() < .5 ? 'player' : 'opponent';
     if (random) Object.defineProperty(state, 'random', {value:random});
     const skillRuntime=typeof MissionSkillEngine!=='undefined'?MissionSkillEngine:(typeof require==='function'?require('./mission-skill-engine.js'):null);
@@ -170,7 +175,7 @@ const MissionBattle = (() => {
       state.guarding=null;
     }
     async function resolveAttack(slot, boost, targetSlot, manualGuards, chooseTrigger, view, otherTargets=[]) {
-      if (player === state.player && typeof MissionLearning !== 'undefined') MissionLearning.observe(state, cards, 'attack', slot + '|' + targetSlot + '|' + Boolean(boost && booster(slot)));
+      observeHuman('attack', slot + '|' + targetSlot + '|' + Boolean(boost && booster(slot)), player === state.player ? 'player' : 'opponent');
       player.rested.add(slot);
       player.attackCounts[slot] = (player.attackCounts[slot] || 0) + 1;
       player.battleCount=(player.battleCount||0)+1;
@@ -232,11 +237,11 @@ const MissionBattle = (() => {
       if(humanDefender && view.chooseGuards)manualGuards=await view.chooseGuards(slot,{strength,support,options:availableGuards,defense,multipleTargets:otherTargets.length>0,hitPrevented:skills?.isHitPrevented(opponent,targetSlot)},targetSlot,defendingSide);
       const manual = Array.isArray(manualGuards);
       let learningChoice;
-      const playerGuardContext = opponent === state.player ? {
+      const guardContext = {
         target: targetSlot === 'vanguard' ? 'vanguard' : 'rear', damage: opponent.damage.length,
         critical: skills?.critical(player,slot)??1+(player.critical[slot]||0), drives: slot === 'vanguard' ? (skills?.drive(player,slot)??(Number(attacker.grade) >= 3 ? 2 : 1)) : 0,
         attack: strength, defense, hand: opponent.hand.length, remaining: attackers().length, abilities: mission.abilities !== false
-      } : null;
+      };
       let chosenIndices;
       const effectiveShield=option=>option.perfectGuard?strength+10000:option.source==='blitz'&&!option.generalBlitz?10000:option.shield;
       if (manual) {
@@ -253,7 +258,7 @@ const MissionBattle = (() => {
           if (estimate > strength + driveMargin) break;
         }
         if (chosenIndices.length) state.tutorialGuardDone = true;
-      } else if (typeof MissionLearning !== 'undefined') {
+      } else if (typeof MissionLearning !== 'undefined' && !view.twoPlayers) {
         const vg = card(opponent, 'vanguard');
         const recycleCritical = opponent === state.opponent && state.abilities && typeof MissionAI !== 'undefined' ? MissionAI.criticalDropValue(opponent,cards) : 0;
         const options = availableGuards.flatMap(option => {
@@ -264,11 +269,7 @@ const MissionBattle = (() => {
           const recycle = source === 'hand' && unit?.triggerType === 'クリティカル' ? Math.min(.4,recycleCritical*.3) : 0;
           return [{ index, shield: value, keep: keep + (source === 'field' ? 0.15 : 0) - recycle }];
         });
-        learningChoice = MissionLearning.choose({
-          target: targetSlot === 'vanguard' ? 'vanguard' : 'rear', damage: opponent.damage.length,
-          critical: skills?.critical(player,slot)??1+(player.critical[slot]||0), drives: slot === 'vanguard' ? (skills?.drive(player,slot)??(Number(attacker.grade) >= 3 ? 2 : 1)) : 0,
-          attack: strength, defense, hand: opponent.hand.length, remaining: attackers().length, abilities: mission.abilities !== false
-        }, options);
+        learningChoice = MissionLearning.choose(guardContext, options);
         chosenIndices = learningChoice.indices;
       } else {
         chosenIndices = [];
@@ -412,7 +413,8 @@ const MissionBattle = (() => {
       }
       targetSlot=primaryTarget;
       defense=power(opponent,primaryTarget)+primaryShield;
-      const playerGuardMode = !guardians.length ? 'take' : defense > strength + 10000 ? 'reserve' : 'minimum';
+      const guardMode = !guardians.length && !chosenIndices.length ? 'take' :
+        guardContext.drives && defense > strength + 10000 ? 'reserve' : 'minimum';
       const guarded = reading();
       function orient(snapshot) {
         if (defendingSide === 'opponent') return snapshot;
@@ -441,10 +443,10 @@ const MissionBattle = (() => {
               const pick = async purpose => {
                 if ((who === state.player || view.twoPlayers) && chooseTrigger) {
                   const target = await chooseTrigger(revealed, purpose, slots, who === state.player ? 'player' : 'opponent');
-                  if (slots.includes(target) && typeof MissionLearning !== 'undefined') MissionLearning.observe(state, cards, 'trigger', purpose + '|' + target);
+                  if (slots.includes(target)) observeHuman('trigger', purpose + '|' + target, who === state.player ? 'player' : 'opponent');
                   return target;
                 }
-                if (who === state.opponent && typeof MissionLearning !== 'undefined') {
+                if (who === state.opponent && !view.twoPlayers && typeof MissionLearning !== 'undefined') {
                   return MissionLearning.action(state, cards, 'trigger', slots.map(key => ({
                     key: purpose + '|' + key, value: key, prior: (key === (who === player ? slot : targetSlot) ? 0.9 : 0.2) + (!who.rested.has(key) ? 0.1 : 0),
                     strategy: who === player
@@ -506,11 +508,11 @@ const MissionBattle = (() => {
               const other = who === player ? opponent : player;
               if ((type === 'ヒール'||extraHeal) && who.damage.length && who.damage.length >= other.damage.length) {
                 const index = (who === state.player || view.twoPlayers) && who.damage.length > 1 && view.chooseHeal
-                  ? await view.chooseHeal(who) : who === state.opponent && typeof MissionLearning !== 'undefined'
+                  ? await view.chooseHeal(who) : who === state.opponent && !view.twoPlayers && typeof MissionLearning !== 'undefined'
                     ? MissionLearning.action(state, cards, 'heal', who.damage.map((cardId, i) => ({
                       key: (who.damageDown.has(i) ? 'down|' : 'up|') + cardId, value: i, prior: who.damageDown.has(i) ? 0.8 : 0.1
                     }))) : ([...who.damageDown][0] ?? who.damage.length - 1);
-                if (who === state.player && typeof MissionLearning !== 'undefined') MissionLearning.observe(state, cards, 'heal', (who.damageDown.has(index) ? 'down|' : 'up|') + who.damage[index]);
+                if (who.damage[index]) observeHuman('heal', (who.damageDown.has(index) ? 'down|' : 'up|') + who.damage[index], who === state.player ? 'player' : 'opponent');
                 await view.heal?.(who === state.player ? 'player' : 'opponent', index, who.damage[index]);
                 who.drop.push(...who.damage.splice(index, 1));
                 who.damageDown = new Set([...who.damageDown].filter(i => i !== index).map(i => i > index ? i - 1 : i));
@@ -556,10 +558,9 @@ const MissionBattle = (() => {
       }
       const blocked = skills?.isHitPrevented(opponent,targetSlot)||defense>strength;
       const hitRears=rearDefenses.filter(({slot:rear,shield})=>opponent.field[rear]&&!skills?.isHitPrevented(opponent,rear)&&power(opponent,rear)+shield<=strength);
-      if (learningChoice && opponent === state.opponent) state.learningSteps.push({
-        context: learningChoice.context, mode: learningChoice.mode, spent: guardians.length, blocked
-      });
-      if (playerGuardContext) state.learningSteps.push({ actor: 'player', context: playerGuardContext, mode: playerGuardMode, spent: guardians.length, blocked });
+      if (typeof MissionLearning !== 'undefined') {
+        MissionLearning.guard(state, defendingSide, guardContext, learningChoice?.mode ?? guardMode, guardians.length, blocked);
+      }
       await view.guardResult?.(blocked);
       const battleRetirements=[];
       async function retireHitRear(rear){
@@ -664,7 +665,7 @@ const MissionBattle = (() => {
     function setOrder(index) {
       if (!canSetOrder(index)) return false;
       const who = state[state.turn], id = who.hand[index];
-      if (state.turn === 'player' && typeof MissionLearning !== 'undefined') MissionLearning.observe(state, cards, 'order', id);
+      observeHuman('order', id);
       who.hand.splice(index, 1);
       who.order.push({ cardId: id, rested: false });
       who.orderPlacedTurn=state.turnNumber;
@@ -682,10 +683,8 @@ const MissionBattle = (() => {
       const target = rearMoveTarget(slot);
       if (!target) return false;
       const who = state[state.turn];
-      if (state.turn === 'player' && typeof MissionLearning !== 'undefined') {
-        const front = slot.startsWith('front') ? slot : target, back = slot.startsWith('back') ? slot : target;
-        MissionLearning.observe(state, cards, 'move', 'swap|' + (who.field[front] || 'empty') + '|' + (who.field[back] || 'empty'));
-      }
+      const front = slot.startsWith('front') ? slot : target, back = slot.startsWith('back') ? slot : target;
+      observeHuman('move', 'swap|' + (who.field[front] || 'empty') + '|' + (who.field[back] || 'empty'));
       skills.swapRear(who,slot,target);
       return true;
     }
@@ -732,6 +731,8 @@ const MissionBattle = (() => {
       const dress = sources !== undefined && Array.isArray(sources) && dressOptions(index, slot).find(option =>
         option.sources.length === sources.length && option.sources.every((source, index) => source === sources[index]));
       if (sources !== undefined && !dress) return false;
+      const callKey = slot + '|' + who.hand[index];
+      observeHuman('call', dress ? dress.type + '|' + callKey + '|' + dress.sources.join(',') : callKey);
       const materials = dress && dress.sources.flatMap(source => {
         const ids = [...(who.dressUnits?.[source]?.cards || []),who.field[source]];
         skills.resetSlot(who,source,null);
@@ -742,7 +743,6 @@ const MissionBattle = (() => {
         who.rested.delete(source);
         return ids;
       });
-      if (state.turn === 'player' && typeof MissionLearning !== 'undefined') MissionLearning.observe(state, cards, 'call', slot + '|' + who.hand[index]);
       if (who.field[slot]){if(cards.get(who.field[slot])?.cardType!=='トークン')who.drop.push(who.field[slot]);(who.retiredNamesThisTurn??=[]).push(String(cards.get(who.field[slot])?.name||'').normalize('NFKC').replace(/[\s“”"「」]/g,''));state[state.turn==='player'?'opponent':'player'].enemyRearRetired=(state[state.turn==='player'?'opponent':'player'].enemyRearRetired||0)+1;}
       if (who.usedAbilities) delete who.usedAbilities[slot];
       skills?.resetSlot(who,slot);
@@ -765,10 +765,8 @@ const MissionBattle = (() => {
       const who = state[state.turn], source = fromDeck ? who.rideDeck : who.hand;
       const free=fromDeck&&discard==null&&skills?.rideDiscardFree(who,source[index]);
       if (!canRide(source[index], fromDeck) || (fromDeck && !free&&!who.hand[discard])) return false;
-      if (state.turn === 'player' && typeof MissionLearning !== 'undefined') {
-        MissionLearning.observe(state, cards, 'ride', (fromDeck ? 'deck|' : 'hand|') + source[index]);
-        if (fromDeck&&!free) MissionLearning.observe(state, cards, 'rideCost', who.hand[discard]);
-      }
+      observeHuman('ride', (fromDeck ? 'deck|' : 'hand|') + source[index]);
+      if (fromDeck && !free) observeHuman('rideCost', who.hand[discard]);
       state.rideDiscard=null;
       if (fromDeck&&!free) {
         const id=who.hand.splice(discard,1)[0];
@@ -808,7 +806,7 @@ const MissionBattle = (() => {
     function resolveFeather(support, target) {
       if (!featherTargets(support).includes(target)) return false;
       const who = state[state.turn];
-      if (state.turn === 'player' && typeof MissionLearning !== 'undefined') MissionLearning.observe(state, cards, 'feather', target);
+      observeHuman('feather', target);
       who.soul.push(who.field[support]);
       skills?.resetSlot(who,support,'soul');
       delete who.field[support];
@@ -827,13 +825,29 @@ const MissionBattle = (() => {
           if(revealed.cardType==='トリガーユニット'){
             const type=revealed.triggerType;who.triggerCheckedTurn=state.turnNumber;
             const available=Object.keys(who.field).filter(slot=>who.field[slot]&&!who.locked.has(slot));
-            const choose=async purpose=>(side==='player'||view.twoPlayers)&&chooseTrigger?await chooseTrigger(revealed,purpose,available,side):available.includes('vanguard')?'vanguard':available[0];
+            const choose=async purpose=>{
+              if ((side==='player'||view.twoPlayers)&&chooseTrigger) {
+                const target=await chooseTrigger(revealed,purpose,available,side);
+                if (available.includes(target)) observeHuman('trigger',purpose+'|'+target,side);
+                return target;
+              }
+              return available.includes('vanguard')?'vanguard':available[0];
+            };
             const amount=Math.max(0,(over?100000000:10000)-triggerPowerReduction);
             const targets=type==='フロント'?available.filter(s=>front.includes(s)):[await choose('パワー＋'+amount.toLocaleString())];
             for(const slot of targets)if(available.includes(slot))who.turnPower[slot]=(who.turnPower[slot]||0)+amount;
             if(type==='クリティカル'){const slot=await choose('クリティカル＋1');if(available.includes(slot))who.critical[slot]=(who.critical[slot]||0)+1;}
             if((type==='ドロー'||over)&&who.deck.length)who.hand.push(who.deck.shift());
-            if(type==='ヒール'&&who.damage.length&&who.damage.length>=other.damage.length){const index=(side==='player'||view.twoPlayers)&&who.damage.length>1&&view.chooseHeal?await view.chooseHeal(who):([...who.damageDown][0]??who.damage.length-1);if(Number.isInteger(index)&&index>=0&&index<who.damage.length){await view.heal?.(side,index,who.damage[index]);who.drop.push(...who.damage.splice(index,1));who.damageDown=new Set([...who.damageDown].filter(i=>i!==index).map(i=>i>index?i-1:i));}}
+            if(type==='ヒール'&&who.damage.length&&who.damage.length>=other.damage.length){
+              const index=(side==='player'||view.twoPlayers)&&who.damage.length>1&&view.chooseHeal
+                ? await view.chooseHeal(who) : ([...who.damageDown][0]??who.damage.length-1);
+              if(Number.isInteger(index)&&index>=0&&index<who.damage.length){
+                observeHuman('heal',(who.damageDown.has(index)?'down|':'up|')+who.damage[index],side);
+                await view.heal?.(side,index,who.damage[index]);
+                who.drop.push(...who.damage.splice(index,1));
+                who.damageDown=new Set([...who.damageDown].filter(i=>i!==index).map(i=>i>index?i-1:i));
+              }
+            }
           }
           return {reading:null,damageIndex:over?undefined:who.damage.length};
         }

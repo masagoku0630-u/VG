@@ -29,7 +29,7 @@ class BattleInput extends Error {
 }
 
 export function createOnlineAbilities(engine, catalog) {
-  const {Battle, Events, Registered, blocks, metadata, custom} = engine;
+  const {Battle, Events, Registered, Learning, blocks, metadata, custom} = engine;
   const cards = new Map(metadata.fillOrderSubtypes(catalog).map(card => [card.cardId, card]));
   const cardName = id => cards.get(id)?.name || id || 'カード';
   const rules = format => ({useRideDeck:format === 'D', personaRide:format === 'D', imaginaryGifts:format !== 'D'});
@@ -61,6 +61,23 @@ export function createOnlineAbilities(engine, catalog) {
       battle.state[side].crest = piles.ride.find(card => cards.get(card.id)?.cardType === 'ライドデッキクレスト')?.id;
     }
     return saveBattle(battle.state);
+  }
+
+  function finishLearning(room) {
+    if (!room.automatic.state || room.automatic.learning) return;
+    const state = restoreBattle(room.automatic.state);
+    const {learningId, learningSteps = []} = state;
+    if (!learningId) return;
+    room.automatic.learningAt = Date.now();
+    // 学習モデルの勝敗は、プレイヤー2を基準に保存する。
+    room.automatic.learning = battleSides.map((side, index) => ({
+      id:learningId + '-online-' + index,
+      mode:'online',
+      won:room.winner === 1,
+      steps:learningSteps.filter(step => step.actor === side)
+    }));
+    state.learningSteps = [];
+    room.automatic.state = saveBattle(state);
   }
 
   function mainOptions(battle) {
@@ -160,6 +177,8 @@ export function createOnlineAbilities(engine, catalog) {
       return randomValues[cursor++];
     };
     const state = restoreBattle(room.automatic.state);
+    state.learningMode = 'online';
+    const observe = (side, kind, key) => Learning.observe(state, cards, kind, key, side);
     const battle = Battle.start({learnRules:rules(room.format)}, cards, custom, blocks, {restored:state, random});
     const {skills} = battle;
     const checks = {player:[], opponent:[]};
@@ -218,12 +237,20 @@ export function createOnlineAbilities(engine, catalog) {
     }
 
     async function execute(rule, announceFailure = false) {
-      const resolved = await skills.run(rule, (title, options, optional, finishLabel, context) =>
-        choose(context?.chooserSide || rule.side, title, options, {
+      if (rule.event === 'normalOrder') observe(rule.side, 'order', rule.id);
+      const resolved = await skills.run(rule, async (title, options, optional, finishLabel, context) => {
+        const side = context?.chooserSide || rule.side;
+        const selected = await choose(side, title, options, {
           optional:(!strictChoices || optional) && !options.every(option => option.required),
           skipLabel:finishLabel ?? (optional ? '選ばずに進む' : 'キャンセル'),
           callId:context?.callSource && context.callSource !== 'hand' ? context.callId : undefined
-        }));
+        });
+        if (options.some(option => !option.disabled)) {
+          const visible = selected?.faceDown && selected.side !== side ? {...selected, inspectFaceDown:false} : selected;
+          observe(side, 'abilityCost', Learning.skillChoiceKey(context?.rule || rule, title, visible));
+        }
+        return selected;
+      });
       const events = Events.consume(state, resolved);
       const motions = presentationMotions(state.skillMotions);
       state.skillMotions = [];
@@ -247,8 +274,12 @@ export function createOnlineAbilities(engine, catalog) {
           id:rule.id, label:rule.title, rule
         }))))?.rule;
       }, async rule => {
-        if (rule.optional && !await choose(rule.side, cardName(rule.id) + 'の能力を使いますか？',
-          [{id:rule.id, label:rule.title || '能力を使う'}], {optional:true, skipLabel:'使わない'})) return false;
+        if (rule.optional) {
+          const used = await choose(rule.side, cardName(rule.id) + 'の能力を使いますか？',
+            [{id:rule.id, label:rule.title || '能力を使う'}], {optional:true, skipLabel:'使わない'});
+          observe(rule.side, 'ability', Learning.abilityKey(rule, !!used));
+          if (!used) return false;
+        }
         return execute(rule);
       });
     }
@@ -268,7 +299,14 @@ export function createOnlineAbilities(engine, catalog) {
         ...option, label:option.skip ? '0枚を選ぶ' : cardName(option.id) +
           (option.slot ? ' → ' + circleNames[option.slot] : '')
       })), {optional:true, skipLabel:'使わない'});
-      if (!choice || choice.skip) return;
+      if (!choice) {
+        if (available.length) observe(side, 'ability', rule.id + '|decline');
+        return;
+      }
+      if (choice.skip) {
+        observe(side, 'ability', rule.id + '|skip');
+        return;
+      }
       const cost = rule.cb ? await choose(side, '裏向きにするダメージを選択', who.damage.flatMap((id, index) =>
         who.damageDown.has(index) ? [] : [{id, index}])) : undefined;
       const rideFrom = who.field.vanguard;
@@ -406,8 +444,12 @@ export function createOnlineAbilities(engine, catalog) {
       }
       if (type === 'start') return startTurn(side);
       if (type === 'advance') {
-        if (state.phase === 'ride') return nextPhase('main');
+        if (state.phase === 'ride') {
+          if (battle.hasRideOption()) observe(side, 'ride', 'skip');
+          return nextPhase('main');
+        }
         if (state.phase === 'main') return nextPhase(state.turnNumber === 1 ? 'end' : 'battle');
+        if (state.phase === 'battle' && battle.attackers(who).length) observe(side, 'attack', 'end');
         if (state.phase === 'battle' && who.extraBattlePhases > 0) {
           who.extraBattlePhases--;
           return nextPhase('battle');
@@ -481,7 +523,11 @@ export function createOnlineAbilities(engine, catalog) {
       if (type === 'ability') {
         const option = state.phase === 'main' && mainOptions(battle)[cardIndex];
         requireValid(option, 'この能力は使えません。');
-        return option.rule ? execute(option.rule, true) : registeredAbility(option.registered, undefined, option.slot);
+        if (option.rule) {
+          observe(side, 'ability', Learning.abilityKey(option.rule, true));
+          return execute(option.rule, true);
+        }
+        return registeredAbility(option.registered, undefined, option.slot);
       }
       if (type === 'swap') {
         const target = battle.rearMoveTarget(slot);
@@ -525,14 +571,16 @@ export function createOnlineAbilities(engine, catalog) {
     if (!pending && state.result) {
       room.stage = 'ended';
       room.attack = null;
-      room.winner = ['ミッションクリア！', '相手の山札切れ'].includes(state.result) ? 0 : 1;
+      const opponentWon = Learning.opponentWon(state.result);
+      room.winner = opponentWon === false ? 0 : 1;
       const reason = state.result.includes('山札切れ') ? 'が山札切れになりました。' : 'が6ダメージに達しました。';
       room.note = room.seats[1 - room.winner].name + reason;
+      if (opponentWon !== null) finishLearning(room);
     }
   }
 
   return {
-    validateDeck,
+    validateDeck, finishLearning,
     async start(room, index) {
       room.automatic.state = setup(room, battleSides[index]);
       return advanceFight(room, {type:'start'}, index, true);
