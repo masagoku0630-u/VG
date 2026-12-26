@@ -227,7 +227,9 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   assert.match(arena, /id="online-room-invite" hidden/);
   assert.match(arena, /free-fight-chat\.js/);
   assert.match(arena, /free-fight-arena\.js/);
-  assert.match(arena, /free-fight-janken\.js/);
+  assert.match(arena, /free-fight-janken-rules\.js/);
+  const jankenScript = await fetch(base + '/VGミッションファイト/free-fight-janken-rules.js').then(response => response.text());
+  assert.match(jankenScript, /✊.*\n.*✌️.*\n.*✋/u);
 
   async function request(path, {token, data, status = 200} = {}) {
     const headers = {};

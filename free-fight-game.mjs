@@ -1,4 +1,4 @@
-import FreeFightJanken from './VGミッションファイト/free-fight-janken.js';
+import FreeFightJanken from './VGミッションファイト/free-fight-janken-rules.js';
 
 const front = ['frontLeft', 'vanguard', 'frontRight'];
 const rear = ['frontLeft', 'frontRight', 'backLeft', 'backCenter', 'backRight'];

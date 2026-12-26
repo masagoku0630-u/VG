@@ -73,7 +73,7 @@ textAsset(decks + 'VG-trial-decks.json', await source(decks + 'VG-trial-decks.js
 const back = await readFile(resolve(root, missions, 'mission-card-back.webp'));
 files['/' + missions + 'mission-card-back.webp'] = {mime:'image/webp', binary:true, content:back.toString('base64')};
 
-const janken = await source(missions + 'free-fight-janken.js');
+const janken = await source(missions + 'free-fight-janken-rules.js');
 const game = (await source('free-fight-game.mjs')).replace(/^import .*;\r?\n/gm, '');
 const engine = await battleSource();
 const abilities = (await source('free-fight-abilities.mjs')).replace(/^import .*;\r?\n/gm, '');
