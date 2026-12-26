@@ -1937,7 +1937,8 @@
     let animation;
     try {
       const result=await action({
-        chooseGuards:chooseGuard,
+        // バトルエンジンからは第4引数に防御側が渡るため、選択画面には最初の3引数を渡す。
+        chooseGuards:(slot,incoming,target)=>chooseGuard(slot,incoming,target),
         async chooseMultiTarget(side,slots){
           if(side==='player')return slots.find(s=>battle.state.player.field[s])||slots[0];
           const choices=slots.map(slot=>({slot,side}));
