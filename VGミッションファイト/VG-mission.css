@@ -138,11 +138,14 @@ dialog.skill-activation[open]{display:grid;grid-template-columns:clamp(84px,25vw
 
 .unit.can-boost .unit-face{outline:2px dashed gold}
 
-.board-pile.order-pile{width:11%;height:15%}.order-pile img{top:50%;width:65%;height:95%}
+.board-pile.order-pile{width:11%;height:15%;pointer-events:none}
+.order-card{position:absolute;top:50%;width:65%;height:95%;transform:translate(-50%,-50%);padding:0;border:0;background:none;pointer-events:auto}
+.order-card.rested{transform:translate(-50%,-50%) rotate(90deg)}
+.order-pile .order-card img{display:block;position:static;width:100%;height:100%;object-fit:contain;transform:none}
 .board-pile.gauge{width:7.5%;height:15%}
 .board-pile.gauge-order-card,.board-pile.order-gauge-stack{width:5.25%;height:13.8%}
 .board-pile.moon-order-stack{width:6.6%;height:13.8%}
-.board-pile:is(.gauge-order-card,.order-gauge-stack,.moon-order-stack) img{width:100%;height:100%}
+.board-pile:is(.gauge-order-card,.moon-order-stack) .order-card,.board-pile.order-gauge-stack img{width:100%;height:100%}
 .magic-order-pile, .generator-by-magic {
   /* 盤面の横に収まる間隔とし、横向きのカードにも余白を残す。 */
   --magic-order-gap: min(12%, calc((50vw - 35.85% - .5rem) / (var(--magic-order-lanes) - .5)));
@@ -155,7 +158,7 @@ dialog.skill-activation[open]{display:grid;grid-template-columns:clamp(84px,25vw
 }
 .magic-order-pile[data-side="player"] {left:calc(14.15% - var(--magic-order-offset));top:58.8%;}
 .magic-order-pile[data-side="opponent"] {left:calc(85.85% + var(--magic-order-offset));top:41.2%;}
-.magic-order-pile img {width:71%;height:100%;}
+.magic-order-pile .order-card {width:71%;height:100%;}
 .magic-barrier-pile[data-side="player"] {top:75.3%;}
 .magic-barrier-pile[data-side="opponent"] {top:24.7%;}
 
@@ -202,10 +205,10 @@ dialog.skill-activation[open]{display:grid;grid-template-columns:clamp(84px,25vw
 #field .unit :is(.soul-under,.unit-under){z-index:-1;visibility:visible;pointer-events:none}
 .circle-stack{position:absolute;width:7.68%;height:15.85%;transform:translate(-50%,-50%);pointer-events:none}
 .circle-markers>*{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-.circle-markers>span{display:grid;place-items:center;padding:5%;border:1px solid #80c596;border-radius:4%;background:#163f2a;color:#fff;text-align:center;font-size:clamp(8px,1.1vh,13px)}
+.circle-markers>span{border:1px solid #80c596;border-radius:4%;background:radial-gradient(ellipse,#809b4f,#223e24 60%,#11271e)}
+.circle-markers>.scale-marker{border-color:#88b8dc;background:radial-gradient(ellipse,#819ee7,#344063 60%,#192337)}
 .opponent-markers>img{transform:rotate(180deg)}
-.circle-stack-controls{z-index:6;display:flex;justify-content:center;align-items:flex-start}
-.circle-stack-controls>button{margin-top:2px;padding:1px 4px;border:1px solid #8ba6be;border-radius:4px;color:#fff;background:#243943;font-size:clamp(8px,1.1vh,13px);white-space:nowrap;pointer-events:auto}
+button.circle-markers{padding:0;border:0;background:none;pointer-events:auto}
 .circle-marker-detail{align-self:center;padding:.5em .75em;border:1px solid #80c596;border-radius:5px;background:#163f2a}
 .janken-dialog{width:min(440px,92vw);padding:clamp(12px,3vh,28px);text-align:center}
 .janken-dialog h2{margin:0;padding:0}

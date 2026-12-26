@@ -46,6 +46,9 @@
     el.type = 'button'; el.textContent = label; el.onclick = fn;
     return el;
   }
+  function setCardImage(image, source) {
+    FightCardArt.set(image, source || backImage);
+  }
   function show(heading, text, card, buttons = [], activate, actionLabel) {
     dialog.classList.toggle('card-dialog', Boolean(card));
     dialog.classList.remove('card-gallery-dialog');
@@ -57,7 +60,7 @@
     if (activate) cardAction.append(image);
     else dialog.insertBefore(image,info);
     image.hidden = !card;
-    if (card) {image.src = card.image || backImage; image.alt = activate ? '' : card.name;}
+    if (card) {setCardImage(image, card.image); image.alt = activate ? '' : card.name;}
     else image.removeAttribute('src');
     const textToggle = card && text && !activate ? [button('能力文を表示', () => {
       info.hidden = !info.hidden;
@@ -73,7 +76,7 @@
     choice.className = 'card-option';
     choice.setAttribute('aria-label', label);
     choice.title = label;
-    art.src = card?.image || backImage;
+    setCardImage(art, card?.image);
     art.alt = '';
     choice.append(art);
     if (context) {
@@ -114,7 +117,7 @@
     return accepted;
   }
   function details(card, buttons = []) {
-    const unsupported=battle?.skills?.diagnostics(card.cardId)||[];
+    const unsupported=battle?.skills?.diagnostics?.(card.cardId)||[];
     const extra=unsupported.length?[button('能力の解釈状況',()=>show('共通解釈の対象外',unsupported.map(x=>x.message || x.reason+'：'+x.rest).join('\n\n')+'\n\nこの部分は共通処理では実行しません。専用処理があるカードはそちらを使用します。'))]:[];
     if (battle?.state.abilities) {
       const notes = AbilityBlocks.split(card.effect).flatMap(text => {
@@ -278,7 +281,7 @@
     try {
       await Promise.all(starters.map(async ({side,unit,img,card})=>{
         const face=new Image();
-        face.src=card.image;
+        setCardImage(face, card.image);
         const deck=field.querySelector('img[alt="'+(side==='player'?'自分の':'相手の')+'ライドデッキ"]');
         const start=deck?.getBoundingClientRect(), end=unit.getBoundingClientRect();
         const sign=side==='player'?1:-1;
@@ -291,7 +294,7 @@
       await announce('スタンドアップ');
       await Promise.all([announce('ヴァンガード'), ...starters.map(async ({img,card})=>{
         if(!reduced) await img.animate([{transform:'rotateY(0deg)'},{transform:'rotateY(90deg)'}],{duration:170,easing:'ease-in'}).finished;
-        img.src=card.image;
+        setCardImage(img, card.image);
         img.alt=card.name;
         if(!reduced) await img.animate([{transform:'rotateY(-90deg)'},{transform:'rotateY(0deg)'}],{duration:200,easing:'ease-out'}).finished;
       })]);
@@ -452,10 +455,10 @@
       for (const image of unit.querySelectorAll('.unit-face,.soul-under,.unit-under')) standImage(image);
     }
     for (const index of orders) {
-      const image = orderImage(side, index);
-      if (!image || image.closest('.magic-barrier-pile')) continue;
-      image.style.transform = 'translate(-50%,-50%) rotate(0deg)';
-      standImage(image, 'translate(-50%,-50%)');
+      const card = orderImage(side, index)?.closest('.order-card');
+      if (!card || card.closest('.magic-barrier-pile')) continue;
+      card.classList.remove('rested');
+      standImage(card, 'translate(-50%,-50%)');
     }
     const wasInert = board.inert;
     board.inert = true;
@@ -468,8 +471,8 @@
     flyer.className = 'check-flight';
     flyer.setAttribute('aria-hidden', 'true');
     const back = new Image(), face = new Image();
-    back.src = backImage;
-    face.src = (own && cards.get(id)?.image) || backImage;
+    setCardImage(back, backImage);
+    setCardImage(face, (own && cards.get(id)?.image) || backImage);
     face.className = 'check-face';
     flyer.append(back, face);
     field.append(flyer);
@@ -1148,7 +1151,7 @@
     else if (special) banner.classList.add('special-skill');
     banner.setAttribute('aria-labelledby','skill-activation-name');
     const close=button('×',null);close.className='skill-close';close.setAttribute('aria-label','閉じる');
-    const art=new Image();art.src=card.image||backImage;art.alt=card.name;
+    const art=new Image();setCardImage(art, card.image);art.alt=card.name;
     const text=document.createElement('div');text.className='skill-activation-content';
     const heading=document.createElement('small');heading.textContent=(rule.side==='player'?'自分':'相手')+'の'+kind+' 発動';
     const name=document.createElement('h2');name.id='skill-activation-name';name.textContent=card.name;
@@ -1195,9 +1198,8 @@
     drawAttackArrow(side,slot,[targetSlot,...otherTargets]);
     await animateUnitOrientation(side,slot,true);
   }
-  async function presentAttackEnd(showBanner) {
+  function clearAttackArrow() {
     field.querySelector('.attack-arrow')?.remove();
-    if (showBanner) await announce('アタック終了','',460);
   }
   async function animateSkillMotions(motions) {
     if(!motions?.length||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
@@ -1227,7 +1229,7 @@
         if (shuffle) {
           const at=abilityPoint(side,'deck'),stack=[],facing=side==='player'?0:180;
           const baseTransform='translate(-50%,-50%) rotate('+facing+'deg)';
-          try{for(let i=0;i<3;i++){const img=new Image();img.src=backImage;img.className='ability-shuffle-card';Object.assign(img.style,{transform:baseTransform,position:'fixed',left:at.x+'px',top:at.y+'px',width:width+'px',height:height+'px',objectFit:'contain',pointerEvents:'none',zIndex:20});board.append(img);stack.push(img);}
+          try{for(let i=0;i<3;i++){const img=new Image();setCardImage(img, backImage);img.className='ability-shuffle-card';Object.assign(img.style,{transform:baseTransform,position:'fixed',left:at.x+'px',top:at.y+'px',width:width+'px',height:height+'px',objectFit:'contain',pointerEvents:'none',zIndex:20});board.append(img);stack.push(img);}
             await Promise.all(stack.map((img,i)=>img.animate([{transform:baseTransform},{transform:'translate(calc(-50% + '+(i-1)*width*.65+'px),-55%) rotate('+(facing+(i-1)*12)+'deg)'},{transform:baseTransform}],{duration:300,iterations:3,delay:i*35,easing:'ease-in-out',fill:'both'}).finished));
           }finally{stack.forEach(img=>img.remove());}return;
         }
@@ -1244,7 +1246,7 @@
         const facing = side==='player'?0:180;
         const originAngle = facing + (source?.classList.contains('rested') ? 90 : 0);
         const img = new Image();
-        img.src = motion.faceDown || (side === 'opponent' && to === 'hand' && !(onlineFight && motion.reveal)) ? backImage : cards.get(id)?.image || backImage;
+        setCardImage(img, motion.faceDown || (side === 'opponent' && to === 'hand' && !(onlineFight && motion.reveal)) ? backImage : cards.get(id)?.image);
         img.alt='';img.className='ability-card-flight';
         await img.decode().catch(()=>{});
         Object.assign(img.style,{position:'fixed',left:b.x+'px',top:b.y+'px',width:width+'px',height:height+'px',objectFit:'contain',pointerEvents:'none',zIndex:20});board.append(img);
@@ -1383,7 +1385,7 @@
     const {x,y} = destination ? {x:destination.left+destination.width/2,y:destination.top+destination.height/2} :
       abilityPoint(side,zone,undefined,id);
     const flyer = new Image();
-    flyer.src = cards.get(id).image;
+    setCardImage(flyer, cards.get(id).image);
     flyer.alt = '';
     Object.assign(flyer.style,{position:'fixed',left:x+'px',top:y+'px',width:(destination?.width??board.width*.075)+'px',
       height:(destination?.height??board.height*.15)+'px',objectFit:'contain',zIndex:12,pointerEvents:'none'});
@@ -1480,7 +1482,7 @@
     pile.style.top = (50 + direction * 19.1) + '%';
     pile.style.setProperty('--facing',direction === 1 ? '0deg' : '180deg');
     const image = new Image();
-    image.src = backImage;
+    setCardImage(image, backImage);
     image.alt = (direction === 1 ? '自分の' : '相手の') + (ride ? 'ライドデッキ' : '山札');
     const count = document.createElement('span'); count.textContent = ids.length + '枚';
     pile.append(image,count); field.append(pile);
@@ -1540,13 +1542,17 @@
       const index = damage ? visibleIndex : ids.length-1;
       const card = cards.get(id);
       if (!card) return;
-      const img = new Image(); img.src = down.has(index) ? backImage : card.image; img.alt = '';
+      const img = new Image(); setCardImage(img, down.has(index) ? backImage : card.image); img.alt = '';
       img.dataset.pileIndex = index;
       img.style.top = damage ? (20 + index * 11.5) + '%' : '50%';
       pile.append(img);
     });
-    const count = document.createElement('span'); count.textContent = (zone==='removed'?'除外 ':zone==='bind'?'バインド ':'') + ids.length + '枚';
-    pile.append(count); field.append(pile);
+    if (zone !== 'bind' && zone !== 'removed') {
+      const count = document.createElement('span');
+      count.textContent = ids.length + '枚';
+      pile.append(count);
+    }
+    field.append(pile);
   }
 
   function showSoul(side) {
@@ -1593,30 +1599,37 @@
       }));
     }
     const entries = orders.map((order,index) => ({order,index}));
-    function basePile(group = entries, title = 'オーダーゾーン', stack = false) {
-      const pile = button('', event => {
-        const index = Number(event.target.dataset.orderIndex);
-        if (!stack && Number.isInteger(index)) {
-          const rules = abilitiesAt(index);
-          if (rules.length) return activateMainCard(cards.get(orders[index].cardId),'order:'+index,rules);
-        }
-        showOrders(group,title);
-      });
+    function basePile() {
+      const pile = document.createElement('div');
       pile.className = 'board-pile order-pile';
       pile.dataset.side = side;
       pile.style.setProperty('--facing', direction === 1 ? '0deg' : '180deg');
       return pile;
     }
-    function appendOrder(pile, {order, index}, left, upright = false) {
+    function appendOrder(pile, {order, index}, left, group, upright = false) {
       const {cardId,rested,faceDown} = order;
-      const image=new Image();
-      image.src=faceDown?backImage:cards.get(cardId).image;
-      image.alt=faceDown?'裏向き':rested?'レスト':'スタンド';
+      const card = cards.get(cardId);
+      const openGroup = group?.length > 1 ? () => showOrders(group, 'オーダーゾーン') : undefined;
+      const target = button('', () => {
+        if (faceDown) {
+          if (openGroup) return openGroup();
+          return show('裏向きのカード','裏向きで置かれています。',null,[button('閉じる',()=>dialog.close())]);
+        }
+        const rules = abilitiesAt(index);
+        if (rules.length) return activateMainCard(card, 'order:'+index, rules, openGroup, '重ねたカードを確認');
+        details(card, openGroup ? [button('重ねたカードを確認', openGroup)] : []);
+      });
+      target.className = 'order-card';
+      target.classList.toggle('rested',rested && !upright);
+      target.setAttribute('aria-label',faceDown ? '裏向きのカード' : card.name + (rested ? '（レスト）' : ''));
+      target.style.left = left + '%';
+      const image = new Image();
+      setCardImage(image, faceDown ? backImage : card.image);
+      image.alt = '';
       image.dataset.orderIndex = index;
       image.dataset.cardId = cardId;
-      image.style.left=left+'%';
-      image.style.transform='translate(-50%,-50%) rotate('+(rested&&!upright?90:0)+'deg)';
-      pile.append(image);
+      target.append(image);
+      pile.append(target);
     }
 
     const magic = [], other = [], barriers = [], moon = [], moonUnits = [], gaugeOrders = [];
@@ -1662,23 +1675,23 @@
       const pile = createLanePile(2,3);
       pile.classList.add('magic-barrier-pile');
       pile.setAttribute('aria-label','オーダーゾーン '+cards.get(barriers[0].order.cardId).name);
-      for (const entry of barriers) appendOrder(pile,entry,50,true);
+      for (const entry of barriers) appendOrder(pile,entry,50,barriers,true);
       field.append(pile);
     }
     if (moon.length) {
-      const pile = basePile(moon,'月の門',moon.length > 1);
+      const pile = basePile();
       pile.setAttribute('aria-label','月の門' + (moon.length > 1 ? ' ' + moon.length + '枚' : ''));
       placeOrderPile(pile, orderPositions.center);
-      appendOrder(pile,moon.at(-1),50);
+      appendOrder(pile,moon.at(-1),50,moon);
       field.append(pile);
     }
     if (moonUnits.length) {
       const title = '月の門の幻真獣';
-      const pile = basePile(moonUnits, title, true);
+      const pile = basePile();
       pile.classList.add('moon-order-stack');
       pile.setAttribute('aria-label',title + ' ' + moonUnits.length + '枚');
       placeOrderPile(pile, orderPositions.moonStack);
-      appendOrder(pile,moonUnits.at(-1),50);
+      appendOrder(pile,moonUnits.at(-1),50,moonUnits);
       const count = document.createElement('span');
       count.textContent = moonUnits.length + '枚';
       pile.append(count);
@@ -1686,11 +1699,11 @@
     }
     if (gaugeOrders.length) {
       const title = gaugeOrders.map(entry => orderName(entry.order)).join('・');
-      const pile = basePile(gaugeOrders,title,gaugeOrders.length > 1);
+      const pile = basePile();
       pile.classList.add('gauge-order-card');
       pile.setAttribute('aria-label',title);
       placeOrderPile(pile,orderPositions.gaugeOrder);
-      appendOrder(pile,gaugeOrders.at(-1),50);
+      appendOrder(pile,gaugeOrders.at(-1),50,gaugeOrders);
       field.append(pile);
     }
     if (other.length) {
@@ -1733,7 +1746,7 @@
       flyer.className = 'check-flight';
       flyer.setAttribute('aria-hidden','true');
       const back = new Image(), face = new Image();
-      back.src = backImage;
+      setCardImage(back, backImage);
       face.className = 'check-face';
       flyer.append(back, face);
       field.append(flyer);
@@ -1747,7 +1760,7 @@
         const isTrigger=card.cardType==='トリガーユニット';
         const caption=total>1?label+' '+number+'/'+total:label;
         flyer.style.visibility = 'hidden';
-        face.src = card.image;
+        setCardImage(face, card.image);
         await Promise.all([back.decode(), face.decode()]).catch(()=>{});
         status.textContent = caption;
         const start = {
@@ -1815,7 +1828,7 @@
   function guardianCard(id, index, count) {
     const img = new Image();
     const card = cards.get(id);
-    img.src = card?.image || backImage;
+    setCardImage(img, card?.image);
     img.alt = card?.name || 'ガーディアン';
     const spacing = Math.min(field.clientHeight * .14, field.clientWidth * .85 / count);
     img.style.height = spacing + 'px';
@@ -1907,12 +1920,13 @@
         dialog.close();
       }));
     }
+    if (inspected.openStack) extras.push(button('下のカードとマーカーを見る', inspected.openStack));
     details(inspected.card, extras);
   }
-  function selectForDetails(element, card) {
+  function selectForDetails(element, card, openStack) {
     if (inspected?.element === element) { openSelectedDetails(); return true; }
     inspected?.element.classList.remove('inspect-selected');
-    inspected = {element, card};
+    inspected = {element, card, openStack};
     element.classList.add('inspect-selected');
     inspectButton.disabled = false;
     return false;
@@ -1963,8 +1977,7 @@
           if (event === 'attack') await presentAttack(ctx);
           if (event === 'battleEnd') {
             if (animation) { await animation.next(); animation=null; }
-            const boostAbility=ctx.boostSlot && battle.skills?.available('boostEnd',{...ctx,slot:ctx.boostSlot}).length;
-            await presentAttackEnd(!!boostAbility);
+            clearAttackArrow();
           }
           await skillEvent(event,ctx);
         },
@@ -2282,7 +2295,7 @@
       });
       el.className = 'energy-generator generator-' + side;
       const image = new Image();
-      image.src = generator.image;
+      setCardImage(image, generator.image);
       image.alt = (side === 'player' ? '自分' : '相手') + 'のエネルギージェネレーター';
       el.append(image);
       const energy = battle?.state[side]?.energy || 0;
@@ -2308,7 +2321,7 @@
     row.setAttribute('aria-label','相手の手札 '+count+'枚');
     row.style.setProperty('--count',Math.max(1,count));
     row.replaceChildren(...Array.from({length:count},()=>{
-      const img=new Image();img.src=backImage;img.alt='';return img;
+      const img=new Image();setCardImage(img, backImage);img.alt='';return img;
     }));
   }
   function renderTurnHeader(turn, turnNumber, phase, result) {
@@ -2326,7 +2339,7 @@
     header.querySelector('h1').textContent = result ? '結果' : phaseNames[phase] ||
       ({setup:'準備',start:'ターン開始',stand:'スタンド',draw:'ドロー'}[phase] || phase);
   }
-  function renderCircleStack(side, slot, center, attached) {
+  function renderCircleStack(side, slot, center, attached, occupied) {
     const who = battle.state[side], enemy = battle.state[side === 'player' ? 'opponent' : 'player'];
     const markers = (who.markers?.[slot] || []).flatMap(id => {
       const card = cards.get(id);
@@ -2334,30 +2347,12 @@
     });
     if (who.ryujuMarkers?.has(slot)) markers.push({label:'龍樹マーカー'});
     const ownCount = who.infiniteMarkers?.own?.[slot] || 0, enemyCount = enemy.infiniteMarkers?.enemy?.[slot] || 0;
-    if (ownCount) markers.push({label:'無限鱗粉マーカー', count:ownCount, context:(side === 'player' ? '自分' : '相手') + 'が配置 ×' + ownCount});
-    if (enemyCount) markers.push({label:'無限鱗粉マーカー', count:enemyCount, context:(side === 'player' ? '相手' : '自分') + 'が配置 ×' + enemyCount});
+    if (ownCount) markers.push({label:'無限鱗粉マーカー', context:(side === 'player' ? '自分' : '相手') + 'が配置 ×' + ownCount});
+    if (enemyCount) markers.push({label:'無限鱗粉マーカー', context:(side === 'player' ? '相手' : '自分') + 'が配置 ×' + enemyCount});
     if (!markers.length && !attached.length) return;
 
-    if (markers.length) {
-      const layers = document.createElement('div');
-      layers.className = 'circle-stack circle-markers' + (side === 'opponent' ? ' opponent-markers' : '');
-      layers.setAttribute('aria-hidden', 'true');
-      Object.assign(layers.style, center);
-      for (const {card,label,context} of markers) {
-        const layer = card ? new Image() : document.createElement('span');
-        if (card) { layer.src = card.image || backImage; layer.alt = ''; }
-        else layer.textContent = context ? label + ' ×' + (ownCount + enemyCount) : label;
-        layers.append(layer);
-      }
-      field.append(layers);
-    }
-
-    const controls = document.createElement('div');
-    controls.className = 'circle-stack circle-stack-controls';
-    Object.assign(controls.style, center);
-    const title = (side === 'player' ? '自分の' : '相手の') + MissionAbilities.slots[slot] + 'の重なり';
-    const count = attached.length + markers.reduce((total, marker) => total + (marker.count || 1), 0);
-    const inspect = button('重なり ' + count, () => {
+    const title = (side === 'player' ? '自分の' : '相手の') + MissionAbilities.slots[slot] + 'のカードとマーカー';
+    const inspect = () => {
       const choices = [...attached, ...markers].map(({card,label,context}) => {
         if (card) return cardChoice(card, card.name, () => details(card), context || (label !== card.name ? label : ''));
         const detail = document.createElement('span');
@@ -2368,17 +2363,29 @@
       const close = button('閉じる', () => dialog.close());
       showCardChoices(title, choices, [close]);
       if (!choices.some(choice => choice.tagName === 'BUTTON')) close.focus();
-    });
-    inspect.setAttribute('aria-label', title + ' ' + count + '枚を確認');
-    controls.append(inspect);
-    field.append(controls);
+    };
+    if (markers.length) {
+      const layers = occupied ? document.createElement('div') : button('', inspect);
+      layers.className = 'circle-stack circle-markers' + (side === 'opponent' ? ' opponent-markers' : '');
+      if (occupied) layers.setAttribute('aria-hidden', 'true');
+      else layers.setAttribute('aria-label', title);
+      Object.assign(layers.style, center);
+      for (const {card, context} of markers) {
+        const layer = card ? new Image() : document.createElement('span');
+        if (card) { setCardImage(layer, card.image); layer.alt = ''; }
+        else if (context) layer.className = 'scale-marker';
+        layers.append(layer);
+      }
+      field.append(layers);
+    }
+    return inspect;
   }
   function appendUnderCards(unit, materials, className) {
     for (const card of materials) {
       if (!card) continue;
       const under = new Image();
       under.className = className;
-      under.src = card.image || backImage;
+      setCardImage(under, card.image);
       under.alt = '';
       unit.append(under);
     }
@@ -2403,7 +2410,7 @@
     const playable=onlineFight ? !previewHands && onlineFight.canAct : !abilityDemo && (training || ready()) && !state.result && state.turn==='player';
     termButton.hidden=!!onlineFight || !playable || mission?.abilities===false || !['ride','main','battle'].includes(state.phase);
     advance.hidden=!playable || !['ride','main','battle',...(onlineFight?['end']:[])].includes(state.phase);
-    advance.textContent={ride:'ライドをスキップ',main:'メイン終了',battle:'アタック終了',end:'ターン終了'}[state.phase] || '';
+    advance.textContent={ride:'ライドをスキップ',main:'メイン終了',battle:'バトルフェイズを終了',end:'ターン終了'}[state.phase] || '';
     rideButton.hidden=!playable || state.phase!=='ride' || !battle.hasRideOption();
     if(playable && state.phase==='main') document.querySelector('#battleStatus').textContent='カードを選んで能力を使用／手札からコール／リアガードを前後に移動';
     if(playable && state.phase==='ride') document.querySelector('#battleStatus').textContent='ライドするかスキップしてください';
@@ -2433,16 +2440,6 @@
         giftButton.hidden = !data.gifts.length;
         giftButton.textContent = 'ギフト ' + data.gifts.length + '枚';
       }
-      let bound=hud.querySelector('.bound-cards');
-      if(!bound){
-        bound=button('',()=>showCardChoices('バインドゾーン',battle.state[side].bind.flatMap((id,index)=>{
-          const card = cards.get(id);if(!card)return [];
-          const down=battle.state[side].bindDown?.has(index);
-          return [bindCardChoice(card,side,down)];
-        })));
-        bound.className='bound-cards';hud.append(bound);
-      }
-      bound.hidden=!data.bind.length;bound.textContent='バインド '+data.bind.length+'枚';
       renderOrders(data.order,direction);
       hiddenPile(data.deck,direction,false);
       if (mission?.learnRules?.useRideDeck !== false) hiddenPile(data.rideDeck,direction,true);
@@ -2461,13 +2458,13 @@
           const material = cards.get(id);
           return material ? [{card:material, label:material.name, context}] : [];
         }));
-        if (slot !== 'vanguard') renderCircleStack(side, slot, center, attached);
+        const openStack = slot === 'vanguard' ? undefined : renderCircleStack(side, slot, center, attached, !!card && !data.locked.has(slot));
         if (!card) continue;
         const el = button('', async () => {
           const main = playable && side==='player' && state.phase==='main';
           const rules = main ? mainCardAbilities(slot) : [];
-          if (!rules.length && selectForDetails(el,card)) return;
-          if (rules.length && inspected?.element !== el) selectForDetails(el,card);
+          if (!rules.length && selectForDetails(el,card,openStack)) return;
+          if (rules.length && inspected?.element !== el) selectForDetails(el,card,openStack);
           if (handSelection) {
             handSelection = null; handAction.hidden = true;
             hand.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed','false');
@@ -2523,11 +2520,11 @@
         if (direction === 1) el.dataset.slot = slot;
         if (data.rested.has(slot)) el.classList.add('rested');
         Object.assign(el.style, center);
-        const img = new Image(); img.className = 'unit-face'; img.src = el.disabled ? backImage : card.image; img.alt = el.disabled ? '呪縛カード' : card.name;
+        const img = new Image(); img.className = 'unit-face'; setCardImage(img, el.disabled ? backImage : card.image); img.alt = el.disabled ? '呪縛カード' : card.name;
         const power = document.createElement('span'); power.className='power'; power.textContent=battle.power(data,slot).toLocaleString();
         const criticalBadge=document.createElement('span');criticalBadge.className='critical-badge';criticalBadge.hidden=true;
         if (slot==='vanguard' && openingStage==='faceDown') {
-          img.src=backImage;
+          setCardImage(img, backImage);
           img.alt='裏向きのファーストヴァンガード';
           power.style.visibility='hidden';
         }
@@ -2566,7 +2563,7 @@
         if(rules.length){const label=normalOrder?'オーダーをプレイ':battle.canSetOrder(index)?'オーダーを置く':'コールする';return activateMainCard(card,'hand:'+index,rules,(battle.canCall(index)||battle.canSetOrder(index)||normalOrder)?selectHand:null,label);}
         selectHand();
       }), img=new Image();
-      img.src=card.image; img.alt=card.name; el.append(img); hand.append(el);
+      setCardImage(img, card.image); img.alt=card.name; el.append(img); hand.append(el);
     });
     return statAnimations;
   }
@@ -2789,7 +2786,7 @@
       unit.style.top = (481 + direction * (y - 45)) / 962 * 100 + '%';
       const image = new Image();
       image.className = 'unit-face';
-      image.src = card.image;
+      setCardImage(image, card.image);
       image.alt = card.name;
       const power = document.createElement('span'), critical = document.createElement('span');
       power.className = 'power';
@@ -2813,7 +2810,7 @@
       Object.assign(flyer.style, checkFacePosition(direction));
       const image = new Image();
       image.className = 'check-face';
-      image.src = cards.get(cue.id)?.image || backImage;
+      setCardImage(image, cards.get(cue.id)?.image);
       flyer.append(image);
       field.append(flyer);
       try { await landCheck(flyer, direction, cue.damageIndex); }
@@ -2913,7 +2910,7 @@
               await presentAttack({...cue, side});
               break;
             case 'attackEnd':
-              await presentAttackEnd(cue.banner);
+              clearAttackArrow();
               break;
             case 'boost':
               await animateUnitOrientation(side, cue.slot, true);
@@ -3119,7 +3116,7 @@
       Object.assign(preview.style, checkPosition(direction));
       preview.style.transform = 'translate(-50%,-50%) rotate(' + (direction === 1 ? -90 : 90) + 'deg)';
       const image = new Image();
-      image.src = cards.get(reveal.at(-1))?.image || backImage;
+      setCardImage(image, cards.get(reveal.at(-1))?.image);
       image.alt = 'チェック ' + reveal.length + '枚';
       preview.append(image);
       field.append(preview);
@@ -3183,7 +3180,7 @@
       if (setup.slot === 'guardian'&&program.event==='continuous') {
         const image = new Image();
         image.className = 'demo-guardian';
-        image.src = tested.image;
+        setCardImage(image, tested.image);
         image.alt = tested.name;
         field.append(image);
       }
@@ -3236,7 +3233,7 @@
             state.guarding={side:'player',cards:[{id:guardianId,source:'hand',resolved:false}]};
             ctx={side:'player',slot:'guardian:0',enterFrom:'hand',targetSlot:'vanguard'};
             render();
-            const image=new Image();image.className='demo-guardian';image.src=cards.get(guardianId).image;image.alt=cards.get(guardianId).name;field.append(image);
+            const image=new Image();image.className='demo-guardian';setCardImage(image, cards.get(guardianId).image);image.alt=cards.get(guardianId).name;field.append(image);
             movements.push(cards.get(guardianId).name+'　手札 → ガーディアン');
           }
           if (program.event === 'enter' || program.event === 'ridden') {
@@ -3255,12 +3252,12 @@
           if(special==='flavStand'){
             state.player.abilityCalled={[slot]:{turn:state.turnNumber,sourceId:state.player.field.vanguard,vanguard:true,grade:4}};
             ctx={...ctx,attackerSlot:'vanguard',attackerId:state.player.field.vanguard};
-            await presentAttackEnd(true);
+            clearAttackArrow();
           }
           if (program.event === 'attack' || program.event === 'battleEnd') {
             state.player.rested.add(slot);
             await presentAttack(ctx);
-            if (program.event === 'battleEnd') await presentAttackEnd(true);
+            if (program.event === 'battleEnd') clearAttackArrow();
           }
           if(program.event==='unitAttack'){
             const attackerSlot='vanguard';
@@ -3275,7 +3272,7 @@
             state.player.rested.add(slot);
             await presentAttack({...ctx,slot:attackerSlot,attackerId:state.player.field[attackerSlot]});
             await animateUnitOrientation('player',slot,true);
-            if(program.event==='boostEnd')await presentAttackEnd(true);
+            if(program.event==='boostEnd')clearAttackArrow();
             ctx = {...ctx,boostId:id,attackerSlot,attackerId:state.player.field[attackerSlot]};
           }
           before = MissionAbilityPreview.snapshot(battle);
@@ -3300,7 +3297,7 @@
               const current=battle.power(state.player,slot);
               if(previous!==undefined && previous!==current)movements.push('そのバトル中の'+cards.get(id).name+'のパワー '+previous+' → '+current);
             }
-            await presentAttackEnd(true);
+            clearAttackArrow();
             const endEvent=program.event==='boost'?'boostEnd':'battleEnd';
             for (const pending of skills.available(endEvent,ctx).filter(candidate=>candidate.pendingEffect)) {
               if(!await useTriggeredAbility(pending)){movements.push('バトル終了時の追加コストを支払わずに終了しました。');continue;}

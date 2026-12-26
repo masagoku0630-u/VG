@@ -314,10 +314,7 @@ export function createOnlineAbilities(engine, catalog) {
           const {side, slot, targetSlot, otherTargets, attackerId} = ctx;
           cue('attack', {side, slot, targetSlot, otherTargets, attackerId});
         }
-        if (event === 'battleEnd') {
-          const banner = ctx.boostSlot && skills.available('boostEnd', {...ctx, slot:ctx.boostSlot}).length > 0;
-          cue('attackEnd', {banner:!!banner});
-        }
+        if (event === 'battleEnd') cue('attackEnd');
         await skillEvent(event, ctx);
       },
       guardianAbilities:ctx => skillEvent('guardianEnter', ctx),

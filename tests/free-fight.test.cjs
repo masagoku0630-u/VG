@@ -8,6 +8,23 @@ const vm = require('node:vm');
 
 const root = resolve(__dirname, '..');
 
+test('カード画像の白い縁と四隅を透明にし、白い絵柄を残す', () => {
+  const {trim} = require('../VGミッションファイト/fight-card-art.js');
+  const width = 100, height = 150;
+  const pixels = new Uint8ClampedArray(width * height * 4);
+  const at = (x, y) => (y * width + x) * 4;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const border = x < 4 || x >= 97 || y < 5 || y >= 148;
+    const corners = (x < 8 || x >= 93) && (y < 9 || y >= 144);
+    const artwork = x >= 48 && x <= 52;
+    const color = border || corners || artwork ? 255 : 30;
+    pixels.set([color, color, color, 255], at(x, y));
+  }
+  assert.deepEqual(trim(pixels, width, height), {left:4, top:5, width:93, height:143});
+  for (const [x,y] of [[4,5],[96,5],[4,147],[96,147]]) assert.equal(pixels[at(x,y)+3], 0);
+  assert.equal(pixels[at(50,75)+3], 255);
+});
+
 test('自作デッキを公開JSONに送らず、保存したブラウザの一覧だけに表示する', async () => {
   const source = readFileSync(resolve(root, 'VGデッキ作成/VG-Deck-store.js'), 'utf8');
   function browser(storage, backup = []) {
