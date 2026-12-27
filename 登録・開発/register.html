@@ -9,8 +9,8 @@
   <link rel="stylesheet" href="../assets/reset.css">
   <link rel="stylesheet" href="register.css?v=persona-toggle">
   <meta name="robots" content="noindex,nofollow">
-  <script src="../assets/card-catalog.js?v=revalidate-on-reload" data-card-folder="../VGカードリスト/"></script>
-  <script src="../assets/json-publisher.js?v=download-card-json" data-game="VG"></script>
+  <script src="../assets/card-catalog.js?v=reference-selected-image" data-card-folder="../VGカードリスト/"></script>
+  <script src="../assets/json-publisher.js?v=verify-card-save" data-game="VG"></script>
 </head>
 
 <body>
@@ -23,6 +23,8 @@
   <h1>
     ヴァンガード カード登録
   </h1>
+  <p id="cardPublicationStatus" role="status"></p>
+  <a id="cardPublicationLink" href="#exportJsonButton" hidden>公開JSONの保存へ</a>
 
   <!-- ========================================
     登録フォーム
@@ -38,7 +40,11 @@
       カード画像
     </label>
 
-    <input type="file" id="image" accept="image/*">
+    <input type="file" id="image" accept=".webp">
+    <button id="pickCardImage" type="button" hidden>商品別フォルダを設定</button>
+    <button id="changeCardImageFolder" type="button" hidden>画像フォルダを変更</button>
+    <button id="clearCardImage" type="button" hidden>画像の選択を解除</button>
+    <p id="cardImageStatus" role="status"></p>
 
     <!-- ========================================
       選択したカード画像のプレビュー
@@ -748,7 +754,7 @@
     <!-- JSONエクスポートボタン -->
     <button id="exportJsonButton">公開JSONに上書き保存</button>
     <button id="downloadJsonButton" type="button">公開JSONをダウンロード</button>
-    <p>保存済みのカード登録を公開用カードJSONに反映します。上書き後はカードリストを再読み込みしてください。</p>
+    <p>ローカルで保存先に書き込める場合、登録・上書き・削除は公開JSONにも反映されます。まとめて反映する場合は「公開JSONに上書き保存」を押してください。</p>
 
     <!-- JSONインポート用ファイル選択 -->
     <input type="file" id="importJsonInput" accept=".json">
@@ -761,7 +767,7 @@
   ======================================== -->
 
   <script src="card-metadata.js?v=reprint-order-subtype-fight-verification"></script>
-  <script src="register.js?v=download-card-json"></script>
+  <script src="register.js?v=reference-selected-image"></script>
 
 
   <script src="../assets/registration-inputs.js"></script>

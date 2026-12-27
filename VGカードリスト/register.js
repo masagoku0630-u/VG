@@ -100,11 +100,12 @@ document.addEventListener("submit", normalizeEffectInputs, true);
 (function (global) {
   "use strict";
 
-  function readAll(db, storeName) {
+  function readCards(db, storeName, cardId) {
     return new Promise(function (resolve, reject) {
       const transaction = db.transaction(storeName, "readonly");
-      const request = transaction.objectStore(storeName).getAll();
-      transaction.oncomplete = function () { resolve(request.result); };
+      const store = transaction.objectStore(storeName);
+      const request = cardId ? store.get(cardId) : store.getAll();
+      transaction.oncomplete = function () { resolve(cardId ? [request.result] : request.result); };
       transaction.onabort = function () { reject(transaction.error); };
     });
   }
@@ -146,14 +147,20 @@ document.addEventListener("submit", normalizeEffectInputs, true);
     const exportButton = document.getElementById("exportJsonButton");
     const downloadButton = document.getElementById("downloadJsonButton");
     const importInput = document.getElementById("importJsonInput");
-    if (exportButton) exportButton.textContent = "公開JSONに上書き保存";
-    async function exportJson(downloadOnly = false) {
-      if (exportButton.disabled) return;
+    const status = document.getElementById("cardPublicationStatus");
+    const saveLink = document.getElementById("cardPublicationLink");
+    let publishing = Promise.resolve();
+    function showStatus(message, needsSave = false) {
+      if (status) status.textContent = message;
+      if (saveLink) saveLink.hidden = !needsSave;
+    }
+    async function save({downloadOnly = false, cardId} = {}) {
       exportButton.disabled = true;
       if (downloadButton) downloadButton.disabled = true;
+      showStatus(downloadOnly ? "公開JSONを作成しています…" : "公開JSONの保存先を確認しています…");
       let db;
       try {
-        const cards = await JsonPublisher.publish("VGカードリスト/" + options.fileName, async publishedCards => {
+        const {data: cards, changed} = await JsonPublisher.publish("VGカードリスト/" + options.fileName, async publishedCards => {
           if (!Array.isArray(publishedCards) || publishedCards.some(card => !card || typeof card.cardId !== "string" || !card.cardId.trim() || typeof card.name !== 'string' || !card.name.trim() || !options.isCard(card))) {
             throw new Error("現在のJSONのカード形式が不正です。");
           }
@@ -161,7 +168,7 @@ document.addEventListener("submit", normalizeEffectInputs, true);
             throw new Error("現在のJSONに重複するカード番号があります。");
           }
           db ??= await options.openDatabase();
-          const localCards = (await readAll(db, options.storeName)).map(normalizeEffectCard);
+          const localCards = await readCards(db, options.storeName, cardId);
           if (localCards.some(card => !card || typeof card.cardId !== "string" || !card.cardId.trim()
             || (card.catalogDeleted !== true && (typeof card.name !== 'string' || !card.name.trim() || !options.isCard(card))))) {
             throw new Error("ブラウザ内のカード形式が不正です。");
@@ -171,20 +178,30 @@ document.addEventListener("submit", normalizeEffectInputs, true);
           if (!cards.length) throw Error("カードが0件になるため、上書きを中止しました。");
           await CardCatalog.convertExportImages(cards);
           return cards;
-        }, cards => '[' + cards.map(card => JSON.stringify(card)).join(',\n') + ']', {downloadOnFailure: true, downloadOnly});
-        alert(downloadOnly ? "公開用JSONのダウンロードを開始しました（" + cards.length + "件）。" :
-          "公開用JSONを上書きしました（" + cards.length + "件）。表示ページを再読み込みしてください。");
+        }, cards => '[' + cards.map(card => JSON.stringify(card)).join(',\n') + ']', {downloadOnFailure: !cardId, downloadOnly, verifyWrite: true});
+        if (!downloadOnly) options.onPublished?.();
+        const message = downloadOnly ? `公開用JSONのダウンロードを開始しました（${cards.length}件）。` : changed
+          ? `公開JSONを上書きしました（${cards.length}件）。保存内容を確認済みです。GitHub Desktopの「Changes」からコミットできます。`
+          : `公開JSONに同じ内容が保存されています（${cards.length}件）。`;
+        showStatus(message, downloadOnly);
+        if (!cardId) alert(message);
       } catch (error) {
         console.error(error);
-        alert("公開JSONを更新できませんでした。\n" + (error.message || error));
+        const message = (cardId ? "カードはブラウザに保存しました。" : "") + "公開JSONを更新できませんでした。" + (error.message || error);
+        showStatus(message, true);
+        if (!cardId) alert(message);
       } finally {
         if (db && options.closeDatabase) db.close();
         exportButton.disabled = false;
         if (downloadButton) downloadButton.disabled = false;
       }
     }
-    if (exportButton) exportButton.addEventListener("click", () => exportJson());
-    if (downloadButton) downloadButton.addEventListener("click", () => exportJson(true));
+    function exportJson(options) {
+      publishing = publishing.then(() => save(options));
+      return publishing;
+    }
+    exportButton.addEventListener("click", () => exportJson());
+    if (downloadButton) downloadButton.addEventListener("click", () => exportJson({downloadOnly: true}));
     if (importInput) importInput.addEventListener("change", async function () {
       const file = importInput.files[0];
       if (!file) return;
@@ -194,6 +211,7 @@ document.addEventListener("submit", normalizeEffectInputs, true);
         const cards = JSON.parse(await file.text());
         db = await options.openDatabase();
         const counts = await importCards(db, options.storeName, cards, options.isCard);
+        if (counts.added) showStatus("取り込んだカードを公開するには、公開JSONに保存してください。", true);
         alert(`インポートが完了しました。\n追加: ${counts.added}件\nスキップ(重複): ${counts.duplicate}件\n無効: ${counts.invalid}件`);
       } catch (error) {
         console.error(error);
@@ -204,6 +222,10 @@ document.addEventListener("submit", normalizeEffectInputs, true);
         importInput.disabled = false;
       }
     });
+    return async cardId => {
+      showStatus("カードをブラウザに保存しました。公開JSONへの保存が必要です。", true);
+      if (await JsonPublisher.canAutoSave()) await exportJson({cardId});
+    };
   }
 
   function mergeExportCards(publishedCards, localCards) {
@@ -291,7 +313,8 @@ deleteCardForm.addEventListener("submit", async event => {
     }
     VGRegistrationCatalog.clearWarning();
     deleteCardIdInput.value = "";
-    deleteCardStatus.textContent = `「${card.name}」を削除しました。配信用JSONにも反映するには「公開JSONに上書き保存」を押してください。`;
+    deleteCardStatus.textContent = `「${card.name}」をブラウザのカードリストから削除しました。`;
+    await publishCardChange(card.cardId);
   } catch (error) {
     deleteCardStatus.textContent = "カードを削除できませんでした。" + error.message;
   } finally {
@@ -376,101 +399,106 @@ cancelOverwriteButton.addEventListener("click", () => {
 });
 
 
-// ========================================
-// 画像プレビュー用
-// ========================================
+const imageInput = document.getElementById("image");
+const imagePreview = document.getElementById("imagePreview");
+const imagePreviewContainer = document.getElementById("imagePreviewContainer");
+const imagePicker = document.getElementById("pickCardImage");
+const imageFolderButton = document.getElementById("changeCardImageFolder");
+const clearImageButton = document.getElementById("clearCardImage");
+const imageStatus = document.getElementById("cardImageStatus");
+const productImageFolderName = "VG商品別フォルダ";
+const productImageFolderDB = "vg-card-image-folder";
+let imageFolder;
+let pickedImage;
+let imagePreviewURL;
 
-const imageInput =
-  document.getElementById("image");
-
-const imagePreview =
-  document.getElementById("imagePreview");
-
-const imagePreviewContainer =
-  document.getElementById(
-    "imagePreviewContainer"
-  );
-
-
-// ========================================
-// 画像プレビューの初期状態
-// ========================================
-
-if (imagePreviewContainer) {
-
-  imagePreviewContainer.style.display =
-    "none";
-
+function cardImageFile() {
+  return pickedImage?.file || imageInput.files[0];
 }
 
+function showCardImage(file, fallback = "") {
+  if (imagePreviewURL) URL.revokeObjectURL(imagePreviewURL);
+  imagePreviewURL = file ? URL.createObjectURL(file) : undefined;
+  const source = imagePreviewURL || fallback;
+  if (source) imagePreview.src = source;
+  else imagePreview.removeAttribute("src");
+  imagePreviewContainer.style.display = source ? "block" : "none";
+  clearImageButton.hidden = !file;
+}
 
-// ========================================
-// 画像が選択されたとき
-// ========================================
+function clearCardImage(fallback) {
+  pickedImage = undefined;
+  imageInput.value = "";
+  imageStatus.textContent = "";
+  showCardImage(null, fallback);
+}
 
-imageInput.addEventListener(
-  "change",
-  function () {
+function updateImagePicker() {
+  imagePicker.textContent = imageFolder ? "カード画像を選ぶ" : "商品別フォルダを設定";
+  imageFolderButton.hidden = !imageFolder;
+}
 
-    const imageFile =
-      imageInput.files[0];
+async function chooseImageFolder() {
+  const folder = await window.showDirectoryPicker({id: productImageFolderDB, mode: "read"});
+  if (folder.name !== productImageFolderName) throw Error(`VG内の「${productImageFolderName}」を選んでください。`);
+  imageFolder = folder;
+  clearCardImage(overwriteTargetCard?.image);
+  updateImagePicker();
+  imageStatus.textContent = "画像フォルダを設定しました。「カード画像を選ぶ」を押してください。";
+  await BrowserData.request(productImageFolderDB, "folders", store => store.put(folder, "product"), {write: true}).catch(() => {});
+}
 
+async function chooseProductImage() {
+  const [handle] = await window.showOpenFilePicker({
+    id: productImageFolderDB, startIn: imageFolder, excludeAcceptAllOption: true,
+    types: [{description: "カード画像", accept: {"image/webp": [".webp"], "image/png": [".png"],
+      "image/jpeg": [".jpg", ".jpeg"], "image/avif": [".avif"], "image/gif": [".gif"]}}]
+  });
+  const parts = await imageFolder.resolve(handle);
+  const reference = parts?.length && CardCatalog.productImageReference(`../${productImageFolderName}/${parts.map(encodeURIComponent).join("/")}`);
+  if (!reference) throw Error("設定した商品別フォルダの中から画像を選んでください。");
+  const file = await handle.getFile();
+  pickedImage = {file, reference};
+  imageInput.value = "";
+  imageStatus.textContent = parts.join(" / ");
+  showCardImage(file);
+}
 
-    if (!imageFile) {
-
-      // 新しい画像が選択されていない場合、
-      // 上書き対象カードの画像がある場合は
-      // 元の画像を表示したままにする
-
-      if (
-        overwriteTargetCard &&
-        overwriteTargetCard.image
-      ) {
-
-        imagePreview.src =
-          overwriteTargetCard.image;
-
-        imagePreviewContainer.style.display =
-          "block";
-
-      }
-
-      else {
-
-        imagePreviewContainer.style.display =
-          "none";
-
-        imagePreview.src =
-          "";
-
-      }
-
-      return;
-
+async function runImagePicker(pick) {
+  imagePicker.disabled = imageFolderButton.disabled = clearImageButton.disabled = true;
+  try { await pick(); }
+  catch (error) {
+    if (error.name !== "AbortError") {
+      if (pick === chooseProductImage) clearCardImage(overwriteTargetCard?.image);
+      imageStatus.textContent = error.message;
     }
-
-
-    const reader =
-      new FileReader();
-
-
-    reader.onload =
-      function (event) {
-
-        imagePreview.src =
-          event.target.result;
-
-        imagePreviewContainer.style.display =
-          "block";
-
-      };
-
-
-    reader.readAsDataURL(imageFile);
-
+  } finally {
+    imagePicker.disabled = imageFolderButton.disabled = clearImageButton.disabled = false;
   }
-);
+}
 
+showCardImage(null);
+if (typeof window.showOpenFilePicker === "function" && typeof window.showDirectoryPicker === "function") {
+  imageInput.hidden = true;
+  imageInput.labels[0].htmlFor = imagePicker.id;
+  imagePicker.hidden = false;
+  imagePicker.disabled = true;
+  BrowserData.request(productImageFolderDB, "folders", store => store.get("product")).then(async folder => {
+    if (await folder?.queryPermission() === "granted") imageFolder = folder;
+  }).catch(() => {}).finally(() => {
+    updateImagePicker();
+    imagePicker.disabled = false;
+  });
+  imagePicker.addEventListener("click", () => runImagePicker(imageFolder ? chooseProductImage : chooseImageFolder));
+  imageFolderButton.addEventListener("click", () => runImagePicker(chooseImageFolder));
+}
+imageInput.addEventListener("change", () => {
+  pickedImage = undefined;
+  const file = cardImageFile();
+  imageStatus.textContent = file?.name || "";
+  showCardImage(file, overwriteTargetCard?.image);
+});
+clearImageButton.addEventListener("click", () => clearCardImage(overwriteTargetCard?.image));
 
 // ========================================
 // 国家選択
@@ -1466,31 +1494,7 @@ function loadCardToForm(card, forCopy = false) {
   // 画像
   // ========================================
 
-  imageInput.value =
-    "";
-
-
-  if (
-    card.image
-  ) {
-
-    imagePreview.src =
-      card.image;
-
-    imagePreviewContainer.style.display =
-      "block";
-
-  }
-
-  else {
-
-    imagePreview.src =
-      "";
-
-    imagePreviewContainer.style.display =
-      "none";
-
-  }
+  if (!forCopy) clearCardImage(card.image);
 
 
   // ========================================
@@ -1894,7 +1898,8 @@ if (
       // 画像
       // ========================================
 
-      const imageFile = imageInput.files[0];
+      const imageFile = cardImageFile();
+      const imageReference = pickedImage?.reference;
       const target = overwriteTargetCard;
 
 
@@ -1997,15 +2002,15 @@ if (
       setOverwriteBusy(true);
       if (imageFile) {
         try {
-          card.image = await CardCatalog.readCardImage(imageFile);
+          card.image = imageReference || await CardCatalog.readCardImage(imageFile);
           delete card.imageSourceHash;
         } catch (error) {
           console.error(error);
           setOverwriteBusy(false);
-          alert("カード画像を読み込めませんでした。");
+          alert(error.message || "カード画像を読み込めませんでした。");
           return;
         }
-        if (overwriteTargetCard !== target || imageInput.files[0] !== imageFile) {
+        if (overwriteTargetCard !== target || cardImageFile() !== imageFile) {
           setOverwriteBusy(false);
           return;
         }
@@ -2042,16 +2047,14 @@ if (
 
 
       transaction.oncomplete =
-        function () {
+        async function () {
           resetRegistrationMetadata();
 
           // ========================================
           // 上書き完了
           // ========================================
 
-          alert(
-            "カード情報を上書きしました！"
-          );
+          await publishCardChange(card.cardId);
 
 
           // ========================================
@@ -2077,9 +2080,7 @@ if (
           // 入力欄をリセット
           // ========================================
 
-          document
-            .getElementById("image")
-            .value = "";
+          clearCardImage();
 
 
           document
@@ -2194,16 +2195,6 @@ if (
 
           enableAllOptionalFields();
 
-
-          // ========================================
-          // 画像プレビューをリセット
-          // ========================================
-
-          imagePreview.src =
-            "";
-
-          imagePreviewContainer.style.display =
-            "none";
 
         };
 
@@ -2329,8 +2320,8 @@ registerButton.addEventListener(
     // 画像
     // ========================================
 
-    const imageFile =
-      imageInput.files[0];
+    const imageFile = cardImageFile();
+    const imageReference = pickedImage?.reference;
 
 
     // ========================================
@@ -2616,7 +2607,8 @@ registerButton.addEventListener(
         card.cardId = cardId + '~' + crypto.randomUUID();
       }
       Object.assign(card, registrationRelations.fields(card.cardId));
-      card.image = await CardCatalog.readCardImage(imageFile);
+      card.image = imageReference || await CardCatalog.readCardImage(imageFile);
+      if (cardImageFile() !== imageFile) return;
       const transaction = db.transaction([STORE_NAME], 'readwrite');
       const store = transaction.objectStore(STORE_NAME);
       await new Promise((resolve, reject) => {
@@ -2636,9 +2628,7 @@ registerButton.addEventListener(
         // 登録完了
         // ========================================
 
-        alert(
-          "カードを登録しました！"
-        );
+        await publishCardChange(card.cardId);
 
         // ========================================
         // ページの一番上にスクロールする
@@ -2655,9 +2645,7 @@ registerButton.addEventListener(
           // 入力欄をリセット
         // ========================================
 
-        document
-          .getElementById("image")
-          .value = "";
+        clearCardImage();
 
 
         document
@@ -2769,16 +2757,6 @@ registerButton.addEventListener(
         enableAllOptionalFields();
 
 
-        // ========================================
-        // 画像プレビューをリセット
-        // ========================================
-
-        imagePreview.src =
-          "";
-
-        imagePreviewContainer.style.display =
-          "none";
-
       };
 
 
@@ -2793,13 +2771,14 @@ registerButton.addEventListener(
 
 
 // このゲーム専用のバックアップ設定。既存のDB・JSON形式・ファイル名を維持する。
-CardRegistration.bindBackup({
+const publishCardChange = CardRegistration.bindBackup({
   openDatabase: async function () {
     if (!db) throw new Error("データベースの準備がまだできていません。");
     return db;
   },
   storeName: STORE_NAME,
   fileName: "cards_data.json", otherFileName: "DM-cards_data.json",
+  onPublished: () => { registrationCatalog = undefined; },
   isCard: card => !("sideA" in card || "civilization" in card || "cardTypes" in card)
     && ("nation" in card || "grade" in card || "clan" in card)
 });
@@ -2815,7 +2794,7 @@ window.registrationCopyOptions = {
      nation: [...selectedNations], clan: selectedClan,
      orderSubtype: orderSubtypeSelect.value, triggerType: value('triggerType'),
      regulations: registrationMetadata().regulations, effect: value('effect'),
-     editingId: overwriteTargetCard?.cardId, image: imagePreview.getAttribute('src'), imageFile: imageInput.files[0]};
+     editingId: overwriteTargetCard?.cardId, image: imagePreview.getAttribute('src'), imageFile: cardImageFile()};
  },
  source: 'cards_data.json', rarity: 'rarity',
  published() {

@@ -612,8 +612,21 @@ const MissionTextRuntime = (() => {
           for(const chosen of selected){own.deck.push(chosen.id);motions.push({side,id:chosen.id,from:'drop',to:'deck',index:chosen.index});}return selected.length<3||draw(1);
         }
         case 'adolphasDiscard':{
-          const chosen=await pick('捨てるノーマルユニット',zoneOptions('hand',id=>card(id).cardType==='ノーマルユニット'),true);if(chosen){moveCard('hand',chosen,'drop');return true;}
-          for(let i=0;i<2&&own.hand.length;i++){const item=await pick('捨てる手札',zoneOptions('hand'));if(!item)return false;moveCard('hand',item,'drop');}return true;
+          const normalUnits=zoneOptions('hand',id=>card(id).cardType==='ノーマルユニット');
+          if(normalUnits.length){
+            const choices=normalUnits.map(option=>({...option,required:true}));
+            choices.push({done:true,required:true,label:'代わりに手札から2枚捨てる'});
+            const chosen=await pick('2枚引いたあとの手札から、捨てるノーマルユニットを1枚選ぶ',choices);
+            if(!chosen)return false;
+            if(!chosen.done){moveCard('hand',chosen,'drop');return true;}
+          }
+          for(let i=0;i<2&&own.hand.length;i++){
+            const choices=zoneOptions('hand').map(option=>({...option,required:true}));
+            const chosen=await pick('捨てる手札を選ぶ（'+(i+1)+'/2）',choices);
+            if(!chosen)return false;
+            moveCard('hand',chosen,'drop');
+          }
+          return true;
         }
         case 'surgesAttack':{
           if(own.deck.length){const chosen=await pick('山札の上のカードを置く場所',[{id:own.deck[0],label:'山札の上',zone:'deck'},{id:own.deck[0],label:'ソウル',zone:'soul'}]);if(!chosen)return false;if(chosen.zone==='soul')moveCard('deck',option(own.deck[0],0,'deck'),'soul');}

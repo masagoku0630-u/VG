@@ -60,8 +60,12 @@ const JsonPublisher = (() => {
   }
 
   async function readJSON(file, name = file.name) {
+    return parseJSON(await file.text(), name);
+  }
+
+  function parseJSON(text, name) {
     try {
-      return JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
+      return JSON.parse(text.replace(/^\uFEFF/, ''));
     } catch (error) {
       if (!(error instanceof SyntaxError)) throw error;
       throw Error('「' + name + '」のJSONが空か、内容が壊れています。', {cause: error});
@@ -86,26 +90,43 @@ const JsonPublisher = (() => {
     return {data, json: json + '\n'};
   }
 
+  async function prepareFilePublication(file, filename, readPart, prepare, format, verifyWrite) {
+    const text = await file.text();
+    const publication = await preparePublication(parseJSON(text, filename), readPart, prepare, format);
+    if (verifyWrite) {
+      if (new Blob([publication.json]).size > 100 * 1024 * 1024) {
+        throw Error('カードJSONがGitHubの1ファイルあたりの上限（100 MiB）を超えます。カード画像を商品別フォルダのWebPに変更すると容量を減らせます。');
+      }
+      publication.changed = publication.json !== text.replace(/\r\n/g, '\n');
+    }
+    return publication;
+  }
+
   async function requireResponse(response) {
     if (response.ok) return response;
     const {message} = await response.json().catch(() => ({}));
     throw Error(message || 'ローカルのJSONを保存できませんでした。');
   }
 
-  async function saveWithPreview(target, filename, prepare, format) {
+  async function saveWithPreview(target, filename, prepare, format, verifyWrite) {
     const endpoint = localEndpoint.href + target.pathname;
     const response = await requireResponse(await fetch(endpoint, {cache: 'no-store'}));
     const revision = response.headers.get('ETag');
     if (!revision) throw Error('保存先の更新状態を読み込めませんでした。');
-    const raw = await readJSON(response, filename);
-    const {data, json} = await preparePublication(raw, async (directory, name) => {
+    const publication = await prepareFilePublication(response, filename, async (directory, name) => {
       const part = await requireResponse(await fetch(new URL(directory + '/' + encodeURIComponent(name), target), {cache: 'no-store'}));
       return readJSON(part, name);
-    }, prepare, format);
-    await requireResponse(await fetch(endpoint, {
-      method: 'PUT', headers: {'Content-Type': 'application/json', 'If-Match': revision}, body: json
-    }));
-    return data;
+    }, prepare, format, verifyWrite);
+    if (publication.changed !== false) {
+      await requireResponse(await fetch(endpoint, {
+        method: 'PUT', headers: {'Content-Type': 'application/json', 'If-Match': revision}, body: publication.json
+      }));
+      if (verifyWrite) {
+        const saved = await requireResponse(await fetch(endpoint, {cache: 'no-store'}));
+        await verifyContents(saved, publication.json);
+      }
+    }
+    return publication;
   }
 
   async function downloadFromSite(target, filename, prepare, format) {
@@ -116,7 +137,7 @@ const JsonPublisher = (() => {
       return readJSON(part, name);
     }, prepare, format);
     downloadJSON(game + '-' + filename, json);
-    return data;
+    return {data};
   }
 
   async function findFile({handle: selected, shared}, directory, name) {
@@ -131,7 +152,7 @@ const JsonPublisher = (() => {
     }
   }
 
-  async function saveWithFolder(parts, prepare, format, downloadOnFailure) {
+  async function saveWithFolder(parts, prepare, format, {downloadOnFailure, verifyWrite}) {
     let selected;
     try { selected = await pickFolder(); }
     catch (error) {
@@ -140,20 +161,17 @@ const JsonPublisher = (() => {
     }
     const {parent, handle, shared} = await findFile(selected, ...parts);
     let publication;
-    let data;
     for (let attempt = 0; ; attempt++) {
       try {
         const file = await handle.getFile();
         if (!publication || !sameVersion(publication.file, file)) {
           publication = undefined;
-          const raw = await readJSON(file);
-          publication = {...await preparePublication(raw, async (directory, name) => {
+          publication = {...await prepareFilePublication(file, parts[1], async (directory, name) => {
             const chunkFolder = await parent.getDirectoryHandle(directory);
             return readJSON(await (await chunkFolder.getFileHandle(name)).getFile());
-          }, prepare, format), file};
+          }, prepare, format, verifyWrite), file};
         }
-        await writeWithFolder(handle, publication);
-        data = publication.data;
+        if (publication.changed !== false) await writeWithFolder(handle, publication);
         break;
       } catch (error) {
         if (!['InvalidStateError', 'NotReadableError', 'NoModificationAllowedError'].includes(error.name)) throw error;
@@ -167,11 +185,18 @@ const JsonPublisher = (() => {
         await new Promise(resolve => setTimeout(resolve, 150 * (attempt + 1)));
       }
     }
+    if (verifyWrite) await verifyContents(await handle.getFile(), publication.json);
     if (selected.newSelection || (shared && !selected.shared)) {
       await remember({...selected, shared, selectedAt: selected.selectedAt || Date.now()});
     }
     else showFolder?.(selected);
-    return data;
+    return publication;
+  }
+
+  async function verifyContents(file, expected) {
+    if ((await file.text()).replace(/\r\n/g, '\n') !== expected) {
+      throw Error('保存先のカードJSONを読み戻しましたが、書き出した内容と一致しません。保存先を確認してからもう一度保存してください。');
+    }
   }
 
   function sameVersion(left, right) {
@@ -205,7 +230,7 @@ const JsonPublisher = (() => {
     }
   }
 
-  async function publish(path, prepare, format = data => JSON.stringify(data, null, 2), {downloadOnFailure = false, downloadOnly = false} = {}) {
+  async function publish(path, prepare, format = data => JSON.stringify(data, null, 2), {downloadOnFailure = false, downloadOnly = false, verifyWrite = false} = {}) {
     const target = new URL(path, root);
     const parts = path.split('/');
     if (parts.length !== 2 || !target.href.startsWith(root.href) || !parts[1].endsWith('.json')) {
@@ -213,14 +238,23 @@ const JsonPublisher = (() => {
     }
     if (destination) destination.textContent = '上書き先　' + game + '/' + path;
     const save = async () => {
-      if (downloadOnly) return downloadFromSite(target, parts[1], prepare, format);
-      const data = await localPreview
-        ? await saveWithPreview(target, parts[1], prepare, format)
-        : await saveWithFolder(parts, prepare, format, downloadOnFailure);
+      if (downloadOnly) {
+        const publication = await downloadFromSite(target, parts[1], prepare, format);
+        return verifyWrite ? publication : publication.data;
+      }
+      const preview = await localPreview;
+      const publication = preview ? await saveWithPreview(target, parts[1], prepare, format, verifyWrite) :
+        await saveWithFolder(parts, prepare, format, {downloadOnFailure, verifyWrite});
+      if (verifyWrite && isLocal && !preview) {
+        const served = await fetch(target, {cache: 'no-store'}).catch(() => null);
+        if (!served?.ok || (await served.text()).replace(/\r\n/g, '\n') !== publication.json) {
+          throw Error('選択したファイルには保存しましたが、開いているローカルサイトのJSONと一致しません。GitHub Desktopで開いているVGの保存先を選び直してください。');
+        }
+      }
       if (typeof caches !== 'undefined') {
         await caches.open('tcg-public-data-v1').then(cache => cache.delete(target.href)).catch(() => {});
       }
-      return data;
+      return verifyWrite ? {data: publication.data, changed: publication.changed} : publication.data;
     };
     return navigator.locks ? navigator.locks.request('tcg-publish:' + target.href, save) : save();
   }
@@ -265,5 +299,12 @@ const JsonPublisher = (() => {
     return !!(await rememberedFolder()) || (isLocal && typeof window.showDirectoryPicker === 'function');
   }
 
-  return {publish, merge, useProjectFolder};
+  async function canAutoSave() {
+    if (!isLocal) return false;
+    if (await localPreview) return true;
+    const saved = await rememberedFolder();
+    return !!saved && await saved.handle.queryPermission(access).catch(() => 'denied') === 'granted';
+  }
+
+  return {publish, merge, useProjectFolder, canAutoSave};
 })();

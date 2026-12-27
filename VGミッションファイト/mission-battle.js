@@ -148,6 +148,28 @@ const MissionBattle = (() => {
         other === behind || who.locked.has(other) || card(who, other)?.name !== unit.name);
       return Number(unit.grade) <= 1 || gainsBoost || skills?.gainsBoostIntercept(who,who.field[behind]) || skills?.gainsBoost(who,behind) ? behind : null;
     }
+    function triggerResolution(who, other, type, destination) {
+      const sixthDamage = destination === 'damage' && who.damage.length >= 5;
+      const canHeal = who.damage.length > 0 && who.damage.length >= other.damage.length;
+      const rezaHeal = sixthDamage && type !== 'ヒール' && mission.abilities !== false && who.rezaHeal && !who.fighterSilenced;
+      const vanguardOnly = sixthDamage && type !== 'オーバー' && !(type === 'ヒール' && canHeal) && !rezaHeal;
+      return { canHeal, rezaHeal, vanguardOnly };
+    }
+    function readVanguardStats(who) {
+      return {
+        power: power(who, 'vanguard'),
+        critical: skills?.critical(who, 'vanguard') ?? 1 + (who.critical.vanguard || 0)
+      };
+    }
+    async function resolveRezaHeal(who, view) {
+      const side = who === state.player ? 'player' : 'opponent';
+      const index = (side === 'player' || view.twoPlayers) && view.chooseHeal ? await view.chooseHeal(who) : 0;
+      if (!Number.isInteger(index) || index < 0 || index >= who.damage.length) return;
+      await view.heal?.(side, index, who.damage[index]);
+      who.drop.push(...who.damage.splice(index, 1));
+      who.damageDown = new Set([...who.damageDown].filter(i => i !== index).map(i => i > index ? i - 1 : i));
+      who.rezaHeal = false;
+    }
     async function attack(slot, boost, targetSlot = 'vanguard', manualGuards, chooseTrigger, view = {}) {
       if (state.result || !attackers().includes(slot) || !front.includes(targetSlot) || !opponent.field[targetSlot] || opponent.locked.has(targetSlot)) return;
       const multi=skills?.multiAttack(player,slot);
@@ -437,10 +459,15 @@ const MissionBattle = (() => {
           const revealed = cards.get(id);
           const finalZone = revealed.cardType === 'トリガーユニット' && revealed.triggerType === 'オーバー' ? 'removed' : destination;
           async function applyEffect() {
+            let before;
             if (revealed.cardType === 'トリガーユニット') {
               const type = revealed.triggerType;
+              const defending = who === player ? opponent : player;
+              const { canHeal, rezaHeal, vanguardOnly } = triggerResolution(who, defending, type, destination);
+              if (vanguardOnly) before = readVanguardStats(who);
               const slots = Object.keys(who.field).filter(key => who.field[key] && !who.locked.has(key));
               const pick = async purpose => {
+                if (vanguardOnly) return 'vanguard';
                 if ((who === state.player || view.twoPlayers) && chooseTrigger) {
                   const target = await chooseTrigger(revealed, purpose, slots, who === state.player ? 'player' : 'opponent');
                   if (slots.includes(target)) observeHuman('trigger', purpose + '|' + target, who === state.player ? 'player' : 'opponent');
@@ -463,13 +490,12 @@ const MissionBattle = (() => {
               strength+=power(player,slot)+(support&&player.field[support]===supportId?power(player,support):0)-beforeAttack;
               defense+=power(opponent,targetSlot)-beforeDefense;
               let suppressed=null;
-              const defending=who===player?opponent:player;
               if(type==='クリティカル'&&destination==='hand'&&defending.phantomGabePending&&who!==defending&&mission.abilities!==false){
                 suppressed=(defending===state.player||view.twoPlayers)&&view.chooseSuppressedTrigger?await view.chooseSuppressedTrigger(defending===state.player?'player':'opponent'):strength<defense&&strength+10000>=defense?'power':'critical';
                 if(suppressed){defending.phantomGabeStolen=suppressed;defending.phantomGabePending=null;}
               }
               const amount = (type === 'オーバー' ? 100000000 : 10000)+(destination==='hand'?(who.driveTriggerPower||0):0);
-              const targets = suppressed==='power'?[]:type === 'フロント' ? slots.filter(key => front.includes(key)) : [await pick('パワー＋' + amount.toLocaleString())];
+              const targets = suppressed==='power'?[]:type === 'フロント' && !vanguardOnly ? slots.filter(key => front.includes(key)) : [await pick('パワー＋' + amount.toLocaleString())];
               for (const target of targets) {
                 who.turnPower[target] = (who.turnPower[target] || 0) + amount;
                 if (who === player && (target === slot || target === support)) strength += amount;
@@ -505,8 +531,7 @@ const MissionBattle = (() => {
                   }
                 }
               }
-              const other = who === player ? opponent : player;
-              if ((type === 'ヒール'||extraHeal) && who.damage.length && who.damage.length >= other.damage.length) {
+              if ((type === 'ヒール'||extraHeal) && canHeal) {
                 const index = (who === state.player || view.twoPlayers) && who.damage.length > 1 && view.chooseHeal
                   ? await view.chooseHeal(who) : who === state.opponent && !view.twoPlayers && typeof MissionLearning !== 'undefined'
                     ? MissionLearning.action(state, cards, 'heal', who.damage.map((cardId, i) => ({
@@ -517,12 +542,13 @@ const MissionBattle = (() => {
                 who.drop.push(...who.damage.splice(index, 1));
                 who.damageDown = new Set([...who.damageDown].filter(i => i !== index).map(i => i > index ? i - 1 : i));
               }
+              if (rezaHeal) await resolveRezaHeal(who, view);
             }
-            if(mission.abilities!==false && destination==='damage' && who.rezaHeal && !who.fighterSilenced&&revealed.cardType==='トリガーユニット' && revealed.triggerType!=='ヒール' && who.damage.length>=5){
-              const index=(who===state.player||view.twoPlayers) && view.chooseHeal?await view.chooseHeal(who):0;
-              if(Number.isInteger(index)&&index>=0&&index<who.damage.length){await view.heal?.(who===state.player?'player':'opponent',index,who.damage[index]);who.drop.push(...who.damage.splice(index,1));who.damageDown=new Set([...who.damageDown].filter(i=>i!==index).map(i=>i>index?i-1:i));who.rezaHeal=false;}
-            }
-            return { reading: orient(reading()), damageIndex: finalZone === 'damage' ? who.damage.length : undefined };
+            return {
+              reading: orient(reading()),
+              damageIndex: finalZone === 'damage' ? who.damage.length : undefined,
+              vanguardStats: before && { before, after: readVanguardStats(who) }
+            };
           }
           const hasMore = number < total && who.deck.length > 0 && (destination !== 'damage' || who.damage.length < 5);
           if (view.reveal) await view.reveal({ id, label, side: who === state.player ? 'player' : 'opponent', number, total, hasMore }, applyEffect);
@@ -822,10 +848,14 @@ const MissionBattle = (() => {
         const id=who.deck.shift(),revealed=cards.get(id);if(!revealed){state.result=side==='player'?'山札切れで敗北':'相手の山札切れ';break;}
         const over=revealed.cardType==='トリガーユニット'&&revealed.triggerType==='オーバー';
         async function apply(){
+          let before;
           if(revealed.cardType==='トリガーユニット'){
             const type=revealed.triggerType;who.triggerCheckedTurn=state.turnNumber;
+            const { canHeal, rezaHeal, vanguardOnly } = triggerResolution(who, other, type, 'damage');
+            if (vanguardOnly) before = readVanguardStats(who);
             const available=Object.keys(who.field).filter(slot=>who.field[slot]&&!who.locked.has(slot));
             const choose=async purpose=>{
+              if(vanguardOnly)return 'vanguard';
               if ((side==='player'||view.twoPlayers)&&chooseTrigger) {
                 const target=await chooseTrigger(revealed,purpose,available,side);
                 if (available.includes(target)) observeHuman('trigger',purpose+'|'+target,side);
@@ -834,11 +864,11 @@ const MissionBattle = (() => {
               return available.includes('vanguard')?'vanguard':available[0];
             };
             const amount=Math.max(0,(over?100000000:10000)-triggerPowerReduction);
-            const targets=type==='フロント'?available.filter(s=>front.includes(s)):[await choose('パワー＋'+amount.toLocaleString())];
+            const targets=type==='フロント'&&!vanguardOnly?available.filter(s=>front.includes(s)):[await choose('パワー＋'+amount.toLocaleString())];
             for(const slot of targets)if(available.includes(slot))who.turnPower[slot]=(who.turnPower[slot]||0)+amount;
             if(type==='クリティカル'){const slot=await choose('クリティカル＋1');if(available.includes(slot))who.critical[slot]=(who.critical[slot]||0)+1;}
             if((type==='ドロー'||over)&&who.deck.length)who.hand.push(who.deck.shift());
-            if(type==='ヒール'&&who.damage.length&&who.damage.length>=other.damage.length){
+            if(type==='ヒール'&&canHeal){
               const index=(side==='player'||view.twoPlayers)&&who.damage.length>1&&view.chooseHeal
                 ? await view.chooseHeal(who) : ([...who.damageDown][0]??who.damage.length-1);
               if(Number.isInteger(index)&&index>=0&&index<who.damage.length){
@@ -848,8 +878,13 @@ const MissionBattle = (() => {
                 who.damageDown=new Set([...who.damageDown].filter(i=>i!==index).map(i=>i>index?i-1:i));
               }
             }
+            if (rezaHeal) await resolveRezaHeal(who, view);
           }
-          return {reading:null,damageIndex:over?undefined:who.damage.length};
+          return {
+            reading: null,
+            damageIndex: over ? undefined : who.damage.length,
+            vanguardStats: before && { before, after: readVanguardStats(who) }
+          };
         }
         if(view.reveal)await view.reveal({id,label:'ダメージチェック',side,number,total:count,hasMore:number<count},apply);else await apply();
         if(over){who.removed.push(id);view.refreshPiles?.();}else{who.damage.push(id);view.refreshPiles?.();await view.damagePlaced?.({side,id,index:who.damage.length-1});await view.skill?.('damagePlaced',{side,damageId:id});}

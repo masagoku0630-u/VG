@@ -44,6 +44,43 @@ async function useCard(f,cardId,event,ctx={},choose=first,op){
   return rule;
 }
 
+test('アドルファスは2枚引いたあとの手札からノーマルユニット1枚を捨てられる',async()=>{
+  const adolphas='DZ-BT02/099',elgenia='DZ-BT02/098';
+  for(const route of ['normal','alternative','noNormal']){
+    const f=fixture({
+      field:{vanguard:adolphas},remainingRide:[e(elgenia)],hand:entries([I.blitz,I.crit])
+    },{},'ride');
+    const drawn=[route==='noNormal'?I.hekko:I.orca,I.pg];
+    // 守護者はノーマルユニットなので、該当カードがない場合はトリガーを引く。
+    if(route==='noNormal')drawn[1]=I.crit;
+    f.p.deck=[...drawn,I.ref];
+    assert.ok(f.battle.ride(0,true,0));
+    let singleChoice=false,twoDiscards=0;
+    await useCard(f,adolphas,'ridden',{slot:'vanguard'},async(title,choices,optional)=>{
+      if(title.startsWith('2枚引いたあとの手札')){
+        singleChoice=true;
+        assert.equal(optional,false);
+        assert.deepEqual(choices.filter(choice=>choice.id).map(choice=>choice.id),drawn);
+        return route==='alternative'?choices.find(choice=>choice.done):choices.find(choice=>choice.id===I.orca);
+      }
+      if(title.startsWith('捨てる手札を選ぶ')){
+        twoDiscards++;
+        assert.ok(choices.every(choice=>choice.required));
+      }
+      return choices.find(choice=>choice.id===adolphas)||choices[0];
+    },'adolphasDiscard');
+    assert.equal(singleChoice,route!=='noNormal');
+    assert.equal(twoDiscards,route==='normal'?0:2);
+    assert.deepEqual(f.p.deck,[I.ref]);
+    const discarded=f.state.skillDiscards.filter(card=>card.from==='hand');
+    assert.equal(discarded.length,route==='normal'?1:2);
+    if(route==='normal'){
+      assert.equal(discarded[0].id,I.orca);
+      assert.deepEqual(f.p.hand,[I.crit,I.pg]);
+    }
+  }
+});
+
 test('リィエル・アモルタの同名異版でバインド・ガード・追加ライドを検証する',async()=>{
   for(const amorta of ['D-PR/906','DZ-BT02/010']){
     const f=fixture({field:{vanguard:amorta,frontLeft:I.orca},drop:entries([amorta]),remainingMain:entries([I.orca,I.orca,...Array(22).fill(I.ref)])});
@@ -555,6 +592,69 @@ test('全トリガーカードのドライブチェックと追加効果を確�
       if(type==='フロント')assert.equal(f.battle.power(f.p,'frontLeft'),baseFront+10000,card.name+' の前列パワー');
       if(type==='ドロー')assert.equal(f.p.hand.length,3,card.name+' のドロー');
       if(type==='ヒール')assert.equal(f.p.damage.length,2,card.name+' の回復');
+    }
+  }
+});
+
+test('敗北する6点目のトリガーはヴァンガードに自動で振る',async()=>{
+  const scenarios = [
+    { type: 'クリティカル' },
+    { type: 'ドロー' },
+    { type: 'フロント' },
+    { type: 'ヒール', otherDamage: 6 },
+    { type: 'ヒール', otherDamage: 5, survives: true },
+    { type: 'オーバー', survives: true },
+    { type: 'クリティカル', rezaHeal: true, survives: true },
+    { type: 'クリティカル', rezaHeal: true, fighterSilenced: true },
+    { type: 'クリティカル', damage: 4, survives: true }
+  ];
+  for (const route of ['playerDamage', 'opponentDamage', 'effectDamage']) {
+    for (const scenario of scenarios) {
+      const { type, damage = 5, otherDamage = 4, rezaHeal, fighterSilenced, survives = false } = scenario;
+      const label = `${route} ${JSON.stringify(scenario)}`;
+      const side = route === 'opponentDamage' ? 'opponent' : 'player';
+      const defender = { field: { vanguard: I.rez, frontLeft: I.orca }, damage: [e(I.starter, damage)] };
+      const attacker = { field: { vanguard: I.rez, frontLeft: I.orca }, damage: [e(I.starter, otherDamage)] };
+      const f = side === 'player' ? fixture(defender, attacker) : fixture(attacker, defender);
+      const who = f.state[side];
+      const other = side === 'player' ? f.q : f.p;
+      const trigger = raw.find(card => card.cardType === 'トリガーユニット' && card.triggerType === type).cardId;
+      who.deck.unshift(trigger);
+      who.rezaHeal = rezaHeal;
+      who.fighterSilenced = fighterSilenced;
+      other.turnPower.frontLeft = 30000;
+      let choices = 0;
+      const choose = async () => { choices++; return 'frontLeft'; };
+      const before = { power: f.battle.power(who, 'vanguard'), critical: f.skills.critical(who, 'vanguard') };
+      let checkResult;
+      const view = {
+        twoPlayers: side === 'opponent',
+        chooseHeal: async () => 0,
+        async reveal(data, apply) {
+          assert.equal(data.side, side, label);
+          checkResult = await apply();
+          assert.equal(f.state.result, '', label);
+          assert.equal(checkResult.damageIndex, survives ? (type === 'オーバー' ? undefined : 4) : 5, label);
+        }
+      };
+      if (route === 'effectDamage') await f.battle.effectDamage({ side }, choose, view);
+      else if (side === 'opponent') await f.battle.attack('frontLeft', false, 'vanguard', [], choose, view);
+      else {
+        f.state.turn = 'opponent';
+        await f.battle.enemyAttack('frontLeft', [], 'vanguard', choose, view, false);
+      }
+
+      assert.equal(choices, survives ? (type === 'クリティカル' ? 2 : 1) : 0, label);
+      assert.deepEqual(checkResult.vanguardStats, survives ? undefined : {
+        before,
+        after: { power: before.power + 10000, critical: before.critical + Number(type === 'クリティカル') }
+      }, label);
+      assert.deepEqual(who.turnPower, { [survives ? 'frontLeft' : 'vanguard']: type === 'オーバー' ? 100000000 : 10000 }, label);
+      if (type === 'クリティカル') assert.deepEqual(who.critical, { [survives ? 'frontLeft' : 'vanguard']: 1 }, label);
+      assert.equal(who.damage.length, survives ? 5 : 6, label);
+      assert.equal(f.state.result, survives ? '' : side === 'player' ? '6ダメージで敗北' : 'ミッションクリア！', label);
+      if (type === 'オーバー') assert.deepEqual(who.removed, [trigger], label);
+      if (rezaHeal && survives) assert.equal(who.rezaHeal, false, label);
     }
   }
 });

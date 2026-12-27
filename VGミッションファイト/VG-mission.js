@@ -368,6 +368,25 @@
     leaveFight('../VG-rule.html#mission-'+encodeURIComponent((training ? practiceSource : mission)?.id ?? 'preview'));
   }
   const finishedFights = new WeakSet();
+  const visibleFightResults = new WeakSet();
+  const activeStatGains = new WeakMap();
+
+  async function presentFightResult(won, message = battle.state.result) {
+    const wasInert = board.inert;
+    board.inert = true;
+    try {
+      const pending = activeStatGains.get(battle);
+      while (pending?.size) await Promise.allSettled(pending);
+      visibleFightResults.add(battle);
+      const {turn, turnNumber, phase, result} = battle.state;
+      renderTurnHeader(turn, turnNumber, phase, result);
+      document.querySelector('#battleStatus').textContent = message;
+      if (won !== null) await announce(won ? 'WIN' : 'LOSE', won ? 'win' : 'lose');
+    } finally {
+      board.inert = wasInert;
+    }
+  }
+
   async function finish() {
     const state = battle.state;
     if (finishedFights.has(state)) return;
@@ -378,22 +397,22 @@
       void MissionLearning.complete(state.learningId, state.learningSteps, opponentWon, mode)
         .catch(error => console.warn('NPCの学習データを記録できませんでした。', error));
     }
+    render();
     if (mission?.freeFight) {
       const won = opponentWon === false;
-      render();
-      await announce(won ? 'WIN' : 'LOSE', won ? 'win' : 'lose');
+      await presentFightResult(won);
       show(won ? '勝利' : '敗北', state.result === 'ミッションクリア！' ? '相手に6ダメージを与えました。' : state.result,
         null, [button('もう一度ファイト', () => begin(false, false)), button('フリーファイトに戻る', returnToMissionButton)]);
       return;
     }
-    render();
     const result = state.result === '相手の山札切れ' ? '相手の山札切れ（6ダメージの目標は未達成）' : state.result;
     if (result.startsWith('設定を確認')) {
+      await presentFightResult(null);
       show('配置の確認',result,null);
     } else {
       const won = result === 'ミッションクリア！' && state.opponent.damage.length >= 6;
       const outcome = won ? 'win' : 'lose';
-      await announce(won ? 'WIN' : 'LOSE', outcome);
+      await presentFightResult(won);
       const story = missionStories[(training ? practiceSource : mission)?.id];
       const ending = story?.[outcome];
       const scene = {background:story?.background, actors:story?.actors, ...ending};
@@ -627,8 +646,8 @@
         const {slot,target,boost}=choice;
         const guards=[]; // 能力解決後のパワー・盤面でガードを選ぶ。
         await resolveAttack(view=>battle.enemyAttack(slot,guards,target,chooseTrigger,view,boost));
-        render();
         if(state.result)return finish();
+        render();
       }
       return phase('end');
     }
@@ -1831,8 +1850,8 @@
         if(mission?.learn && isTrigger) await LearnFight.coach(mission,card.triggerType+'トリガー');
         // 通常カードが連続する間は同じ画角を使い、トリガーの効果選択前に盤面全体へ戻す。
         if(isTrigger || !hasMore) await finishZoom();
-        const {reading,damageIndex}=await applyEffect();
-        await displayPower(reading);
+        const {reading,damageIndex,vanguardStats}=await applyEffect();
+        await displayPower(reading, undefined, {side,vanguardStats});
         if (damageIndex !== undefined) await landCheck(flyer, direction, damageIndex);
         motion.cancel();
       } finally {
@@ -2239,24 +2258,26 @@
       {transform:'translate(-50%,-145%) scale(1)',opacity:0}
     ],{duration:950,easing:'ease-out',fill:'both'}).finished.catch(()=>{}).finally(()=>gain.remove());
   }
-  function displayPower(reading,previousStats) {
+  function displayPower(reading,previousStats,check) {
     document.querySelector('.fight-power').hidden = !selected && !reading;
     const animations=[];
     for (const side of ['opponent','player']) {
       const slot = side === 'player' ? (reading?.slot || selected) : reading?.targetSlot;
       const data = battle.state[side];
+      const vanguardStats = check?.side === side ? check.vanguardStats : undefined;
       for (const element of field.querySelectorAll('[data-unit-side=' + side + ']')) {
         const key = element.dataset.unitSlot;
         const badge = element.querySelector('.power');
         const criticalBadge=element.querySelector('.critical-badge');
         badge.hidden = data.locked.has(key);
-        const actualPower=battle.power(data,key);
-        const critical=battle.skills?.critical(data,key)??1+(data.critical[key]||0);
-        const previous=previousStats?.get(unitStatKey(element));
-        const previousPower=previousStats
-          ? previous?.power ?? Number(cards.get(element.dataset.cardId)?.power)
-          : Number(element.dataset.actualPower);
-        const previousCritical=previousStats ? previous?.critical ?? 1 : Number(element.dataset.actualCritical);
+        const stats = key === 'vanguard' ? vanguardStats : undefined;
+        const actualPower=stats?.after.power ?? battle.power(data,key);
+        const critical=stats?.after.critical ?? battle.skills?.critical(data,key) ?? 1+(data.critical[key]||0);
+        const previous=stats?.before ?? previousStats?.get(unitStatKey(element));
+        const previousPower=previous?.power ?? (previousStats
+          ? Number(cards.get(element.dataset.cardId)?.power)
+          : Number(element.dataset.actualPower));
+        const previousCritical=previous?.critical ?? (previousStats ? 1 : Number(element.dataset.actualCritical));
         element.dataset.actualPower=actualPower;
         element.dataset.actualCritical=critical;
         const value = reading?.units[side][key] ?? actualPower;
@@ -2279,11 +2300,12 @@
       const unit = cards.get(state.field[slot]);
       const panel = document.querySelector('#power-' + side);
       panel.querySelector('small').textContent = unit?.name || '未配置';
-      const value = reading ? reading.units[side][slot] : battle.power(state,slot) + (side === 'player' && selectedBooster ? battle.power(state,selectedBooster) : 0);
+      const currentStats = slot === 'vanguard' ? vanguardStats?.after : undefined;
+      const value = reading ? reading.units[side][slot] : (currentStats?.power ?? battle.power(state,slot)) + (side === 'player' && selectedBooster ? battle.power(state,selectedBooster) : 0);
       panel.querySelector('b').textContent = unit ? value.toLocaleString() : '—';
       const criticalReading=panel.querySelector('.critical-reading');
       criticalReading.hidden=!unit;
-      criticalReading.textContent=unit?'クリティカル '+(battle.skills?.critical(state,slot)??1+(state.critical[slot]||0)):'';
+      criticalReading.textContent=unit?'クリティカル '+(currentStats?.critical ?? battle.skills?.critical(state,slot) ?? 1+(state.critical[slot]||0)):'';
       if (!reading) {
         const badge = field.querySelector('[data-slot=' + slot + '] .power');
         if (badge) badge.textContent = value.toLocaleString();
@@ -2291,7 +2313,15 @@
       }
 
     }
-    return Promise.all(animations);
+    const finished = Promise.all(animations);
+    if (animations.length) {
+      let pending = activeStatGains.get(battle);
+      if (!pending) activeStatGains.set(battle, pending = new Set());
+      pending.add(finished);
+      const settle = () => pending.delete(finished);
+      void finished.then(settle, settle);
+    }
+    return finished;
   }
   let energyRenderBattle;
   function burstEnergy(node, side) {
@@ -2453,10 +2483,13 @@
     field.querySelectorAll('.unit, .board-pile, .call-slot, .circle-stack').forEach(el=>el.remove()); hand.replaceChildren();
     const state = battle.state;
     const hands = previewHands || {player:state.player.hand, opponent:state.opponent.hand};
+    const visibleResult = !previewHands && visibleFightResults.has(battle) ? state.result : '';
     renderTurnHeader(state.turn, previewHands ? 0 : state.turnNumber, previewHands ? 'setup' : state.phase,
-      previewHands ? '' : state.result);
+      visibleResult);
     document.querySelector('.phase span').textContent = onlineFight ? mission.title : mission.character ? mission.character+'とのファイト' : training ? '練習盤面' : mission.title;
-    document.querySelector('#battleStatus').textContent = state.result || '前列のユニットを選んでアタック';
+    if (!state.result || visibleResult) {
+      document.querySelector('#battleStatus').textContent = visibleResult || '前列のユニットを選んでアタック';
+    }
     const playable=onlineFight ? !previewHands && onlineFight.canAct : !abilityDemo && (training || ready()) && !state.result && state.turn==='player';
     termButton.hidden=!!onlineFight || !playable || mission?.abilities===false || !['ride','main','battle'].includes(state.phase);
     advance.hidden=!playable || !['ride','main','battle',...(onlineFight?['end']:[])].includes(state.phase);
@@ -2549,19 +2582,14 @@
           if (!selected || slot.startsWith('back')) return;
           if (onlineFight) return onlineFight.send({type:'attack', from:selected, to:slot, boost:!!selectedBooster});
           const sequence = await resolveAttack(view=>battle.attack(selected,!!selectedBooster,slot,undefined,chooseTrigger,view));
+          if (state.result) return finish();
           if (!sequence) return;
           field.querySelectorAll('.chosen,.can-target,.can-boost').forEach(unit=>unit.classList.remove('chosen','can-target','can-boost'));
           for (const unit of field.querySelectorAll('[data-slot]')) {
             unit.classList.toggle('rested', state.player.rested.has(unit.dataset.slot));
           }
           render();
-          if (!state.result) {if(!battle.attackers().length) await phase('end');return;}
-          if (state.result === 'ミッションクリア！') {
-            field.closest('.arena').inert = true;
-            await new Promise(resolve => setTimeout(resolve, 300));
-            field.closest('.arena').inert = false;
-          }
-          await finish();
+          if (!battle.attackers().length) await phase('end');
         });
         el.disabled = data.locked.has(slot);
         el.className = 'unit' + (direction < 0 ? ' opponent-unit' : '');
@@ -2851,7 +2879,7 @@
     }
 
     async function playCheckResult(cue, side) {
-      await displayPower(onlineReading(cue.reading));
+      await displayPower(onlineReading(cue.reading), undefined, {side,vanguardStats:cue.vanguardStats});
       if (cue.damageIndex === undefined) return;
       const direction = side === 'player' ? 1 : -1;
       const flyer = document.createElement('div');
@@ -2986,7 +3014,7 @@
               const candidate = cues[i + 1];
               const resolved = candidate?.type === 'checkResult' && candidate.check === cue.seq ? candidate : null;
               await checks.reveal({...cue, side, hasMore:!!resolved && cue.hasMore}, () => ({
-                reading:onlineReading(resolved?.reading), damageIndex:resolved?.damageIndex
+                reading:onlineReading(resolved?.reading), damageIndex:resolved?.damageIndex, vanguardStats:resolved?.vanguardStats
               }));
               if (resolved) {
                 placeDamage(resolved, side);
@@ -3059,7 +3087,7 @@
       opponentName.textContent = next.players[1 - next.you]?.name || '対戦相手を待っています';
       invite.hidden = next.stage !== 'waiting';
       render(['waiting', 'opening'].includes(next.stage) ? 'faceDown' : undefined);
-      status(next.note);
+      if (next.stage !== 'ended' || previous?.stage === 'ended') status(next.note);
       field.querySelector('.attack-arrow')?.remove();
       if (next.attack) {
         const {index, from, to, targets, strength, defense} = next.attack;
@@ -3080,13 +3108,11 @@
         }
         if (previous?.stage !== 'ended') {
           const backToLobby = [button('フリーファイトに戻る', exit)];
-          if (next.winner == null) {
-            show('ルーム終了', next.note, null, backToLobby);
-            return;
-          }
-          const won = next.winner === next.you;
-          void announce(won ? 'WIN' : 'LOSE', won ? 'win' : 'lose')
-            .then(() => show(won ? '勝利' : '敗北', next.note, null, backToLobby));
+          const won = next.winner == null ? null : next.winner === next.you;
+          presenting = true;
+          void presentFightResult(won, next.note)
+            .then(() => show(won === null ? 'ルーム終了' : won ? '勝利' : '敗北', next.note, null, backToLobby))
+            .finally(() => { presenting = false; });
         }
       } else {
         startDecision(next);

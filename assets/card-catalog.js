@@ -38,9 +38,10 @@ const BrowserData = {
     const age = Date.now() - Number(cached?.headers.get('X-Tcg-Cached-At'));
     const freshFor = 15 * 60 * 1000;
     const offlineFor = 24 * 60 * 60 * 1000;
-    // ページを再読み込みしたときは、期限内でも公開JSONの更新を確認する。
-    const reloading = globalThis.performance?.getEntriesByType?.('navigation')[0]?.type === 'reload';
-    if (!reloading && cached && age >= 0 && age < freshFor) return cached;
+    // 公開カードは毎回更新を確認し、通信できないときにキャッシュを使う。
+    const revalidate = url.pathname.endsWith('/cards_data.json') ||
+      globalThis.performance?.getEntriesByType?.('navigation')[0]?.type === 'reload';
+    if (!revalidate && cached && age >= 0 && age < freshFor) return cached;
     const fallback = cached && age >= 0 && age < offlineFor ? cached : null;
 
     try {
@@ -89,9 +90,15 @@ const CardCatalog = {
         if (['VG', 'ヴァンガード'].includes(decodeURIComponent(segments[0]))) segments.shift();
         if (decodeURIComponent(segments.shift()) === cardCatalogProductFolder) relative = segments.join('/');
       }
-      if (relative && relative.split('/').every(segment => segment && !/[\/\\\x00]/.test(decodeURIComponent(segment)))) {
-        return cardCatalogProductPath + relative;
+      if (!relative) return;
+      const segments = relative.split('/');
+      const names = segments.map(decodeURIComponent);
+      if (names.some(name => !name || /[\/\\\x00]/.test(name))) return;
+      // 改名前の登録データも、同じキャラクターのSP画像を参照する。
+      if (names.at(-1) === '四精織り成す清浄の盾(SEC).webp' && names.some(name => name.startsWith('DZ-SS22 '))) {
+        segments[segments.length - 1] = encodeURIComponent('四精織り成す清浄の盾(SP).webp');
       }
+      return cardCatalogProductPath + segments.join('/');
     } catch { /* 既存の外部URLや埋め込み画像はそのまま使う。 */ }
   },
   imageReference(source) {
@@ -109,34 +116,26 @@ const CardCatalog = {
     return card;
   },
   async readCardImage(file) {
-    if (cardCatalogProductBase && /\.webp$/i.test(file.name)) {
-      try {
-        const index = new URL('VG-card-images.json', cardCatalogProductBase);
-        index.searchParams.set('name', file.name);
-        const response = await fetch(index, {cache: 'no-store'});
-        const paths = response.ok ? (await response.json())[file.name] : undefined;
-        if (Array.isArray(paths) && paths.length) {
-          const selected = new Uint8Array(await file.arrayBuffer());
-          for (const path of paths) {
-            const reference = this.imageReference(cardCatalogProductPath + path);
-            if (!reference?.startsWith(cardCatalogProductPath)) continue;
-            try {
-              const image = await fetch(new URL(reference, cardCatalogImageBase));
-              if (!image.ok) continue;
-              const candidate = new Uint8Array(await image.arrayBuffer());
-              if (candidate.length === selected.length && candidate.every((byte, i) => byte === selected[i])) return reference;
-            } catch { /* 他の同名画像を確認する。 */ }
-          }
-        }
-      } catch { /* 商品画像を照合できない環境でも登録できるようにする。 */ }
+    const index = new URL('VG-card-images.json', cardCatalogProductBase);
+    index.searchParams.set('name', file.name);
+    const response = await fetch(index, {cache: 'no-store'});
+    if (!response.ok) throw Error('商品別フォルダの画像一覧を読み込めませんでした。');
+    const paths = (await response.json())[file.name];
+    if (!Array.isArray(paths) || !paths.length) throw Error('商品別フォルダにあるWebP画像を選んでください。');
+    const selected = new Uint8Array(await file.arrayBuffer());
+    const matches = new Set();
+    for (const path of paths) {
+      const reference = this.productImageReference(cardCatalogProductPath + path);
+      if (!reference) continue;
+      const image = await fetch(new URL(reference, cardCatalogImageBase), {cache: 'no-cache'});
+      if (image.status === 404) continue;
+      if (!image.ok) throw Error('商品別フォルダの画像を確認できませんでした。');
+      const candidate = new Uint8Array(await image.arrayBuffer());
+      if (candidate.length === selected.length && candidate.every((byte, i) => byte === selected[i])) matches.add(reference);
     }
-    const source = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = () => reject(reader.error);
-      reader.readAsDataURL(file);
-    });
-    return this.toWebP(source);
+    if (matches.size > 1) throw Error('同じ画像が複数のフォルダにあります。PCのEdgeまたはChromeで商品別フォルダから直接選んでください。');
+    if (!matches.size) throw Error('選んだ画像に一致するファイルが商品別フォルダに見つかりませんでした。');
+    return matches.values().next().value;
   },
   async toWebP(source) {
     if (/^data:image\/webp[;,]/i.test(source)) return source;
