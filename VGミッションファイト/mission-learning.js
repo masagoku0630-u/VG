@@ -4,8 +4,9 @@ const MissionLearning = (() => {
   const maxSteps = 2000;
   const priorWeight = 8;
   const actionKinds = ['attack', 'call', 'ride', 'rideCost', 'order', 'move', 'ability', 'abilityCost', 'trigger', 'heal', 'feather'];
+  const publicKinds = new Set(['attack', 'call', 'ride', 'rideCost', 'move', 'trigger']);
   const modes = ['take', 'minimum', 'reserve'];
-  let records = [], shared = [], model = Object.create(null), storageError = '';
+  let records = [], shared = [], sharedModel = null, sharedIds = new Set(), model = Object.create(null), storageError = '';
   function contextKey(c) {
     return [c.target, Math.min(5, c.damage), Math.min(3, c.critical), c.drives,
     Math.min(4, Math.ceil(Math.max(0, c.attack - c.defense) / 10000)),
@@ -29,16 +30,44 @@ const MissionLearning = (() => {
   function candidateScore(prior, learned) {
     return learned ? (prior * priorWeight + learned.total) / (priorWeight + learned.count) : prior;
   }
+  function isPublicStep(step) {
+    return !step.kind || (publicKinds.has(step.kind) && step.action !== 'skip');
+  }
+  function addEvidence(target, key, option, count, total) {
+    const row = target[key] ||= Object.create(null);
+    const value = row[option] ||= {count:0, total:0};
+    value.count += count;
+    value.total += total;
+  }
+  function addStep(target, record, step) {
+    const {kind, situation, option, points} = evaluation(record, step);
+    addEvidence(target, modelKey(kind, situation), option, 1, points);
+  }
+  function publicSummary(recent) {
+    const summary = Object.create(null);
+    const entries = new Map(recent.map(record => [record.id, record]));
+    for (const record of entries.values()) for (const step of record.steps) {
+      if (isPublicStep(step)) addStep(summary, record, step);
+    }
+    return {version:4, recordIds:[...entries.keys()].sort(), model:summary};
+  }
+  function alreadyShared(record, step) {
+    if (record.mode !== 'online' || !sharedIds.has(record.id) || !isPublicStep(step)) return false;
+    const {kind, situation, option} = evaluation(record, step);
+    return !!sharedModel[modelKey(kind, situation)]?.[option];
+  }
   function rebuild() {
     model = Object.create(null);
+    if (sharedModel) {
+      for (const [key, row] of Object.entries(sharedModel)) for (const [option, value] of Object.entries(row)) {
+        addEvidence(model, key, option, value.count, value.total);
+      }
+    }
     const localIds = new Set(records.map(record => record.id));
     const available = records.concat(shared.filter(record => !localIds.has(record.id)));
     for (const record of available) for (const step of record.steps) {
-      const {kind, situation, option, points} = evaluation(record, step);
-      const row = model[modelKey(kind, situation)] ||= Object.create(null);
-      const value = row[option] ||= { count: 0, total: 0 };
-      value.count++;
-      value.total += points;
+      if (alreadyShared(record, step)) continue;
+      addStep(model, record, step);
     }
   }
   function validate(data) {
@@ -108,7 +137,21 @@ const MissionLearning = (() => {
     catch { storageError = '保存済みの学習データを読み込めませんでした。'; }
   }
   function useShared(data) {
-    shared = [...new Map(validate(data).map(record => [record.id, record])).values()];
+    if (data?.version === 4) {
+      const object = value => value && typeof value === 'object' && !Array.isArray(value);
+      if (!Array.isArray(data.recordIds) || data.recordIds.some(id => typeof id !== 'string') || !object(data.model) ||
+          Object.values(data.model).some(row => !object(row) || Object.values(row).some(value =>
+            !Number.isSafeInteger(value?.count) || value.count < 1 || !Number.isFinite(value.total)))) {
+        throw Error('対戦学習の集計形式が不正です。');
+      }
+      shared = [];
+      sharedIds = new Set(data.recordIds);
+      sharedModel = data.model;
+    } else {
+      shared = [...new Map(validate(data).map(record => [record.id, record])).values()];
+      sharedIds = new Set();
+      sharedModel = null;
+    }
     rebuild();
   }
   globalThis.window?.addEventListener('storage', event => {
@@ -256,6 +299,7 @@ const MissionLearning = (() => {
       entry.samples.push({side:step.actor ? (step.actor === playerActor ? 'player' : 'opponent') : undefined,
         won, blocked:step.blocked, spent:step.spent});
       entry.points += points;
+      if (alreadyShared(source, step)) entry.sharedCount++;
       groups.set(key, entry);
     }
     const localIds = new Set(group.map(record => record.id));
@@ -273,11 +317,11 @@ const MissionLearning = (() => {
     const matchCount = list => new Set(list.map(matchId)).size;
     return {
       matches:matchCount(records), online:matchCount(records.filter(record => record.mode === 'online')),
-      sharedMatches:matchCount(shared),
+      sharedMatches:sharedModel ? new Set([...sharedIds].map(id => id.replace(/-online-[01]$/, ''))).size : matchCount(shared),
       decisions:records.reduce((n, r) => n + r.steps.length, 0), situations:Object.keys(model).length, storageError
     };
   }
   return { choose, action, observe, guard, abilityKey, skillChoiceKey, opponentWon, complete, importData, exportData,
-    history, matchDetails, priorWeight, stats, refresh, useShared };
+    history, matchDetails, priorWeight, stats, refresh, useShared, isPublicStep, publicSummary };
 })();
 if (typeof module !== 'undefined') module.exports = MissionLearning;

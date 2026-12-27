@@ -407,7 +407,7 @@
       const won = opponentWon === false;
       await presentFightResult(won);
       show(won ? '勝利' : '敗北', state.result === 'ミッションクリア！' ? '相手に6ダメージを与えました。' : state.result,
-        null, [button('もう一度ファイト', () => begin(false, false)), button('NPCの学習データ', () => MissionLearningView.open()),
+        null, [button('もう一度ファイト', () => begin(false, false)),
           button('フリーファイトに戻る', returnToMissionButton)]);
       return;
     }
@@ -3084,8 +3084,7 @@
           guard = null;
         }
         if (previous?.stage !== 'ended') {
-          const resultActions = [button('NPCの学習データ', () => MissionLearningView.open(next.learning?.id)),
-            button('フリーファイトに戻る', exit)];
+          const resultActions = [button('フリーファイトに戻る', exit)];
           const won = next.winner == null ? null : next.winner === next.you;
           presenting = true;
           void presentFightResult(won, next.note)
@@ -3120,14 +3119,12 @@
     const [initial, catalog] = await Promise.all([connection.load(), MissionData.cards()]);
     await FightLandscape.ready('vg', () => leaveFight(lobby));
     cards = new Map(catalog.map(card => [card.cardId, card.image ? card : {...card, image:backImage, onlineNoArtwork:true}]));
-    MissionLearningView.setCards(cards);
     cards.set(connection.hidden, {cardId:connection.hidden, name:'裏向きのカード', image:backImage});
     const format = LearnFormats.get(initial.format);
     if (!format.useRideDeck) await hideRideDeckZone();
     mission = {title:'フリーファイト（能力あり）', freeFight:true, learnRules:format};
     battle = connection.board;
     onlineFight = connection;
-    document.querySelector('#learning-data').onclick = () => MissionLearningView.open(connection.state?.learning?.id);
     document.title = 'オンラインフリーファイト | ヴァンガード';
     board.setAttribute('aria-label', 'オンラインフリーファイトの盤面');
     board.hidden = false;
@@ -3395,7 +3392,7 @@
       try { resetDemo(abilityDemo.request); }
       catch (error) { report(error.message); }
     }
-    for (const item of document.querySelectorAll('#learning-data, #help, #return, #fullscreen, .notice > span')) item.hidden = true;
+    for (const item of document.querySelectorAll('#help, #return, #fullscreen, .notice > span')) item.hidden = true;
     document.querySelector('#ability-demo-controls').hidden = false;
     run.onclick = runDemo;
     reset.onclick = zone.onchange = turn.onchange = resetFromControls;
@@ -3438,7 +3435,6 @@
         rules.useRideDeck ? null : hideRideDeckZone()
       ]);
       cards = new Map(catalog.map(card => [card.cardId, card]));
-      MissionLearningView.setCards(cards);
       mission = {id:'free-npc', freeFight:true, learnRules:rules, ...selection};
       board.setAttribute('aria-label', 'フリーファイトの盤面');
       setOpponentHud(mission.character, LearnFight.portrait(mission.character));

@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const {spawn} = require('node:child_process');
 const {once} = require('node:events');
 const {readFileSync} = require('node:fs');
+const {get} = require('node:http');
 const {resolve} = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
@@ -272,11 +273,32 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   const npcArena = await fetch(base + '/VGミッションファイト/VG-mission.html?free=npc').then(response => response.text());
   assert.equal(arena, npcArena);
   for (const page of [lobby, arena]) {
-    assert.match(page, /id="learning-data"/);
-    assert.match(page, /src="mission-learning-view\.js(?:\?[^"]*)?"/);
-    assert.match(page, /src="mission-learning-judgments\.js(?:\?[^"]*)?"/);
-    assert.match(page, /href="mission-learning\.css(?:\?[^"]*)?"/);
+    assert.doesNotMatch(page, /id="learning-data"|learning-(?:view|judgments)\.js|mission-learning\.css/);
   }
+  const development = base + '/登録・開発/';
+  async function requestPublicHost(url) {
+    const response = await new Promise((resolve, reject) => {
+      get(new URL(url), {headers:{Host:'public.example'}}, resolve).on('error', reject);
+    });
+    response.setEncoding('utf8');
+    let body = '';
+    for await (const chunk of response) body += chunk;
+    return {body, status:response.statusCode};
+  }
+  const developmentIndex = await fetch(development + 'index.html').then(response => response.text());
+  assert.match(developmentIndex, /href="登録・開発\/learning-history"/);
+  const panel = await fetch(development + 'learning-history');
+  assert.equal(panel.status, 200);
+  assert.equal(panel.headers.get('Cache-Control'), 'no-store');
+  assert.match(await panel.text(), /id="learning-data"/);
+  for (const file of ['view.js', 'judgments.js', 'style.css']) {
+    assert.equal((await fetch(development + 'learning-history/' + file)).status, 200);
+    assert.equal((await requestPublicHost(development + 'learning-history/' + file)).status, 404);
+  }
+  const publicIndex = await requestPublicHost(development + 'index.html');
+  assert.doesNotMatch(publicIndex.body, /href="登録・開発\/learning-history"/);
+  assert.equal((await requestPublicHost(development + 'learning-history')).status, 404);
+  assert.equal((await fetch(base + '/free-fight-development/learning.css')).status, 404);
   const learnArena = await fetch(base + '/VGミッションファイト/VG-mission.html?learn=D').then(response => response.text());
   assert.equal(arena, learnArena);
   assert.match(arena, /id="field"/);
@@ -535,7 +557,7 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   assert.deepEqual((await request(guardHost.code, {token:guardSeats[attacker].token})).presentation.slice(lastAttack), block);
   assert.equal(fight.learning, undefined);
   assert.doesNotMatch(JSON.stringify(fight), /デッキ確認/);
-  assert.deepEqual((await request('learning')).records, []);
+  assert.deepEqual(await request('learning'), {version:4, recordIds:[], model:{}});
 
   const beforeEnd = Date.now();
   const ended = await guardAction(defender, fight.version, {type:'concede'});
@@ -559,9 +581,11 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   assert.deepEqual((await request(guardHost.code)).learning, undefined);
 
   const feed = await request('learning');
-  assert.deepEqual(feed.records.map(record => record.id), [ended.learning.id, won.id]);
-  assert.ok(feed.records.every(record => record.steps.every(step => !['ability', 'abilityCost'].includes(step.kind))));
-  assert.ok(feed.records.every(record => !Object.hasOwn(record, 'match')));
+  assert.equal(feed.version, 4);
+  assert.deepEqual(feed.recordIds, [ended.learning.id, won.id].sort());
+  assert.ok(Object.keys(feed.model).some(key => key.startsWith('attack|')));
+  assert.ok(Object.keys(feed.model).every(key => !/^ability(?:Cost)?\|/.test(key)));
+  assert.doesNotMatch(JSON.stringify(feed), /"steps"|"won"|"match"/);
   assert.doesNotMatch(JSON.stringify(feed), /ガード確認|デッキ確認|Bearer|ルーム/);
 
   const abandoned = await action(second, board.version, {type:'leave'});
@@ -590,7 +614,7 @@ test('オンラインの判断をNPCの選択に反映し、同じ試合の個�
   learning.observe(state, cards, 'attack', candidates[1].key, 'player');
   const record = {id:'online-test-online-0', won:false, steps:structuredClone(state.learningSteps), mode:'online'};
   const match = {finishedAt:2000, player:{name:'対戦名A', deckName:'デッキA'}, opponent:{name:'対戦名B', deckName:'デッキB'}};
-  learning.useShared({version:3, records:[record]});
+  learning.useShared(learning.publicSummary([record]));
   assert.equal(choose(learning), 'attack');
   assert.equal(learning.history().length, 0);
   const cost = {...record.steps[0], kind:'abilityCost', action:'cost-card'};

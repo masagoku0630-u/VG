@@ -1,4 +1,5 @@
 import FreeFightJanken from './VGミッションファイト/free-fight-janken-rules.js';
+import MissionLearning from './VGミッションファイト/mission-learning.js';
 
 const front = ['frontLeft', 'vanguard', 'frontRight'];
 const rear = ['frontLeft', 'frontRight', 'backLeft', 'backCenter', 'backRight'];
@@ -7,7 +8,6 @@ const zones = ['deck', 'hand', 'ride', 'g', 'crest', ...circles, 'guardian', 'da
 const phases = ['ride', 'main', 'battle', 'end'];
 const passcodeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const passcodePattern = '[A-HJ-NP-Z2-9]{8}';
-const publicLearningKinds = new Set(['attack', 'call', 'ride', 'rideCost', 'move', 'trigger']);
 
 export class RequestError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -418,7 +418,7 @@ async function saveSharedLearning(store, room) {
   if (!room.automatic?.learning || !store.saveLearning) return;
   const records = room.automatic.learning.map(record => ({
     ...record,
-    steps:record.steps.filter(step => !step.kind || (publicLearningKinds.has(step.kind) && step.action !== 'skip'))
+    steps:record.steps.filter(MissionLearning.isPublicStep)
   }));
   try { await store.saveLearning(records[0].id, room.automatic.learningAt, records); }
   catch (error) { console.warn('対戦の学習データを共有できませんでした。', error); }
@@ -428,7 +428,7 @@ export async function fightRequest(request, route, store, abilities) {
   const {method, headers, signal} = request;
   if (method === 'GET' && route === 'health') return json({online:true});
   if (method === 'GET' && route === 'learning') {
-    return json({version:3, records:(await store.recentLearning?.() || []).flat()});
+    return json(MissionLearning.publicSummary((await store.recentLearning?.() || []).flat()));
   }
   const data = method === 'POST' ? await readBody(request) : {};
   if (method === 'POST' && route === 'create') {

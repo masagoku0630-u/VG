@@ -13,11 +13,6 @@
   let working = false, available = !online, unavailable = [], deckError = '';
   let intent = '', requestedCode = '';
 
-  function useDecks(data) {
-    ({decks, unavailable} = data);
-    MissionLearningView.setCards(data.cards);
-  }
-
   $('mode-' + (online ? 'online' : 'npc')).setAttribute('aria-current', 'page');
   $('setup-title').textContent = online ? 'オンライン対戦の準備' : 'NPC対戦の準備';
   $('npc-options').hidden = online;
@@ -180,7 +175,7 @@
     if (!input.files[0]) return;
     try {
       await VGDeckStore.importFile(input.files[0]);
-      useDecks(await FreeFightDecks.load());
+      ({decks, unavailable} = await FreeFightDecks.load());
       update();
       status.textContent = 'デッキをこのブラウザに取り込みました。';
     } catch (error) {
@@ -196,7 +191,7 @@
       online ? request('health', {signal:AbortSignal.timeout(5000)}) : null
     ]);
     available = !online || service.status === 'fulfilled' && service.value.online === true;
-    if (data.status === 'fulfilled') useDecks(data.value);
+    if (data.status === 'fulfilled') ({decks, unavailable} = data.value);
     else {
       deckError = data.reason.message;
       status.textContent = 'デッキを読み込めませんでした。' + deckError;

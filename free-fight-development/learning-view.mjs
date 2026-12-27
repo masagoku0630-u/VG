@@ -171,10 +171,16 @@ const MissionLearningView = (() => {
       message.textContent = `読み込めませんでした：${error.message}`;
     }
   };
-  document.querySelector('#learning-data').onclick = () => open();
   function setCards(catalog) {
     cards = catalog;
     if (dialog.open && selection != null) renderReview();
   }
   return {open, setCards};
 })();
+
+const learningButton = document.querySelector('#learning-data');
+learningButton.onclick = () => MissionLearningView.open();
+void MissionData.cards().then(catalog => {
+  MissionLearningView.setCards(new Map(catalog.map(card => [card.cardId, card])));
+}).catch(() => {});
+learningButton.click();
