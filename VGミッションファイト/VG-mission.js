@@ -394,7 +394,12 @@
     const opponentWon = MissionLearning.opponentWon(state.result);
     if (opponentWon !== null) {
       const mode = training ? 'practice' : mission?.freeFight ? 'npc' : mission?.learn ? 'learn' : 'mission';
-      void MissionLearning.complete(state.learningId, state.learningSteps, opponentWon, mode)
+      const match = mode === 'npc' ? {
+        finishedAt:Date.now(),
+        player:{deckName:mission.learningDecks?.player},
+        opponent:{name:mission.character, deckName:mission.learningDecks?.opponent}
+      } : undefined;
+      void MissionLearning.complete(state.learningId, state.learningSteps, opponentWon, mode, match)
         .catch(error => console.warn('NPCの学習データを記録できませんでした。', error));
     }
     render();
@@ -402,7 +407,8 @@
       const won = opponentWon === false;
       await presentFightResult(won);
       show(won ? '勝利' : '敗北', state.result === 'ミッションクリア！' ? '相手に6ダメージを与えました。' : state.result,
-        null, [button('もう一度ファイト', () => begin(false, false)), button('フリーファイトに戻る', returnToMissionButton)]);
+        null, [button('もう一度ファイト', () => begin(false, false)), button('NPCの学習データ', MissionLearningView.open),
+          button('フリーファイトに戻る', returnToMissionButton)]);
       return;
     }
     const result = state.result === '相手の山札切れ' ? '相手の山札切れ（6ダメージの目標は未達成）' : state.result;
@@ -1504,35 +1510,6 @@
       field.append(target);
     }
   }
-  document.querySelector('#learning-data').onclick=()=>{
-    function openStatus(extra=''){
-      const stats=MissionLearning.stats();
-      show('NPCの学習データ',
-        '完了した対戦 '+stats.matches+'件（オンライン '+stats.online+'件）／判断の記録 '+stats.decisions+'件／学習した状況 '+stats.situations+'種類\n'
-        +'アタック・ガード・コール・ライド・コスト・対応済み能力などの選択を、対戦結果から更新します。\n'
-        +'共有オンライン対戦を '+stats.sharedMatches+'件参照しています。投了は対戦結果として扱います。\n'
-        +(stats.storageError || '自分の対戦記録はブラウザに自動保存します。')+'\n'+extra,null,[
-        button('JSONを書き出す',()=>{
-          const blob=new Blob([JSON.stringify(MissionLearning.exportData(),null,2)],{type:'application/json'});
-          const url=URL.createObjectURL(blob), link=document.createElement('a');
-          link.href=url;link.download='VG-fight-learning.json';link.click();
-          setTimeout(()=>URL.revokeObjectURL(url),1000);
-        }),
-        button('JSONを読み込む',()=>input.click())
-      ]);
-    }
-    const input=document.createElement('input');
-    input.type='file';input.accept='.json,application/json';
-    input.onchange=async()=>{
-      const file=input.files[0];if(!file) return;
-      try{
-        if(file.size>20*1024*1024) throw Error('20MB以内のJSONを選んでください。');
-        const count=await MissionLearning.importData(JSON.parse(await file.text()));
-        openStatus(count+'件を追加しました。同じ対戦の重複は除外しました。');
-      }catch(error){openStatus('読み込めませんでした：'+error.message);}
-    };
-    openStatus();
-  };
   function help() {
     const buttons = cards && (mission || practiceSource) ? [button('練習盤面で試す',()=>begin(true))] : [];
     if (ready()) buttons.unshift(button('設定した盤面で開始',()=>begin(false)));
@@ -3048,8 +3025,8 @@
 
     function onlineUpdate(next) {
       if (next.stage === 'ended' && next.learning?.mode === 'online') {
-        const {id, steps, won, mode} = next.learning;
-        void MissionLearning.complete(id,steps,won,mode)
+        const {id, steps, won, mode, match} = next.learning;
+        void MissionLearning.complete(id,steps,won,mode,match)
           .catch(error => console.warn('オンライン対戦の学習データを記録できませんでした。', error));
       }
       if (presenting) return;
@@ -3107,11 +3084,11 @@
           guard = null;
         }
         if (previous?.stage !== 'ended') {
-          const backToLobby = [button('フリーファイトに戻る', exit)];
+          const resultActions = [button('NPCの学習データ', MissionLearningView.open), button('フリーファイトに戻る', exit)];
           const won = next.winner == null ? null : next.winner === next.you;
           presenting = true;
           void presentFightResult(won, next.note)
-            .then(() => show(won === null ? 'ルーム終了' : won ? '勝利' : '敗北', next.note, null, backToLobby))
+            .then(() => show(won === null ? 'ルーム終了' : won ? '勝利' : '敗北', next.note, null, resultActions))
             .finally(() => { presenting = false; });
         }
       } else {
@@ -3163,7 +3140,6 @@
         status('選択したパスコードをコピーして相手に伝えてください。');
       }
     };
-    document.querySelector('#learning-data').hidden = true;
     const back = document.querySelector('#return');
     back.href = lobby;
     back.textContent = 'ルームから退出';

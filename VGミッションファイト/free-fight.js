@@ -134,7 +134,8 @@
     if (!player || !opponent) return;
     sessionStorage.setItem(FreeFightDecks.sessionKey, JSON.stringify({
       format:format.value, player:player.board, opponent:opponent.board,
-      character:opponent.character || 'NPC'
+      character:opponent.character || 'NPC',
+      learningDecks:{player:player.name, opponent:opponent.name}
     }));
     location.assign('VG-mission.html?free=npc');
   };

@@ -61,12 +61,23 @@ function makeSeat(room, name, deck) {
   piles.ride = deck.ride.map(id => card(id, true));
   piles.g = deck.g.map(id => card(id, true));
   piles.vanguard = [card(deck.starter, true)];
-  return {token, name, piles, ready:false, energy:0};
+  const deckName = typeof deck.name === 'string' ? deck.name : undefined;
+  return {token, name, deckName, piles, ready:false, energy:0};
 }
 
 // 更新前からある対戦では、すでに確定した先攻を引き継ぐ。
 function jankenFirst(game) {
   return game?.first === undefined ? game?.result?.winner ?? null : game.first;
+}
+
+function learningForSeat(room, seatIndex) {
+  const record = room.automatic?.learning?.[seatIndex];
+  if (!record || room.stage !== 'ended') return;
+  const participant = ({name, deckName}) => ({name, deckName});
+  return {...record, match:{
+    finishedAt:room.automatic.learningAt,
+    player:participant(room.seats[seatIndex]), opponent:participant(room.seats[1 - seatIndex])
+  }};
 }
 
 function view(room, seatIndex) {
@@ -78,7 +89,7 @@ function view(room, seatIndex) {
     turn:room.turn, turnNumber:room.turnNumber, phase:room.phase, attack:room.attack,
     winner:room.winner, note:room.note, chat:room.chat,
     abilities:!!room.automatic,
-    learning:room.stage === 'ended' ? room.automatic?.learning?.[seatIndex] : undefined,
+    learning:learningForSeat(room, seatIndex),
     janken:game ? {round:game.round, submitted:!!game.choices[seatIndex], result:game.result, first:jankenFirst(game)} : null,
     waitingFor:pending?.prompt.index ?? null,
     prompt:pending?.prompt.index === seatIndex ? pending.prompt : null,

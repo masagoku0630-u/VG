@@ -31,6 +31,13 @@ const MissionLearning = (() => {
     if (![1, 2, 3].includes(data?.version) || !Array.isArray(data.records)) throw Error('対応する対戦学習JSONではありません。');
     for (const r of data.records) {
       if (typeof r?.id !== 'string' || !r.id || r.id.length > 100 || typeof r.won !== 'boolean' || !Array.isArray(r.steps) || r.steps.length > maxSteps) throw Error('対戦記録の形式が不正です。');
+      if (r.match != null) {
+        const {finishedAt, player, opponent} = r.match;
+        const participant = side => side && typeof side === 'object' && !Array.isArray(side) && ['name', 'deckName'].every(key =>
+          side[key] === undefined || typeof side[key] === 'string');
+        if (!Number.isInteger(finishedAt) || finishedAt <= 0 || finishedAt > 8.64e15 ||
+            !participant(player) || !participant(opponent)) throw Error('対戦履歴の形式が不正です。');
+      }
       for (const s of r.steps) {
         if (!s || typeof s !== 'object') throw Error('判断の記録が不正です。');
         if (s.actor != null && !['player', 'opponent'].includes(s.actor)) throw Error('判断者の形式が不正です。');
@@ -189,9 +196,9 @@ const MissionLearning = (() => {
     append(state, {kind, situation, action:choice.key.slice(0,250), actor:'opponent'});
     return choice.value;
   }
-  async function complete(id, steps, won, mode) {
+  async function complete(id, steps, won, mode, match) {
     if (records.some(r => r.id === id)) return;
-    const [record] = validate({version:3, records:[{id, won, steps:steps.slice(0,maxSteps), mode}]});
+    const [record] = validate({version:3, records:[{id, won, steps:steps.slice(0,maxSteps), mode, match}]});
     records.push(structuredClone(record));
     rebuild(); await persist();
   }
@@ -203,15 +210,27 @@ const MissionLearning = (() => {
     records.push(...structuredClone(additions)); rebuild(); await persist(); return additions.length;
   }
   function exportData() { return { version: 3, records, model }; }
+  const matchId = record => record.mode === 'online' ? record.id.replace(/-online-[01]$/, '') : record.id;
+  function history() {
+    const matches = new Map();
+    for (const record of records) {
+      if (!['npc', 'online'].includes(record.mode)) continue;
+      const id = matchId(record);
+      const entry = matches.get(id) || {mode:record.mode, decisions:0};
+      entry.match ??= record.match;
+      entry.decisions += record.steps.length;
+      matches.set(id, entry);
+    }
+    return [...matches.values()].reverse().sort((a, b) => (b.match?.finishedAt || 0) - (a.match?.finishedAt || 0));
+  }
   function stats() {
-    const matchCount = list => new Set(list.map(record => record.mode === 'online' ?
-      record.id.replace(/-online-[01]$/, '') : record.id)).size;
+    const matchCount = list => new Set(list.map(matchId)).size;
     return {
       matches:matchCount(records), online:matchCount(records.filter(record => record.mode === 'online')),
       sharedMatches:matchCount(shared),
       decisions:records.reduce((n, r) => n + r.steps.length, 0), situations:Object.keys(model).length, storageError
     };
   }
-  return { choose, action, observe, guard, abilityKey, skillChoiceKey, opponentWon, complete, importData, exportData, stats, refresh, useShared };
+  return { choose, action, observe, guard, abilityKey, skillChoiceKey, opponentWon, complete, importData, exportData, history, stats, refresh, useShared };
 })();
 if (typeof module !== 'undefined') module.exports = MissionLearning;
