@@ -23,6 +23,7 @@ const MissionLearningView = (() => {
   const message = dialog.querySelector('#learning-message');
   const input = dialog.querySelector('input');
   const dates = new Intl.DateTimeFormat('ja-JP', {dateStyle:'medium', timeStyle:'medium'});
+  let preferredId;
 
   function renderStats() {
     const {matches, online, sharedMatches, decisions, situations, storageError} = MissionLearning.stats();
@@ -32,7 +33,7 @@ const MissionLearningView = (() => {
       (storageError || '自分の対戦記録はこのブラウザに保存します。');
   }
 
-  function renderMatch({mode, decisions, match}) {
+  function renderMatch({mode, decisions, match, bothSeats}) {
     const row = document.createElement('li');
     const summary = document.createElement('h4');
     const when = document.createElement(match ? 'time' : 'span');
@@ -43,11 +44,13 @@ const MissionLearningView = (() => {
       when.textContent = dates.format(match.finishedAt);
     } else when.textContent = '終了日時の記録なし';
     const details = document.createElement('dl');
+    const player = bothSeats ? 'プレイヤー1' : '自分';
+    const opponent = bothSeats ? 'プレイヤー2' : '相手';
     const fields = [
-      ['自分のプレイヤー名', online ? match?.player.name : undefined],
-      ['自分のデッキ', match?.player.deckName],
-      ['相手のプレイヤー名', match?.opponent.name],
-      ['相手のデッキ', match?.opponent.deckName],
+      [bothSeats ? 'プレイヤー1の名前' : '自分のプレイヤー名', match?.player.name],
+      [player + 'のデッキ', match?.player.deckName],
+      [bothSeats ? 'プレイヤー2の名前' : '相手のプレイヤー名', match?.opponent.name],
+      [opponent + 'のデッキ', match?.opponent.deckName],
       ['記録した判断', `${decisions}件`]
     ];
     for (const [label, value] of online ? fields : fields.slice(1)) {
@@ -62,12 +65,13 @@ const MissionLearningView = (() => {
 
   function render() {
     renderStats();
-    const history = MissionLearning.history();
+    const history = MissionLearning.history(preferredId);
     dialog.querySelector('#learning-empty').hidden = history.length > 0;
     list.replaceChildren(...history.map(renderMatch));
   }
 
-  function open() {
+  function open(recordId) {
+    preferredId = recordId;
     message.textContent = '';
     render();
     dialog.showModal();
@@ -99,6 +103,6 @@ const MissionLearningView = (() => {
       message.textContent = `読み込めませんでした：${error.message}`;
     }
   };
-  document.querySelector('#learning-data').onclick = open;
+  document.querySelector('#learning-data').onclick = () => open();
   return {open};
 })();

@@ -211,17 +211,22 @@ const MissionLearning = (() => {
   }
   function exportData() { return { version: 3, records, model }; }
   const matchId = record => record.mode === 'online' ? record.id.replace(/-online-[01]$/, '') : record.id;
-  function history() {
+  function history(preferredId) {
     const matches = new Map();
     for (const record of records) {
       if (!['npc', 'online'].includes(record.mode)) continue;
       const id = matchId(record);
-      const entry = matches.get(id) || {mode:record.mode, decisions:0};
-      entry.match ??= record.match;
-      entry.decisions += record.steps.length;
-      matches.set(id, entry);
+      const group = matches.get(id) || [];
+      group.push(record);
+      matches.set(id, group);
     }
-    return [...matches.values()].reverse().sort((a, b) => (b.match?.finishedAt || 0) - (a.match?.finishedAt || 0));
+    return [...matches.values()].reverse().map(group => {
+      const preferred = group.find(record => record.id === preferredId && record.match);
+      const firstSeat = group.find(record => record.id.endsWith('-online-0') && record.match);
+      const match = (preferred || firstSeat || group.find(record => record.match))?.match;
+      return {mode:group[0].mode, match, bothSeats:group.length > 1 && !preferred,
+        decisions:group.reduce((count, record) => count + record.steps.length, 0)};
+    }).sort((a, b) => (b.match?.finishedAt || 0) - (a.match?.finishedAt || 0));
   }
   function stats() {
     const matchCount = list => new Set(list.map(matchId)).size;

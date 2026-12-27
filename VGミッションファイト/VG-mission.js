@@ -407,7 +407,7 @@
       const won = opponentWon === false;
       await presentFightResult(won);
       show(won ? '勝利' : '敗北', state.result === 'ミッションクリア！' ? '相手に6ダメージを与えました。' : state.result,
-        null, [button('もう一度ファイト', () => begin(false, false)), button('NPCの学習データ', MissionLearningView.open),
+        null, [button('もう一度ファイト', () => begin(false, false)), button('NPCの学習データ', () => MissionLearningView.open()),
           button('フリーファイトに戻る', returnToMissionButton)]);
       return;
     }
@@ -3084,7 +3084,8 @@
           guard = null;
         }
         if (previous?.stage !== 'ended') {
-          const resultActions = [button('NPCの学習データ', MissionLearningView.open), button('フリーファイトに戻る', exit)];
+          const resultActions = [button('NPCの学習データ', () => MissionLearningView.open(next.learning?.id)),
+            button('フリーファイトに戻る', exit)];
           const won = next.winner == null ? null : next.winner === next.you;
           presenting = true;
           void presentFightResult(won, next.note)
@@ -3125,6 +3126,7 @@
     mission = {title:'フリーファイト（能力あり）', freeFight:true, learnRules:format};
     battle = connection.board;
     onlineFight = connection;
+    document.querySelector('#learning-data').onclick = () => MissionLearningView.open(connection.state?.learning?.id);
     document.title = 'オンラインフリーファイト | ヴァンガード';
     board.setAttribute('aria-label', 'オンラインフリーファイトの盤面');
     board.hidden = false;

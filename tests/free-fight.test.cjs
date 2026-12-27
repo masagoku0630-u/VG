@@ -273,7 +273,7 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   assert.equal(arena, npcArena);
   for (const page of [lobby, arena]) {
     assert.match(page, /id="learning-data"/);
-    assert.match(page, /src="mission-learning-view\.js"/);
+    assert.match(page, /src="mission-learning-view\.js(?:\?[^"]*)?"/);
     assert.match(page, /href="mission-learning\.css"/);
   }
   const learnArena = await fetch(base + '/VGミッションファイト/VG-mission.html?learn=D').then(response => response.text());
@@ -597,14 +597,20 @@ test('オンラインの判断をNPCの選択に反映し、同じ試合の個�
   const model = Object.values(learning.exportData().model)[0];
   assert.equal(model[candidates[1].key].count, 1);
   assert.equal(model[candidates[1].key].total, 1);
-  await learning.complete('online-test-online-1', [], false, 'online');
+  const guestMatch = {finishedAt:match.finishedAt, player:match.opponent, opponent:match.player};
+  await learning.complete('online-test-online-1', [], false, 'online', guestMatch);
   assert.equal(browser().stats().matches, 1);
   assert.equal(browser().stats().online, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(browser().history(record.id)[0].match)), match);
+  const guestHistory = browser().history('online-test-online-1')[0];
+  assert.equal(guestHistory.bothSeats, false);
+  assert.deepEqual(JSON.parse(JSON.stringify(guestHistory.match)), guestMatch);
   const npc = {finishedAt:1000, player:{deckName:'自分のデッキ'}, opponent:{name:'NPC', deckName:'NPCのデッキ'}};
   await learning.complete('npc-test', [], true, 'npc', npc);
   assert.equal(await learning.importData({version:2, records:[{id:'old-npc', won:false, steps:[], mode:'npc'}]}), 1);
   assert.deepEqual(JSON.parse(JSON.stringify(browser().history())), [
-    {mode:'online', decisions:1, match}, {mode:'npc', decisions:0, match:npc}, {mode:'npc', decisions:0}
+    {mode:'online', decisions:1, match, bothSeats:true}, {mode:'npc', decisions:0, match:npc, bothSeats:false},
+    {mode:'npc', decisions:0, bothSeats:false}
   ]);
   assert.deepEqual(JSON.parse(JSON.stringify(browser().exportData())).records[0].match, match);
   assert.equal(await learning.importData(JSON.parse(JSON.stringify(learning.exportData()))), 0);
