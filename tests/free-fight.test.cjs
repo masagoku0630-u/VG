@@ -274,7 +274,8 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   for (const page of [lobby, arena]) {
     assert.match(page, /id="learning-data"/);
     assert.match(page, /src="mission-learning-view\.js(?:\?[^"]*)?"/);
-    assert.match(page, /href="mission-learning\.css"/);
+    assert.match(page, /src="mission-learning-judgments\.js(?:\?[^"]*)?"/);
+    assert.match(page, /href="mission-learning\.css(?:\?[^"]*)?"/);
   }
   const learnArena = await fetch(base + '/VGミッションファイト/VG-mission.html?learn=D').then(response => response.text());
   assert.equal(arena, learnArena);
@@ -587,16 +588,21 @@ test('オンラインの判断をNPCの選択に反映し、同じ試合の個�
   assert.equal(choose(learning), 'boost');
   state.learningSteps = [];
   learning.observe(state, cards, 'attack', candidates[1].key, 'player');
-  const record = {id:'online-test-online-0', won:false, steps:state.learningSteps, mode:'online'};
+  const record = {id:'online-test-online-0', won:false, steps:structuredClone(state.learningSteps), mode:'online'};
   const match = {finishedAt:2000, player:{name:'対戦名A', deckName:'デッキA'}, opponent:{name:'対戦名B', deckName:'デッキB'}};
   learning.useShared({version:3, records:[record]});
   assert.equal(choose(learning), 'attack');
   assert.equal(learning.history().length, 0);
-  await learning.complete(record.id, [record.steps[0]], record.won, record.mode, match);
+  const cost = {...record.steps[0], kind:'abilityCost', action:'cost-card'};
+  await learning.complete(record.id, [...record.steps, cost], record.won, record.mode, match);
   await learning.complete(record.id, [record.steps[0]], record.won, record.mode, match);
   const model = Object.values(learning.exportData().model)[0];
   assert.equal(model[candidates[1].key].count, 1);
   assert.equal(model[candidates[1].key].total, 1);
+  const detail = learning.matchDetails('online-test', record.id);
+  assert.equal(detail.judgments[0].sharedCount, 1);
+  assert.equal(detail.judgments[0].without.count, 0);
+  assert.equal(detail.judgments[1].sharedCount, 0);
   const guestMatch = {finishedAt:match.finishedAt, player:match.opponent, opponent:match.player};
   await learning.complete('online-test-online-1', [], false, 'online', guestMatch);
   assert.equal(browser().stats().matches, 1);
@@ -605,16 +611,45 @@ test('オンラインの判断をNPCの選択に反映し、同じ試合の個�
   const guestHistory = browser().history('online-test-online-1')[0];
   assert.equal(guestHistory.bothSeats, false);
   assert.deepEqual(JSON.parse(JSON.stringify(guestHistory.match)), guestMatch);
+  assert.equal(browser().matchDetails('online-test', 'online-test-online-1').judgments[0].samples[0].side, 'opponent');
   const npc = {finishedAt:1000, player:{deckName:'自分のデッキ'}, opponent:{name:'NPC', deckName:'NPCのデッキ'}};
   await learning.complete('npc-test', [], true, 'npc', npc);
   assert.equal(await learning.importData({version:2, records:[{id:'old-npc', won:false, steps:[], mode:'npc'}]}), 1);
   assert.deepEqual(JSON.parse(JSON.stringify(browser().history())), [
-    {mode:'online', decisions:1, match, bothSeats:true}, {mode:'npc', decisions:0, match:npc, bothSeats:false},
-    {mode:'npc', decisions:0, bothSeats:false}
+    {id:'online-test', mode:'online', decisions:2, match, bothSeats:true},
+    {id:'npc-test', mode:'npc', decisions:0, match:npc, bothSeats:false},
+    {id:'old-npc', mode:'npc', decisions:0, bothSeats:false}
   ]);
   assert.deepEqual(JSON.parse(JSON.stringify(browser().exportData())).records[0].match, match);
   assert.equal(await learning.importData(JSON.parse(JSON.stringify(learning.exportData()))), 0);
   assert.equal(learning.opponentWon('相手の山札切れ'), false);
   assert.equal(learning.opponentWon('山札切れで敗北'), true);
   assert.equal(learning.opponentWon('設定を確認してください'), null);
+});
+
+test('同じ条件のガードをまとめ、対戦分を除いた場合と含めた場合の評価を表示する', async () => {
+  const script = readFileSync(resolve(root, 'VGミッションファイト/mission-learning.js'), 'utf8');
+  const learning = vm.runInNewContext(script + '\nMissionLearning', {
+    structuredClone, localStorage:{getItem:() => null, setItem:() => {}}
+  });
+  const context = {target:'vanguard', damage:4, critical:1, drives:0,
+    attack:18000, defense:13000, hand:5, remaining:2, abilities:true};
+  const state = {};
+  learning.guard(state, 'opponent', context, 'minimum', 1, true);
+  await learning.complete('prior', state.learningSteps, false, 'npc');
+  state.learningSteps = [];
+  learning.guard(state, 'player', context, 'minimum', 2, true);
+  learning.guard(state, 'opponent', {...context, attack:20000, hand:4}, 'minimum', 1, false);
+  await learning.complete('observed', state.learningSteps, false, 'npc');
+  const {judgments:[guard, ...others]} = learning.matchDetails('observed');
+  assert.equal(others.length, 0);
+  assert.equal(guard.kind, 'guard');
+  assert.deepEqual(Array.from(guard.samples, ({side, won, blocked, spent}) => [side, won, blocked, spent]), [
+    ['player', true, true, 2], ['opponent', false, false, 1]
+  ]);
+  assert.ok(Math.abs(guard.points - (-0.36)) < 1e-9);
+  assert.equal(guard.without.count, 1);
+  assert.ok(Math.abs(guard.without.total - 0.24) < 1e-9);
+  assert.equal(guard.count, 3);
+  assert.equal(guard.total, Object.values(learning.exportData().model)[0].minimum.total);
 });

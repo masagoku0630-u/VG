@@ -16,14 +16,26 @@
 #learning-dialog h2 { margin: 0 0 .6rem; }
 #learning-dialog h3 { margin: 1rem 0 .4rem; font-size: 1rem; }
 #learning-stats { margin: 0; color: #c7dad1; font-size: .9rem; white-space: pre-line; }
-#learning-history { margin: 0; padding: 0; list-style: none; }
-#learning-history li { padding: .7rem 0; border-block-start: 1px solid #3c594b; }
+:is(#learning-history, #learning-judgments) { margin: 0; padding: 0; list-style: none; }
+:is(#learning-history, #learning-judgments) > li { padding: .7rem 0; border-block-start: 1px solid #3c594b; }
 #learning-history h4 { display: inline; margin: 0; font-size: 1rem; }
 #learning-history h4 + :is(time, span) { display: inline-block; padding-inline-start: .6rem; color: #c7dad1; font-size: .875rem; }
-#learning-history dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .18rem .7rem; margin: .35rem 0 0; font-size: .9rem; }
-#learning-history dt { color: #c7dad1; }
-#learning-history dd { margin: 0; overflow-wrap: anywhere; }
+#learning-dialog dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .18rem .7rem; margin: .35rem 0 0; font-size: .9rem; }
+#learning-dialog dt { color: #c7dad1; }
+#learning-dialog dd { margin: 0; overflow-wrap: anywhere; }
+#learning-review { padding-block-start: .55rem; }
+#learning-review h3 { margin-block-start: .65rem; }
+#learning-review p { margin: .35rem 0 .65rem; overflow-wrap: anywhere; }
+#learning-review-match { color: #cae9dd; }
+#learning-review-rules, #learning-review-shared, .learning-judgment-situation { font-size: .9rem; color: #c7dad1; }
+#learning-judgments h4 { margin: 0; color: #cae9dd; }
+.learning-judgment-action { font-weight: 700; }
+.learning-inspect { margin-block-start: .65rem; }
 #learning-message { margin: .6rem 0; }
 #learning-message:empty { display: none; }
 .learning-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: .45rem; margin-block-start: .75rem; }
-#learning-dialog .learning-actions button { padding: .45rem .7rem; color: inherit; background: #18362a; border: 1px solid #527366; border-radius: .4rem; }
+#learning-dialog button { padding: .45rem .7rem; color: inherit; background: #18362a; border: 1px solid #527366; border-radius: .4rem; font: inherit; }
+@media (max-width: 420px) {
+  #learning-judgments dl { grid-template-columns: 1fr; }
+  #learning-judgments dd + dt { margin-block-start: .25rem; }
+}

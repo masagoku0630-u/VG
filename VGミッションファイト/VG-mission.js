@@ -3120,6 +3120,7 @@
     const [initial, catalog] = await Promise.all([connection.load(), MissionData.cards()]);
     await FightLandscape.ready('vg', () => leaveFight(lobby));
     cards = new Map(catalog.map(card => [card.cardId, card.image ? card : {...card, image:backImage, onlineNoArtwork:true}]));
+    MissionLearningView.setCards(cards);
     cards.set(connection.hidden, {cardId:connection.hidden, name:'裏向きのカード', image:backImage});
     const format = LearnFormats.get(initial.format);
     if (!format.useRideDeck) await hideRideDeckZone();
@@ -3437,6 +3438,7 @@
         rules.useRideDeck ? null : hideRideDeckZone()
       ]);
       cards = new Map(catalog.map(card => [card.cardId, card]));
+      MissionLearningView.setCards(cards);
       mission = {id:'free-npc', freeFight:true, learnRules:rules, ...selection};
       board.setAttribute('aria-label', 'フリーファイトの盤面');
       setOpponentHud(mission.character, LearnFight.portrait(mission.character));

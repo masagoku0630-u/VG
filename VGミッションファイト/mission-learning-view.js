@@ -5,10 +5,19 @@ const MissionLearningView = (() => {
   dialog.innerHTML = `
     <h2 id="learning-title">NPCの学習データ</h2>
     <p id="learning-stats"></p>
-    <section aria-labelledby="learning-history-title">
+    <section id="learning-history-panel" aria-labelledby="learning-history-title">
       <h3 id="learning-history-title">フリーファイトの学習履歴</h3>
       <p id="learning-empty">NPC・オンライン対戦の記録がまだありません。</p>
       <ol id="learning-history" role="list"></ol>
+    </section>
+    <section id="learning-review" aria-labelledby="learning-review-title" hidden>
+      <button type="button" id="learning-back">学習履歴に戻る</button>
+      <h3 id="learning-review-title">判断とNPCへの反映</h3>
+      <p id="learning-review-match"></p>
+      <p id="learning-review-rules"></p>
+      <p id="learning-review-shared" hidden></p>
+      <ol id="learning-judgments" role="list"></ol>
+      <button type="button" id="learning-more" hidden>さらに表示</button>
     </section>
     <p id="learning-message" role="status"></p>
     <div class="learning-actions">
@@ -20,10 +29,16 @@ const MissionLearningView = (() => {
   document.body.append(dialog);
 
   const list = dialog.querySelector('#learning-history');
+  const historyPanel = dialog.querySelector('#learning-history-panel');
+  const review = dialog.querySelector('#learning-review');
+  const reviewList = dialog.querySelector('#learning-judgments');
+  const reviewBack = dialog.querySelector('#learning-back');
+  const more = dialog.querySelector('#learning-more');
   const message = dialog.querySelector('#learning-message');
   const input = dialog.querySelector('input');
   const dates = new Intl.DateTimeFormat('ja-JP', {dateStyle:'medium', timeStyle:'medium'});
-  let preferredId;
+  const pageSize = 24;
+  let preferredId, selection, cards, visibleCount = pageSize, sharedStatus = 'loading';
 
   function renderStats() {
     const {matches, online, sharedMatches, decisions, situations, storageError} = MissionLearning.stats();
@@ -33,7 +48,7 @@ const MissionLearningView = (() => {
       (storageError || '自分の対戦記録はこのブラウザに保存します。');
   }
 
-  function renderMatch({mode, decisions, match, bothSeats}) {
+  function renderMatch({id, mode, decisions, match, bothSeats}) {
     const row = document.createElement('li');
     const summary = document.createElement('h4');
     const when = document.createElement(match ? 'time' : 'span');
@@ -59,8 +74,42 @@ const MissionLearningView = (() => {
       description.textContent = value || '記録なし';
       details.append(term, description);
     }
-    row.append(summary, when, details);
+    const inspect = document.createElement('button');
+    inspect.type = 'button';
+    inspect.className = 'learning-inspect';
+    inspect.dataset.matchId = id;
+    inspect.textContent = '判断とNPCへの反映を見る';
+    inspect.onclick = () => {
+      selection = id;
+      visibleCount = pageSize;
+      renderReview();
+      review.scrollTop = 0;
+      reviewBack.focus();
+    };
+    row.append(summary, when, details, inspect);
     return row;
+  }
+
+  function renderReview() {
+    const details = selection == null ? undefined : MissionLearning.matchDetails(selection, preferredId);
+    review.hidden = !details;
+    historyPanel.hidden = !!details;
+    if (!details) return;
+    const {mode, match, bothSeats, judgments} = details;
+    const online = mode === 'online';
+    const kind = online ? 'オンラインファイト' : 'NPCファイト';
+    dialog.querySelector('#learning-review-match').textContent = [kind, match && dates.format(match.finishedAt)].filter(Boolean).join('　');
+    dialog.querySelector('#learning-review-rules').textContent = judgments.length ?
+      `同じ学習条件で選ばれた同じ行動をまとめています。NPCは次の対戦で、同じ条件の場面で選べる候補を比べます。基本評価を${MissionLearning.priorWeight}件分として、現在の記録の評価点と平均します。アタックなどは判断した側の勝敗、ガードは防げたか、使った枚数、勝敗などで評価します。実際の選択には盤面に応じた補正や探索も影響します。` :
+      'この対戦で記録された判断はありません。';
+    const shared = dialog.querySelector('#learning-review-shared');
+    shared.hidden = !online || !judgments.length;
+    shared.textContent = sharedStatus === 'loaded' ?
+      'オンライン共有の件数は、直近の共有データに含まれる、この履歴の判断数です。別の公開サイトでNPC戦を開く場合は、共有された判断が利用されます。' :
+      sharedStatus === 'loading' ? 'オンライン共有の反映状況を確認しています。' : 'オンライン共有の反映状況を取得できませんでした。';
+    reviewList.replaceChildren(...judgments.slice(0, visibleCount).map(judgment =>
+      MissionLearningJudgments.render(judgment, {mode, bothSeats, cards, sharedStatus})));
+    more.hidden = judgments.length <= visibleCount;
   }
 
   function render() {
@@ -68,17 +117,36 @@ const MissionLearningView = (() => {
     const history = MissionLearning.history(preferredId);
     dialog.querySelector('#learning-empty').hidden = history.length > 0;
     list.replaceChildren(...history.map(renderMatch));
+    renderReview();
   }
 
   function open(recordId) {
     preferredId = recordId;
+    selection = undefined;
+    sharedStatus = 'loading';
     message.textContent = '';
     render();
     dialog.showModal();
     void MissionLearning.refresh().then(() => { if (dialog.open) render(); });
     void FreeFightConnection.request('learning', {signal:AbortSignal.timeout(3000)})
-      .then(MissionLearning.useShared).then(renderStats).catch(() => {});
+      .then(MissionLearning.useShared).then(() => { sharedStatus = 'loaded'; }, () => { sharedStatus = 'failed'; })
+      .then(() => { if (dialog.open) { renderStats(); renderReview(); } });
   }
+
+  reviewBack.onclick = () => {
+    const id = selection;
+    selection = undefined;
+    renderReview();
+    list.querySelector(`button[data-match-id="${CSS.escape(id)}"]`)?.focus();
+  };
+  more.onclick = () => {
+    const previousCount = visibleCount;
+    visibleCount += pageSize;
+    renderReview();
+    const next = reviewList.children[previousCount];
+    next.tabIndex = -1;
+    next.focus();
+  };
 
   dialog.querySelector('#learning-export').onclick = () => {
     const blob = new Blob([JSON.stringify(MissionLearning.exportData(), null, 2)], {type:'application/json'});
@@ -104,5 +172,9 @@ const MissionLearningView = (() => {
     }
   };
   document.querySelector('#learning-data').onclick = () => open();
-  return {open};
+  function setCards(catalog) {
+    cards = catalog;
+    if (dialog.open && selection != null) renderReview();
+  }
+  return {open, setCards};
 })();

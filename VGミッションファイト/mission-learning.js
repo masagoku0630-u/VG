@@ -2,6 +2,7 @@
 const MissionLearning = (() => {
   const storageKey = 'vanguard.fightLearning.v1';
   const maxSteps = 2000;
+  const priorWeight = 8;
   const actionKinds = ['attack', 'call', 'ride', 'rideCost', 'order', 'move', 'ability', 'abilityCost', 'trigger', 'heal', 'feather'];
   const modes = ['take', 'minimum', 'reserve'];
   let records = [], shared = [], model = Object.create(null), storageError = '';
@@ -14,17 +15,30 @@ const MissionLearning = (() => {
     const urgency = step.context.target === 'vanguard' ? 0.18 + step.context.damage * 0.12 : 0.25;
     return (step.blocked ? urgency : -urgency) - step.spent * 0.12 + (won ? 0.3 : -0.3);
   }
+  function evaluation(record, step) {
+    const won = step.actor === 'player' ? !record.won : record.won;
+    return {
+      situation:step.kind ? step.situation : contextKey(step.context),
+      kind:step.kind || 'guard', option:step.kind ? step.action : step.mode,
+      points:step.kind ? (won ? 1 : -1) : reward(step, won), won
+    };
+  }
+  function modelKey(kind, situation) {
+    return kind === 'guard' ? situation : kind + '|' + situation;
+  }
+  function candidateScore(prior, learned) {
+    return learned ? (prior * priorWeight + learned.total) / (priorWeight + learned.count) : prior;
+  }
   function rebuild() {
     model = Object.create(null);
     const localIds = new Set(records.map(record => record.id));
     const available = records.concat(shared.filter(record => !localIds.has(record.id)));
     for (const record of available) for (const step of record.steps) {
-      const key = step.kind ? step.kind + "|" + step.situation : contextKey(step.context);
-      const row = model[key] ||= Object.create(null);
-      const value = row[step.kind ? step.action : step.mode] ||= { count: 0, total: 0 };
+      const {kind, situation, option, points} = evaluation(record, step);
+      const row = model[modelKey(kind, situation)] ||= Object.create(null);
+      const value = row[option] ||= { count: 0, total: 0 };
       value.count++;
-      const won = step.actor === 'player' ? !record.won : record.won;
-      value.total += step.kind ? (won ? 1 : -1) : reward(step, won);
+      value.total += points;
     }
   }
   function validate(data) {
@@ -134,8 +148,7 @@ const MissionLearning = (() => {
       const guarded = candidate.mode !== 'take';
       const prior = (guarded ? (context.target === 'vanguard' ? context.damage * 0.22 : 0.35) : 0.3)
         - candidate.indices.length * (0.14 + context.remaining * 0.04) + (candidate.mode === 'reserve' ? 0.08 : 0);
-      const learned = row[candidate.mode];
-      return learned ? (prior * 8 + learned.total) / (8 + learned.count) : prior;
+      return candidateScore(prior, row[candidate.mode]);
     }
     eligible.sort((a, b) => score(b) - score(a));
     // 危険な攻撃は守る。余裕がある状況のみ少量の探索で別の選択を評価する。
@@ -181,12 +194,8 @@ const MissionLearning = (() => {
   function action(state, cards, kind, options, random = Math.random) {
     if (!options.length) return null;
     const own = state.opponent, situation = situationKey(state, cards, 'opponent');
-    const row = model[kind + '|' + situation] || {};
-    const score = option => {
-      const learned = row[option.key];
-      const learnedScore = learned ? (option.prior * 8 + learned.total) / (8 + learned.count) : option.prior;
-      return learnedScore + (option.strategy || 0);
-    };
+    const row = model[modelKey(kind, situation)] || {};
+    const score = option => candidateScore(option.prior, row[option.key]) + (option.strategy || 0);
     const ordered = [...options].sort((a, b) => score(b) - score(a));
     const comparable = options.some(option=>option.strategy!=null)
       ? ordered.filter(option=>score(ordered[0])-score(option)<=.35)
@@ -211,22 +220,54 @@ const MissionLearning = (() => {
   }
   function exportData() { return { version: 3, records, model }; }
   const matchId = record => record.mode === 'online' ? record.id.replace(/-online-[01]$/, '') : record.id;
+  const isFreeFight = record => record.mode === 'npc' || record.mode === 'online';
+  function perspective(group, preferredId) {
+    const preferred = group.find(record => record.id === preferredId && record.match);
+    const firstSeat = group.find(record => record.id.endsWith('-online-0') && record.match);
+    const record = preferred || firstSeat || group.find(record => record.match) || group[0];
+    return {record, bothSeats:group.length > 1 && !preferred};
+  }
   function history(preferredId) {
     const matches = new Map();
     for (const record of records) {
-      if (!['npc', 'online'].includes(record.mode)) continue;
+      if (!isFreeFight(record)) continue;
       const id = matchId(record);
       const group = matches.get(id) || [];
       group.push(record);
       matches.set(id, group);
     }
-    return [...matches.values()].reverse().map(group => {
-      const preferred = group.find(record => record.id === preferredId && record.match);
-      const firstSeat = group.find(record => record.id.endsWith('-online-0') && record.match);
-      const match = (preferred || firstSeat || group.find(record => record.match))?.match;
-      return {mode:group[0].mode, match, bothSeats:group.length > 1 && !preferred,
+    return [...matches].reverse().map(([id, group]) => {
+      const {record, bothSeats} = perspective(group, preferredId);
+      return {id, mode:record.mode, match:record.match, bothSeats,
         decisions:group.reduce((count, record) => count + record.steps.length, 0)};
     }).sort((a, b) => (b.match?.finishedAt || 0) - (a.match?.finishedAt || 0));
+  }
+  function matchDetails(id, preferredId) {
+    const group = records.filter(record => isFreeFight(record) && matchId(record) === id);
+    if (!group.length) return;
+    const {record, bothSeats} = perspective(group, preferredId);
+    const playerActor = record.mode === 'online' && record.id.endsWith('-online-1') ? 'opponent' : 'player';
+    const groups = new Map();
+    const keyFor = ({kind, situation, option}) => JSON.stringify([kind, situation, option]);
+    for (const source of group) for (const step of source.steps) {
+      const result = evaluation(source, step), key = keyFor(result);
+      const {kind, situation, option, points, won} = result;
+      const entry = groups.get(key) || {kind, situation, option, samples:[], points:0, sharedCount:0};
+      entry.samples.push({side:step.actor ? (step.actor === playerActor ? 'player' : 'opponent') : undefined,
+        won, blocked:step.blocked, spent:step.spent});
+      entry.points += points;
+      groups.set(key, entry);
+    }
+    const localIds = new Set(group.map(record => record.id));
+    for (const source of shared) if (localIds.has(source.id)) for (const step of source.steps) {
+      const entry = groups.get(keyFor(evaluation(source, step)));
+      if (entry) entry.sharedCount++;
+    }
+    const judgments = [...groups.values()].map(entry => {
+      const {count, total} = model[modelKey(entry.kind, entry.situation)][entry.option];
+      return {...entry, count, total, without:{count:count - entry.samples.length, total:total - entry.points}};
+    });
+    return {mode:record.mode, match:record.match, bothSeats, judgments};
   }
   function stats() {
     const matchCount = list => new Set(list.map(matchId)).size;
@@ -236,6 +277,7 @@ const MissionLearning = (() => {
       decisions:records.reduce((n, r) => n + r.steps.length, 0), situations:Object.keys(model).length, storageError
     };
   }
-  return { choose, action, observe, guard, abilityKey, skillChoiceKey, opponentWon, complete, importData, exportData, history, stats, refresh, useShared };
+  return { choose, action, observe, guard, abilityKey, skillChoiceKey, opponentWon, complete, importData, exportData,
+    history, matchDetails, priorWeight, stats, refresh, useShared };
 })();
 if (typeof module !== 'undefined') module.exports = MissionLearning;
