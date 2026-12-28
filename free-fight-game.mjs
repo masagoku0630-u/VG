@@ -95,11 +95,13 @@ function view(room, seatIndex) {
     prompt:pending?.prompt.index === seatIndex ? pending.prompt : null,
     menu:!pending && room.stage === 'playing' && room.turn === seatIndex ? board?.menu : null,
     notices:board?.notices || [],
+    blangdmireSource:board?.blangdmireSource,
     presentation:(room.automatic?.presentation || []).map(event => presentationForSeat(event, seatIndex)),
     players:room.seats.map(({name, piles, ready, energy}, index) => {
       const current = board?.players[index] || {piles, energy};
       return {
         name, ready, energy:current.energy,
+        starterId:room.turnNumber > 0 ? piles?.vanguard?.[0]?.id : undefined,
         markers:current.markers, infiniteMarkers:current.infiniteMarkers, gifts:current.gifts,
         ryujuMarkers:current.ryujuMarkers, fusedUnits:current.fusedUnits, dressUnits:current.dressUnits,
         piles:Object.fromEntries(Object.entries(current.piles).map(([zone, pile]) => {

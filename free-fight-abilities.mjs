@@ -10,10 +10,11 @@ const asEntries = ids => ids.map(cardId => ({cardId, count:1}));
 
 function presentationMotions(motions) {
   const batches = new Map();
-  return motions.map(({side, id, from, to, index, pileIndex, orderIndex, stand, slot, summon, shuffle, reveal, faceDown, batch, deckPosition}) => {
+  return motions.map(({side, id, from, to, index, pileIndex, orderIndex, stand, slot, summon, shuffle, reveal, faceDown, batch, deckPosition, reason}) => {
     if (deckPosition) return {side, deckPosition};
     if (batch && !batches.has(batch)) batches.set(batch, batches.size + 1);
-    return {side, id, from, to, index, pileIndex, orderIndex, stand, slot, summon, shuffle, reveal, faceDown, batch:batches.get(batch)};
+    return {side, id, from, to, index, pileIndex, orderIndex, stand, slot, summon, shuffle, reveal, faceDown, batch:batches.get(batch),
+      ...(reason === 'rule' && {reason})};
   });
 }
 
@@ -157,6 +158,7 @@ export function createOnlineAbilities(engine, catalog) {
     const attack = active && {index:battleSides.indexOf(active.side), from:active.slot, to:target, targets:active.targets, boost:!!active.boostSlot,
       attacker:state[active.side].field[active.slot], defender:state[defender].field[target]};
     return {players, attack, turn:battleSides.indexOf(state.turn), phase:state.phase, turnNumber:state.turnNumber,
+      blangdmireSource:skills.blangdmireFieldSource(),
       notices:announcements.slice(-12), menu:pending || state.result ? null : actions(battle)};
   }
 
@@ -195,6 +197,13 @@ export function createOnlineAbilities(engine, catalog) {
       const seq = firstCue + cues.length;
       cues.push({type, ...data});
       return seq;
+    }
+    let blangdmireSource = skills.blangdmireFieldSource();
+    function syncBlangdmireField({expired = false} = {}) {
+      const source = skills.blangdmireFieldSource();
+      if (source === blangdmireSource) return;
+      blangdmireSource = source;
+      cue('blangdmireField', {side:source, ...(!source && expired && {expired:true})});
     }
     const choiceLabel = option => option.label && option.label !== option.slot ? option.label :
       circleNames[option.slot] || cardName(option.id);
@@ -263,6 +272,7 @@ export function createOnlineAbilities(engine, catalog) {
           text:rule.text || rule.program?.text, sourceZone:rule.sourceZone, sourceIndex:rule.sourceIndex, normalIndex:rule.normalIndex,
           motions,
           divine:rule.divine || rule.program?.divine, phantom:rule.program?.phantom || rule.text?.startsWith('【ファントムスキル】')});
+        syncBlangdmireField();
         note(cardName(rule.id) + 'の能力を解決しました。');
         await Events.dispatch(battle, rule, events, {skillEvent, entryAbilities, riddenAbilities, effectDamage});
       } else if (announceFailure) {
@@ -320,11 +330,13 @@ export function createOnlineAbilities(engine, catalog) {
         who.damageDown.has(index) ? [] : [{id, index}])) : undefined;
       const rideFrom = who.field.vanguard;
       const replaced = who.field[choice.slot];
-      if (!Registered.apply(state, cards, rule, choice, entered, cost?.index, skills)) return;
+      const dropIndex = who.drop.length;
+      const motions = [];
+      if (!Registered.apply(state, cards, rule, choice, entered, cost?.index, skills, motions)) return;
       if (extendedPresentation) {
-        const motions = [];
         if (movement) {
-          if (replaced) motions.push({side, id:replaced, from:choice.slot, to:rule.kind === 'ride' ? 'soul' : 'drop'});
+          if (replaced) motions.push({side, id:replaced, from:choice.slot, to:rule.kind === 'ride' ? 'soul' : 'drop',
+            pileIndex:rule.kind === 'call' ? dropIndex : undefined, reason:'rule'});
           motions.push({side, id:choice.id, from:rule.from, index:choice.index, to:choice.slot,
             summon:rule.kind !== 'set', orderIndex:rule.kind === 'set' ? who.order.length - 1 : undefined});
           if (rule.from === 'deck') motions.push({side, shuffle:true});
@@ -469,11 +481,14 @@ export function createOnlineAbilities(engine, catalog) {
         await skillEvent('turnEnd', {side});
         await skillEvent('turnEndOther', {side:opposing(side)});
         if (state.result) return;
+        if (who.locked.size) cue('unlock', {side, slots:[...who.locked]});
         who.locked.clear();
         for (const owner of battleSides) Object.assign(state[owner], {
           turnPower:{}, critical:{}, persona:0, driveDelta:0, rasPending:false, rasStood:null
         });
-        return startTurn(skills.endTurn(side));
+        const next = skills.endTurn(side);
+        syncBlangdmireField({expired:true});
+        return startTurn(next);
       }
       if (type === 'ride' || type === 'call') {
         const ride = type === 'ride';
@@ -490,9 +505,10 @@ export function createOnlineAbilities(engine, catalog) {
         const dressed = !ride && dress !== undefined ? who.dressUnits[target] : null;
         const replaced = !ride && previous && !(dressed && dress.includes(target)) ? previous : null;
         if (discard) cue('toDrop', {side, id:discard.id, zone:'hand', index:discard.index});
-        if (replaced) cue('toDrop', {side, id:replaced, zone:'field', slot:target});
         cue('place', {side, id, slot:target, zone:fromDeck ? 'ride' : 'hand', index:cardIndex,
+          ...(ride && previous && {soulUnder:previous}), ...(replaced && {retired:replaced}),
           ...(dressed ? {materials:dress, dressCards:dressed.cards} : {})});
+        syncBlangdmireField();
         note(cardName(id) + (ride ? 'にライド' : dressed?.type === 'overDress' ? 'をオーバードレス' :
           dressed?.type === 'crossOverDress' ? 'をクロスオーバードレス' : 'をコール'));
         if (ride) {
@@ -564,6 +580,7 @@ export function createOnlineAbilities(engine, catalog) {
     }
     try {
       await play();
+      syncBlangdmireField();
       state.log = [];
       room.automatic.state = saveBattle(state);
       room.automatic.pending = null;

@@ -234,6 +234,8 @@
     catch (error) { show('盤面を開始できません',error.message,null); return; }
     training = demo;
     dialog.close();
+    board.classList.remove('star-vader-field');
+    setBlangdmireField(null);
     board.hidden = true;
     if (showIntro) await playStory(missionStories[(demo ? practiceSource : mission)?.id]);
     board.hidden = false;
@@ -278,18 +280,113 @@
       await standUpVanguards();
       mission.seen?.clear();
       mission.firstTurn = true;
+    } else if (openingVanguards().some(({card})=>isStarVaderStarter(card))) {
+      await standUpVanguards();
     }
     if(mission?.learn) await LearnFight.coach(mission,'先攻決定');
     void turnStart(battle.state.firstPlayer);
   }
+  function isStarVaderStarter(card) {
+    return card?.clan === 'リンクジョーカー' && String(card.grade) === '0' &&
+      card.cardType?.includes('ユニット') && card.name?.includes('星輝兵');
+  }
+  function openingVanguards() {
+    const {players,you} = onlineFight?.state || {};
+    return ['player','opponent'].map(side => {
+      const seat = side === 'player' ? you : 1 - you;
+      const id = players?.[seat]?.starterId ?? battle.state[side].field.vanguard;
+      return {side, card:cards.get(id)};
+    });
+  }
+  async function presentStarVaderField(sources, reduced) {
+    if (reduced) {
+      board.classList.add('star-vader-field');
+      return;
+    }
+    const arena = board.getBoundingClientRect();
+    const waves = sources.map(({unit,img}) => {
+      const rect = unit.getBoundingClientRect();
+      const wave = document.createElement('span');
+      wave.className = 'star-vader-wave';
+      wave.setAttribute('aria-hidden','true');
+      wave.style.left = (rect.left + rect.width/2 - arena.left) / arena.width * 100 + '%';
+      wave.style.top = (rect.top + rect.height/2 - arena.top) / arena.height * 100 + '%';
+      board.append(wave);
+      img.animate([
+        {filter:'drop-shadow(0 0 0 #c4002b)'},
+        {filter:'drop-shadow(0 0 15px #fa1640)', offset:.28},
+        {filter:'drop-shadow(0 0 0 #c4002b)'}
+      ], {duration:760});
+      return wave;
+    });
+    const crest = {transform:'rotate(34deg) scale(1.36)', opacity:.88};
+    try {
+      await Promise.all(waves.map(wave => wave.animate([
+        {transform:'rotate(-24deg) scale(.07)', opacity:0},
+        {transform:'rotate(-9deg) scale(.31)', opacity:1, offset:.24},
+        crest
+      ], {duration:710, easing:'ease-in', fill:'forwards'}).finished));
+      board.classList.add('star-vader-field');
+      await Promise.all(waves.map(wave => wave.animate([
+        crest,
+        {transform:'rotate(57deg) scale(2.45)', opacity:0}
+      ], {duration:740, easing:'ease-out', fill:'forwards'}).finished));
+    } finally {
+      waves.forEach(wave => wave.remove());
+    }
+  }
+  function setBlangdmireField(source) {
+    if (source) board.dataset.blangdmireSource = source;
+    else delete board.dataset.blangdmireSource;
+  }
+  function isBlangdmireField() {
+    return board.hasAttribute('data-blangdmire-source');
+  }
+  async function animateBlangdmireField(source, {expired = false} = {}) {
+    const previous = board.dataset.blangdmireSource ?? null;
+    if (previous === source) return;
+    if ((previous && source) || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setBlangdmireField(source);
+      return;
+    }
+    const recoveredSide = previous === 'player' ? 'opponent' : 'player';
+    const shrinking = !source && expired;
+    const center = circleCenter(source ?? (shrinking ? previous : recoveredSide),'vanguard');
+    const mat = field.getBoundingClientRect(), arena = board.getBoundingClientRect();
+    const x = mat.left + mat.width*parseFloat(center.left)/100;
+    const y = mat.top + mat.height*parseFloat(center.top)/100;
+    const radius = Math.ceil(Math.hypot(Math.max(x-arena.left,arena.right-x),Math.max(y-arena.top,arena.bottom-y))) + 2;
+    const wasInert = board.inert;
+    const animations = [];
+    board.inert = true;
+    board.dataset.blangdmireTransition = source ? 'whiten' : shrinking ? 'expire' : 'restore';
+    if (source) setBlangdmireField(source);
+    try {
+      const layers = source || shrinking ? [blangdmireSky,blangdmireMat] : [battleSky,battleMat];
+      const radii = shrinking ? [radius,0] : [0,radius];
+      for (const layer of layers) {
+        const bounds = layer.getBoundingClientRect();
+        const origin = (x-bounds.left)+'px '+(y-bounds.top)+'px';
+        animations.push(layer.animate(radii.map(value=>({clipPath:'circle('+value+'px at '+origin+')'})),
+          {duration:source ? 720 : 640, easing:source ? 'ease-out' : 'ease-in-out', fill:'both'}));
+      }
+      await Promise.allSettled(animations.map(animation=>animation.finished));
+    } finally {
+      setBlangdmireField(source);
+      delete board.dataset.blangdmireTransition;
+      animations.forEach(animation=>animation.cancel());
+      board.inert = wasInert;
+    }
+  }
   async function standUpVanguards(previewHands) {
     render('faceDown', previewHands);
+    const wasInert=board.inert;
     board.inert=true;
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const starters=['player','opponent'].map(side=>{
-      const unit=field.querySelector('[data-unit-side="'+side+'"][data-unit-slot="vanguard"]');
-      const card=cards.get(battle.state[side].field.vanguard);
-      return {side,unit,img:unit.querySelector('.unit-face'),card};
+    const starters=openingVanguards().flatMap(({side,card})=>{
+      const unit=fieldUnit(side,'vanguard');
+      if (!unit || !card) return [];
+      return [{side,unit,img:unit.querySelector('.unit-face'),card}];
     });
     try {
       await Promise.all(starters.map(async ({side,unit,img,card})=>{
@@ -305,15 +402,19 @@
         await Promise.all([placement,face.decode().catch(()=>{})]);
       }));
       await announce('スタンドアップ');
-      await Promise.all([announce('ヴァンガード'), ...starters.map(async ({img,card})=>{
+      const reveal=Promise.all(starters.map(async ({img,card})=>{
         if(!reduced) await img.animate([{transform:'rotateY(0deg)'},{transform:'rotateY(90deg)'}],{duration:170,easing:'ease-in'}).finished;
         setCardImage(img, card.image);
         img.alt=card.name;
         if(!reduced) await img.animate([{transform:'rotateY(-90deg)'},{transform:'rotateY(0deg)'}],{duration:200,easing:'ease-out'}).finished;
+      }));
+      const sources=starters.filter(({card})=>isStarVaderStarter(card));
+      await Promise.all([announce('ヴァンガード'),reveal.then(()=>{
+        if (sources.length) return presentStarVaderField(sources,reduced);
       })]);
     } finally {
       render(undefined, previewHands);
-      board.inert=false;
+      board.inert=wasInert;
     }
   }
   const phaseNames={ride:'ライドフェイズ',main:'メインフェイズ',battle:'アタックフェイズ',end:'エンドフェイズ'};
@@ -362,6 +463,7 @@
     }
   });
   async function announce(text, outcome = '', duration = outcome ? 1800 : 780, side = battle.state.turn) {
+    if (isBlangdmireField()) return;
     const banner=document.querySelector('#phase-banner'), arena=field.closest('.arena');
     const wasInert = arena.inert;
     banner.dataset.outcome=outcome;
@@ -567,9 +669,12 @@
       await skillEvent('turnEnd',{side:state.turn});
       await skillEvent('turnEndOther',{side:state.turn==='player'?'opponent':'player'});
       if(state.result)return finish();
+      await animateUnlock(state.turn,who.locked);
       who.locked.clear();
       for(const side of [state.player,state.opponent]) {side.turnPower={};side.critical={};side.persona=0;side.driveDelta=0;side.rasPending=false;side.rasStood=null;}
-      return turnStart(battle.skills.endTurn(state.turn));
+      const nextTurn = battle.skills.endTurn(state.turn);
+      await animateBlangdmireField(battle.skills.blangdmireFieldSource(), {expired:true});
+      return turnStart(nextTurn);
     }
     if(next==='battle')await skillEvent('battleStart',{side:state.turn});
     if(state.result)return finish();
@@ -733,7 +838,7 @@
       ? field.querySelector('.hidden-pile[data-side="'+side+'"][data-zone="rideDeck"] img')
       : handCard(side,index);
     const start = source?.getBoundingClientRect();
-    const replaced = field.querySelector('[data-unit-side="'+side+'"][data-unit-slot="'+slot+'"] img');
+    const previous = fieldUnit(side,slot);
     const ok = ride ? battle.ride(index, fromDeck, discard) : battle.call(index, slot, dress?.sources);
     if (!ok) return false;
     async function finishPlacement() {
@@ -760,22 +865,65 @@
       if(ride)await skillEvent('vanguardEntered',{side,rideFrom,enterFrom:fromDeck?'rideDeck':'hand'});
       return true;
     }
-    if ((fromDeck && battle.state.rideDiscard) || (overwritten && replaced)) {
-      await moveToZone(fromDeck ? battle.state.rideDiscard.id : overwritten,
-        fromDeck ? handCard(side,discard) : replaced, side, 'drop');
+    if (fromDeck && battle.state.rideDiscard) {
+      await moveToZone(battle.state.rideDiscard.id,handCard(side,discard),side,'drop');
     }
-    render();
-    await animatePlacement(side, slot, start, fieldUnit(side, slot));
+    render(undefined,undefined,overwritten ? {side,count:overwrittenIndex} : undefined);
+    try {
+      await animatePlacement(side,slot,start,fieldUnit(side,slot),previous,overwritten);
+      if (ride) await animateBlangdmireField(battle.skills.blangdmireFieldSource());
+    } finally {
+      if (overwritten) refreshDropPile(side,battle.state[side].drop);
+    }
     return finishPlacement();
   }
 
-  async function animatePlacement(side, slot, start, unit) {
-    if (!start || !unit || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const ride = slot === 'vanguard';
+  async function moveCoveredRearToDrop(side, id, face, {inverted = false, rested = false} = {}) {
+    if (!face) return;
+    if (cards.get(id)?.cardType === 'トークン') {
+      await face.animate([{opacity:1},{opacity:0}],{duration:150,delay:105,fill:'forwards'}).finished;
+      return;
+    }
+    const from = face.getBoundingClientRect();
+    const drop = abilityPoint(side,'drop',undefined,id);
+    const direction = inverted ? -1 : 1;
+    const dx = (drop.x - from.left - from.width/2) * direction;
+    const dy = (drop.y - from.top - from.height/2) * direction;
+    await face.animate([
+      {translate:'0px 0px', rotate:'0deg'},
+      {translate:dx+'px '+dy+'px', rotate:rested ? '-90deg' : '0deg'}
+    ], {duration:460, delay:105, easing:'ease-in-out', fill:'forwards'}).finished;
+  }
 
+  async function animatePlacement(side, slot, start, unit, previous, retired) {
+    if (!unit || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const ride = slot === 'vanguard';
     const arena = field.closest('.arena');
     const wasInert = arena.inert;
+    if (arena.classList.contains('star-vader-field')) {
+      field.querySelectorAll('.call-slot').forEach(target=>target.remove());
+    }
     const face = unit.querySelector('.unit-face');
+    const previousFace = previous?.querySelector('.unit-face');
+    const rested = previous?.classList.contains('rested') ?? false;
+    const under = previousFace?.cloneNode() ?? (retired ? new Image() : null);
+    if (under) {
+      if (!previousFace) setCardImage(under,cards.get(retired)?.image);
+      under.className = 'placement-under';
+      under.classList.toggle('placement-rested',rested);
+      under.alt = '';
+      unit.append(under);
+    }
+    if (!start) {
+      arena.inert = true;
+      try {
+        await Promise.all([playStarVaderPlacementLines(460), retired && moveCoveredRearToDrop(side,retired,under,{inverted:side==='opponent',rested})]);
+      } finally {
+        under?.remove();
+        arena.inert = wasInert;
+      }
+      return;
+    }
     const destination = face.getBoundingClientRect();
     const dx = start.left + start.width / 2 - destination.left - destination.width / 2;
     const dy = start.top + start.height / 2 - destination.top - destination.height / 2;
@@ -785,36 +933,47 @@
       left:destination.left+'px', top:destination.top+'px', width:destination.width+'px', height:destination.height+'px'});
     arena.append(flyer);
     arena.inert = true;
+    unit.classList.add('placement-incoming');
     face.style.visibility = 'hidden';
     const facing = side === 'player' ? 0 : 180;
-    const ring = document.createElement('span');
-    ring.className = 'summon-ring' + (ride ? ' ride-ring' : '');
+    const plain = isBlangdmireField();
+    const ring = plain ? null : document.createElement('span');
+    const impactDuration = ride ? 620 : 440;
 
     try {
       await flyer.animate([
-        {transform:'translate('+dx+'px,'+dy+'px) rotate('+facing+'deg) scale(.74)'},
-        {transform:'translate('+dx*.35+'px,'+(dy*.35-destination.height*.28)+'px) rotate('+facing+'deg) scale(1.15)'},
+        {transform:'translate('+dx+'px,'+dy+'px) rotate('+facing+'deg)'+(plain ? '' : ' scale(.74)')},
+        ...(!plain ? [{transform:'translate('+dx*.35+'px,'+(dy*.35-destination.height*.28)+'px) rotate('+facing+'deg) scale(1.15)'}] : []),
         {transform:'rotate('+facing+'deg)'}
       ], {duration:580, easing:'ease-in-out'}).finished;
       flyer.remove();
+      unit.classList.remove('placement-incoming');
       face.style.visibility = '';
-      const sparkCount = ride ? 12 : 8;
-      for (let i = 0; i < sparkCount; i++) {
-        const spark = document.createElement('i');
-        spark.className = 'summon-spark';
-        spark.style.setProperty('--angle', (360 * i / sparkCount) + 'deg');
-        ring.append(spark);
+      if (!retired) under?.remove();
+      const lines = playStarVaderPlacementLines(impactDuration);
+      if (ring) {
+        ring.className = 'summon-ring' + (ride ? ' ride-ring' : '');
+        const sparkCount = ride ? 12 : 8;
+        for (let i = 0; i < sparkCount; i++) {
+          const spark = document.createElement('i');
+          spark.className = 'summon-spark';
+          spark.style.setProperty('--angle', (360 * i / sparkCount) + 'deg');
+          ring.append(spark);
+        }
+        ring.setAttribute('aria-hidden', 'true');
+        unit.append(ring);
       }
-      ring.setAttribute('aria-hidden', 'true');
-      unit.append(ring);
-      await ring.animate([
+      const impact = ring?.animate([
         {transform:'scale(.48) rotate(-35deg)', opacity:0},
         {transform:'scale(1.12) rotate(0deg)', opacity:1, offset:.32},
         {transform:'scale(1.48) rotate(45deg)', opacity:0}
-      ], {duration:ride ? 620 : 440, easing:'ease-out'}).finished;
+      ], {duration:impactDuration, easing:'ease-out'}).finished;
+      await Promise.all([impact,lines,retired && moveCoveredRearToDrop(side,retired,under,{inverted:side==='opponent',rested})]);
     } finally {
       flyer.remove();
-      ring.remove();
+      ring?.remove();
+      under?.remove();
+      unit.classList.remove('placement-incoming');
       face.style.visibility = '';
       arena.inert = wasInert;
     }
@@ -1088,12 +1247,13 @@
     const motions=[];
     if(!choice.skip&&['ride','call','set'].includes(rule.kind)){
       const to=rule.kind==='set'?'order':choice.slot;
-      if(own.field[to])motions.push({side:state.turn,id:own.field[to],from:to,to:rule.kind==='ride'?'soul':'drop'});
+      if(own.field[to])motions.push({side:state.turn,id:own.field[to],from:to,to:rule.kind==='ride'?'soul':'drop',
+        pileIndex:rule.kind==='call'?own.drop.length:undefined,reason:'rule'});
       motions.push({side:state.turn,id:choice.id,from:rule.from,index:choice.index,to,summon:rule.kind!=='set',
         orderIndex:to==='order'?own.order.length:undefined});
       if(rule.from==='deck')motions.push({side:state.turn,shuffle:true});
     }
-    if(!MissionAbilities.apply(state,cards,rule,choice,entered,cost,battle.skills))return;
+    if(!MissionAbilities.apply(state,cards,rule,choice,entered,cost,battle.skills,motions))return;
     if(!choice.skip&&rule.kind==='call')battle.skills?.recordAbilityCall(own,choice.slot,rule.cardId,choice.source==='vanguard');
     try {
       if (!choice.skip) {
@@ -1216,6 +1376,44 @@
   function fieldUnit(side, slot) {
     return field.querySelector('[data-unit-side="'+side+'"][data-unit-slot="'+slot+'"]');
   }
+  function circleCenter(side, slot) {
+    const [x,y] = positions[slot];
+    const direction = side === 'player' ? 1 : -1;
+    return {left:(680+direction*(x-480))/1360*100+'%', top:(481+direction*(y-45))/962*100+'%'};
+  }
+  function playStarVaderPlacementLines(duration) {
+    if (isBlangdmireField() || !board.classList.contains('star-vader-field')) return;
+    const lines = document.createElement('span');
+    lines.className = 'star-vader-placement-lines';
+    lines.setAttribute('aria-hidden','true');
+    field.querySelector('.star-vader-placement-lines')?.remove();
+    blangdmireMat.after(lines);
+    return lines.animate([
+      {opacity:.9}, {opacity:.9, offset:.35}, {opacity:0}
+    ], {duration, fill:'both'}).finished.catch(()=>{}).finally(()=>lines.remove());
+  }
+  function placePresentationUnit(side, slot, id, dressCards = []) {
+    const card = cards.get(id);
+    const unit = document.createElement('div');
+    unit.className = side === 'player' ? 'unit' : 'unit opponent-unit';
+    unit.dataset.unitSide = side;
+    unit.dataset.unitSlot = slot;
+    unit.dataset.cardId = id;
+    Object.assign(unit.style, circleCenter(side,slot));
+    const image = new Image();
+    image.className = 'unit-face';
+    setCardImage(image, card.image);
+    image.alt = card.name;
+    const power = document.createElement('span'), critical = document.createElement('span');
+    power.className = 'power';
+    critical.className = 'critical-badge';
+    power.hidden = critical.hidden = true;
+    unit.append(image, power, critical);
+    appendUnderCards(unit, dressCards.map(id => cards.get(id)), 'unit-under');
+    fieldUnit(side,slot)?.remove();
+    field.append(unit);
+    return unit;
+  }
   function skillSourceImage(rule) {
     const {side,slot,id,sourceZone,sourceIndex,normalIndex,orderIndex}=rule;
     if (slot==='crest') return board.querySelector('.generator-'+side+' img');
@@ -1238,6 +1436,10 @@
     if (rule.side !== 'opponent') return;
     const card=cards.get(rule.id);
     if (!card) return;
+    if (isBlangdmireField()) {
+      document.querySelector('#battleStatus').textContent = card.name + 'の能力が発動';
+      return;
+    }
     const special=rule.divine||rule.program?.divine?'ディヴァインスキル':rule.phantom||rule.program?.phantom||rule.text?.startsWith('【ファントムスキル】')?'ファントムスキル':'';
     const phantom=special==='ファントムスキル';
     const timing={main:'メインフェイズ',attack:'アタック時',unitAttack:'ユニットのアタック時',attacked:'アタックされた時',boost:'ブースト時',enter:'登場時',ridden:'ライドされた時',rideDiscard:'ライドコスト',handDiscard:'手札から捨てられた時',guardianEnter:'ガーディアン登場時',battleStart:'バトルフェイズ開始時',battleEnd:'バトル終了時',vanguardBattleEnd:'ヴァンガードのバトル終了時',boostEnd:'ブーストしたバトル終了時',turnEnd:'ターン終了時'}[rule.event];
@@ -1293,10 +1495,106 @@
   function clearAttackArrow() {
     field.querySelector('.attack-arrow')?.remove();
   }
+  function setPresentedLock(unit, locked) {
+    const card = cards.get(unit.dataset.cardId);
+    const image = unit.querySelector('.unit-face');
+    unit.classList.toggle('is-locked', locked);
+    if (locked) unit.classList.remove('rested');
+    setCardImage(image, locked ? backImage : card.image);
+    image.alt = locked ? card.name + '（呪縛）' : card.name;
+    unit.title = locked ? image.alt : '';
+  }
+  async function playUnlockBurst(unit) {
+    if (isBlangdmireField()) return;
+    const burst = document.createElement('span');
+    burst.className = 'unlock-burst';
+    burst.setAttribute('aria-hidden','true');
+    for (let i = 0; i < 4; i++) burst.append(document.createElement('span'));
+    unit.append(burst);
+    try {
+      await Promise.allSettled(burst.getAnimations({subtree:true}).map(animation => animation.finished));
+    } finally {
+      burst.remove();
+    }
+  }
+  async function flipLockCard(unit, locked, reduced) {
+    if (reduced) {
+      setPresentedLock(unit,locked);
+      return;
+    }
+    const face = unit.querySelector('.unit-face');
+    const facing = unit.classList.contains('rested') ? 90 : 0;
+    const edge = locked ? 90 : -90;
+    const turnAway = face.animate([
+      {transform:`rotate(${facing}deg) perspective(500px) rotateY(0deg)`},
+      {transform:`rotate(${facing / 2}deg) perspective(500px) rotateY(${edge}deg)`}
+    ], {duration:locked ? 110 : 165, easing:'ease-in', fill:'forwards'});
+    try {
+      await turnAway.finished;
+      setPresentedLock(unit,locked);
+    } finally {
+      turnAway.cancel();
+    }
+    const turnBack = face.animate([
+      {transform:`rotate(${facing / 2}deg) perspective(500px) rotateY(${-edge}deg)`},
+      {transform:'perspective(500px) rotateY(0deg)'}
+    ], {duration:locked ? 170 : 220, easing:'ease-out'});
+    await Promise.all([turnBack.finished, locked ? undefined : playUnlockBurst(unit)]);
+  }
+  async function animateUnlock(side, slots) {
+    const units = Array.from(slots,slot => fieldUnit(side,slot))
+      .filter(unit => unit?.classList.contains('is-locked'));
+    if (!units.length) return;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const wasInert = board.inert;
+    board.inert = true;
+    try {
+      await Promise.allSettled(units.map(unit => flipLockCard(unit,false,reduced)));
+    } finally {
+      board.inert = wasInert;
+    }
+  }
+  async function animateLock({side, slot, id, sourceSide, sourceSlot, sourceId}, reduced) {
+    let target = fieldUnit(side,slot);
+    if (target?.dataset.cardId !== id && onlineFight && cards.has(id)) {
+      target = placePresentationUnit(side,slot,id);
+    }
+    if (target?.dataset.cardId !== id || target.classList.contains('is-locked')) return;
+    if (reduced || isBlangdmireField()) {
+      return flipLockCard(target,true,reduced);
+    }
+    if (onlineFight && fieldUnit(sourceSide,sourceSlot)?.dataset.cardId !== sourceId && cards.has(sourceId)) {
+      placePresentationUnit(sourceSide,sourceSlot,sourceId);
+    }
+    const origin = circleCenter(sourceSide,sourceSlot), destination = circleCenter(side,slot);
+    const ring = document.createElement('span');
+    ring.className = 'lock-ring';
+    ring.setAttribute('aria-hidden','true');
+    Object.assign(ring.style,destination);
+    field.append(ring);
+    try {
+      await ring.animate([
+        {...origin, transform:'rotate(-32deg) scale(.28,.48)', opacity:.45},
+        {...origin, transform:'rotate(-22deg) scale(.62,.81)', opacity:1, offset:.18},
+        {...destination, transform:'rotate(28deg) scale(1.12,.8)', opacity:1}
+      ], {duration:510, easing:'ease-in-out', fill:'forwards'}).finished;
+      const impact = ring.animate([
+        {transform:'rotate(28deg) scale(1.12,.8)', opacity:1},
+        {transform:'rotate(28deg) scale(.82,.82)', opacity:.9, offset:.35},
+        {transform:'rotate(28deg) scale(1.4,1.23)', opacity:0}
+      ], {duration:300, easing:'ease-out', fill:'forwards'});
+      await Promise.all([impact.finished,flipLockCard(target,true,false)]);
+    } finally {
+      ring.remove();
+    }
+  }
   async function animateSkillMotions(motions) {
     if (!motions?.length) return;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      for (const motion of motions) if (motion.deckPosition) await showDeckPlacement(motion);
+      for (const motion of motions) {
+        if (motion.deckPosition) await showDeckPlacement(motion);
+        else if (motion.lock) await animateLock(motion,true);
+      }
       return;
     }
     const wasInert=board.inert;board.inert=true;
@@ -1305,6 +1603,7 @@
       .map(motion => [motion, abilityPoint(motion.side,'order',motion.index,motion.id)]));
     const targets = new Map();
     const landed = new Map();
+    const heldUnder = new Set();
     let damagePresentation;
     try {
       for (const side of new Set(placements.map(motion => motion.side))) refreshOrderPiles(side);
@@ -1314,7 +1613,11 @@
         target.style.visibility = 'hidden';
         targets.set(motion,target);
       }
-      async function playMotion(motion) {
+      async function playMotion(motion, replacement) {
+        if (motion.lock) {
+          await animateLock(motion,false);
+          return;
+        }
         const {side,id,from,to,shuffle,summon,pileIndex} = motion, rect = field.getBoundingClientRect();
         if (motion.stand) {
           await animateUnitOrientation(side,motion.slot,false);
@@ -1329,6 +1632,7 @@
         const gaugeArrival = to === 'gauge' && gaugeOrderName(battle.state[side].order);
         const width = destination?.width ?? rect.width*(gaugeArrival ? .0525 : .077), height = destination?.height ?? width*1.45;
         if (shuffle) {
+          if (isBlangdmireField()) return;
           const at=abilityPoint(side,'deck'),stack=[],facing=side==='player'?0:180;
           const baseTransform='translate(-50%,-50%) rotate('+facing+'deg)';
           try{for(let i=0;i<3;i++){const img=new Image();setCardImage(img, backImage);img.className='ability-shuffle-card';Object.assign(img.style,{transform:baseTransform,position:'fixed',left:at.x+'px',top:at.y+'px',width:width+'px',height:height+'px',objectFit:'contain',pointerEvents:'none',zIndex:20});board.append(img);stack.push(img);}
@@ -1336,6 +1640,10 @@
           }finally{stack.forEach(img=>img.remove());}return;
         }
         const sourceKey = side+'|'+from;
+        const destinationKey = side+'|'+to;
+        const coveredFlight = replacement && landed.get(destinationKey)?.img;
+        const coveredUnit = replacement && !coveredFlight ? fieldUnit(side,to) : null;
+        const coveredFace = coveredFlight || coveredUnit?.querySelector('.unit-face');
         const parked = landed.get(sourceKey);
         const landedSource = parked && parked.id === id ? parked.img : null;
         const unit = !landedSource && positions[from] ? fieldUnit(side,from) : null;
@@ -1363,13 +1671,38 @@
         source?.remove();
         let keep = false;
         try{await img.animate([{transform:`translate(calc(-50% + ${a.x-b.x}px),calc(-50% + ${a.y-b.y}px)) rotate(${originAngle}deg)`},{transform:`translate(-50%,-50%) rotate(${landingAngle}deg)`}],{duration:520,easing:'ease-in-out',fill:'forwards'}).finished;
+          const lines = summon && positions[to] && playStarVaderPlacementLines(440);
           if (summon && positions[to]) {
-            const key = side+'|'+to;
-            landed.get(key)?.img.remove();
-            landed.set(key,{id,img});
+            if (!replacement) landed.get(destinationKey)?.img.remove();
+            landed.set(destinationKey,{id,img});
             keep = true;
           }
-          if(summon){const ring=document.createElement('span');ring.className='summon-ring';Object.assign(ring.style,{position:'fixed',left:b.x+'px',top:b.y+'px',width:width*1.4+'px',height:width*1.4+'px',zIndex:21,pointerEvents:'none'});board.append(ring);try{await ring.animate([{transform:'translate(-50%,-50%) scale(.4)',opacity:0},{transform:'translate(-50%,-50%) scale(1)',opacity:1},{transform:'translate(-50%,-50%) scale(1.5)',opacity:0}],{duration:440}).finished;}finally{ring.remove();}}
+          let retireCovered;
+          if (coveredFace && replacement.to === 'soul') {
+            coveredUnit?.classList.add('placement-incoming');
+            coveredFace.style.translate = coveredFlight && side === 'opponent' ? '5% -5%' : '-5% 5%';
+            heldUnder.add(coveredFlight || coveredUnit);
+          } else if (coveredFace) {
+            const rested = coveredUnit?.classList.contains('rested') ?? false;
+            retireCovered = moveCoveredRearToDrop(side,replacement.id,coveredFace,{inverted:!!coveredUnit && side==='opponent',rested})
+              .finally(()=>(coveredFlight || coveredUnit).remove());
+          }
+          const ring = summon && !isBlangdmireField() ? document.createElement('span') : null;
+          if (ring) {
+            ring.className = 'summon-ring';
+            Object.assign(ring.style,{position:'fixed',left:b.x+'px',top:b.y+'px',width:width*1.4+'px',height:width*1.4+'px',zIndex:21,pointerEvents:'none'});
+            board.append(ring);
+          }
+          try {
+            const impact = ring?.animate([
+              {transform:'translate(-50%,-50%) scale(.4)',opacity:0},
+              {transform:'translate(-50%,-50%) scale(1)',opacity:1},
+              {transform:'translate(-50%,-50%) scale(1.5)',opacity:0}
+            ], {duration:440}).finished;
+            await Promise.all([impact,lines,retireCovered]);
+          } finally {
+            ring?.remove();
+          }
         } finally {
           if (!keep) img.remove();
           if (target) target.style.visibility = '';
@@ -1381,13 +1714,17 @@
           await showDeckPlacement(motion);
           continue;
         }
-        const group = [motion];
-        while (motion.batch && motions[index]?.batch === motion.batch) group.push(motions[index++]);
-        const results = await Promise.allSettled(group.map(playMotion));
+        const next = motions[index];
+        const replacement = motion.reason === 'rule' && ['drop','soul'].includes(motion.to) &&
+          next?.summon && next.side === motion.side && next.to === motion.from ? motion : null;
+        const first = replacement ? motions[index++] : motion;
+        const group = [first];
+        while (first.batch && motions[index]?.batch === first.batch) group.push(motions[index++]);
+        const results = await Promise.allSettled(group.map(move=>playMotion(move,replacement)));
         const failure = results.find(result=>result.status==='rejected');
         if (failure) throw failure.reason;
         const arrivals = new Map();
-        for (const move of group) {
+        for (const move of replacement ? [replacement,...group] : group) {
           if (move.pileIndex !== undefined && ['damage','drop','removed','bind','gauge'].includes(move.to)) {
             arrivals.set(move.side+'|'+move.to,move);
           }
@@ -1403,6 +1740,7 @@
     } finally {
       damagePresentation?.cancel();
       for (const {img} of landed.values()) img.remove();
+      for (const under of heldUnder) under.remove();
       for (const target of targets.values()) target.style.visibility = '';
       board.inert = wasInert;
     }
@@ -1447,6 +1785,7 @@
           onMotions?.(battle.state.skillMotions);
           await presentSkillActivation(rule);
           await animateSkillMotions(battle.state.skillMotions);
+          await animateBlangdmireField(battle.skills.blangdmireFieldSource());
         }
       } finally {
         battle.state.skillMotions=[];await renderSkillResult();
@@ -1859,6 +2198,10 @@
       finally {cancelZoom();}
     }
     async function startZoom(side) {
+      if (isBlangdmireField()) {
+        cancelZoom();
+        return;
+      }
       if (camera && zoomSide===side) return;
       if (camera) await finishZoom();
       if (board.classList.contains('check-zoom')) return;
@@ -2016,11 +2359,13 @@
         status.textContent = guardians.map(id => cards.get(id).name).join('・') + 'でガード'+(guarded.hitPrevented?'（完全ガード）':'');
         await pause(340);
         if(mission?.learn && defendingSide==='opponent') await LearnFight.coach(mission,'初ガード配置後');
-        const shield = document.createElement('div');
-        shield.className = 'guard-shield';
-        shield.append(document.createElement('i'),document.createElement('i'));
-        guard.append(shield);
-        await pause(450);
+        if (!isBlangdmireField()) {
+          const shield = document.createElement('div');
+          shield.className = 'guard-shield';
+          shield.append(document.createElement('i'),document.createElement('i'));
+          guard.append(shield);
+          await pause(450);
+        }
       }
       const blocked = yield;
       if (guardians.length) {
@@ -2267,6 +2612,7 @@
   }
   function drawAttackArrow(side,slot,targets){
     field.querySelector('.attack-arrow')?.remove();
+    if (isBlangdmireField()) return;
     const enemy=side==='player'?'opponent':'player';
     const unit=(who,key)=>field.querySelector('[data-unit-side="'+who+'"][data-unit-slot="'+key+'"]');
     const from=unit(side,slot);
@@ -2431,7 +2777,7 @@
         if (Number.isFinite(previousCritical) && critical>previousCritical && !criticalBadge.hidden) {
           gains.push({kind:'critical',badge:criticalBadge,text:'★ クリティカル +'+(critical-previousCritical)});
         }
-        if (gains.length) animations.push(animateStatGains(element,gains));
+        if (gains.length && !isBlangdmireField()) animations.push(animateStatGains(element,gains));
       }
       document.querySelector('#power-' + side).hidden = !slot;
       if (!slot) continue;
@@ -2464,7 +2810,7 @@
   }
   let energyRenderBattle;
   function burstEnergy(node, side) {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (isBlangdmireField() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const rect = node.getBoundingClientRect();
     for (let i = 0; i < 8; i++) {
       const spark = document.createElement('span');
@@ -2609,7 +2955,11 @@
       unit.append(under);
     }
   }
-  function render(openingStage, previewHands) {
+  function refreshDropPile(side, ids) {
+    field.querySelector('.board-pile.drop[data-side="'+side+'"]')?.remove();
+    renderPile(ids,'drop',side === 'player' ? 1 : -1);
+  }
+  function render(openingStage, previewHands, dropPreview) {
     const previousStats=statsRenderBattle===battle
       ? new Map([...field.querySelectorAll('[data-unit-side][data-unit-slot]')].map(unit=>[unitStatKey(unit),{power:Number(unit.dataset.actualPower),critical:Number(unit.dataset.actualCritical)}]))
       : undefined;
@@ -2665,12 +3015,13 @@
       hiddenPile(data.deck,direction,false);
       if (mission?.learnRules?.useRideDeck !== false) hiddenPile(data.rideDeck,direction,true);
       renderPile(data.damage,'damage',direction,data.damageDown);
-      renderPile(data.drop,'drop',direction);renderPile(data.bind||[],'bind',direction,data.bindDown);renderPile(data.removed||[],'removed',direction);
+      renderPile(dropPreview?.side === side ? data.drop.slice(0,dropPreview.count) : data.drop,'drop',direction);
+      renderPile(data.bind||[],'bind',direction,data.bindDown);renderPile(data.removed||[],'removed',direction);
       renderPile(data.gauge||[],'gauge',direction,data.gaugeDown);
-      for (const [slot,[x,y]] of Object.entries(positions)) {
+      for (const slot of Object.keys(positions)) {
         if (slot==='vanguard' && openingStage==='waiting') continue;
         const card = cards.get(data.field[slot]);
-        const center = {left:(680+direction*(x-480))/1360*100+'%', top:(481+direction*(y-45))/962*100+'%'};
+        const center = circleCenter(side,slot);
         const attachmentGroups = [
           [data.fusedUnits?.[slot], '魔獣合成'],
           [data.dressUnits?.[slot]?.cards, 'ドレス元']
@@ -2734,6 +3085,7 @@
         });
         el.disabled = faceDownStarter || Boolean(onlineFight && card.cardId === onlineFight.hidden);
         el.className = 'unit' + (direction < 0 ? ' opponent-unit' : '');
+        el.classList.toggle('is-locked', locked);
         el.dataset.unitSide = side; el.dataset.unitSlot = slot; el.dataset.cardId = card.cardId;
         if (locked && !el.disabled) el.title = card.name + '（呪縛）';
         else if(battle.skills?.isFriend(data,slot))el.title=card.name+'（友達）';
@@ -2789,7 +3141,16 @@
     return statAnimations;
   }
   const playmat = 'mission-playmat.svg';
-  const background=new Image(); background.src=playmat; background.className='battle-background'; background.alt='対戦盤面'; field.append(background);
+  const battleSky = board.querySelector('.battle-sky');
+  const battleMat = document.createElement('div');
+  battleMat.className = 'battle-mat';
+  const background=new Image(); background.src=playmat; background.className='battle-background'; background.alt='対戦盤面';
+  battleMat.append(background);
+  const blangdmireSky = board.querySelector('.blangdmire-sky');
+  const blangdmireMat = document.createElement('span');
+  blangdmireMat.className = 'blangdmire-white blangdmire-mat';
+  blangdmireMat.setAttribute('aria-hidden','true');
+  field.append(battleMat,blangdmireMat);
   async function hideRideDeckZone() {
     const response = await fetch(playmat);
     if (!response.ok) throw Error('対戦盤面を読み込めませんでした。');
@@ -2992,32 +3353,15 @@
     }
 
     async function playPlacement(cue, side) {
-      const card = cards.get(cue.id);
-      if (!card) return;
+      if (!cards.has(cue.id)) return;
       const start = cueSource(side, cue.zone, cue.index)?.getBoundingClientRect();
-      const unit = document.createElement('div');
-      unit.className = side === 'player' ? 'unit' : 'unit opponent-unit';
-      unit.dataset.unitSide = side;
-      unit.dataset.unitSlot = cue.slot;
-      unit.dataset.cardId = cue.id;
-      const direction = side === 'player' ? 1 : -1;
-      const [x,y] = positions[cue.slot];
-      unit.style.left = (680 + direction * (x - 480)) / 1360 * 100 + '%';
-      unit.style.top = (481 + direction * (y - 45)) / 962 * 100 + '%';
-      const image = new Image();
-      image.className = 'unit-face';
-      setCardImage(image, card.image);
-      image.alt = card.name;
-      const power = document.createElement('span'), critical = document.createElement('span');
-      power.className = 'power';
-      critical.className = 'critical-badge';
-      power.hidden = critical.hidden = true;
-      unit.append(image, power, critical);
-      appendUnderCards(unit, (cue.dressCards || []).map(id => cards.get(id)), 'unit-under');
+      const previous = fieldUnit(side,cue.slot);
       for (const source of cue.materials || []) fieldUnit(side, source)?.remove();
-      fieldUnit(side, cue.slot)?.remove();
-      field.append(unit);
-      await animatePlacement(side, cue.slot, start, unit);
+      const unit = placePresentationUnit(side,cue.slot,cue.id,cue.dressCards);
+      if (cue.slot === 'vanguard') {
+        appendUnderCards(unit,[cards.get(cue.soulUnder ?? previous?.dataset.cardId)],'soul-under');
+      }
+      await animatePlacement(side,cue.slot,start,unit,previous,cue.retired);
     }
 
     async function playCheckResult(cue, side) {
@@ -3044,6 +3388,15 @@
         const seat = side === 'player' ? shown.you : 1 - shown.you;
         return [side, [...(shown.players[seat]?.piles.damage || [])]];
       }));
+      const drops = Object.fromEntries(['player', 'opponent'].map(side => {
+        const seat = side === 'player' ? shown.you : 1 - shown.you;
+        return [side, (shown.players[seat]?.piles.drop || []).map(card=>card.id)];
+      }));
+      function placeDrop(side,id) {
+        if (!id || cards.get(id)?.cardType === 'トークン') return;
+        drops[side].push(id);
+        refreshDropPile(side,drops[side]);
+      }
       function refreshDamage(side) {
         field.querySelector('.board-pile.damage[data-side="'+side+'"]')?.remove();
         const pile = damage[side];
@@ -3103,6 +3456,12 @@
               renderTurnHeader(side, cue.turnNumber ?? battle.state.turnNumber, 'stand');
               await animateTurnStand(side, cue.stood, cue.stoodOrders);
               break;
+            case 'unlock':
+              await animateUnlock(side,cue.slots);
+              break;
+            case 'blangdmireField':
+              await animateBlangdmireField(side, {expired:cue.expired});
+              break;
             case 'draw':
               if (cue.turnNumber) renderTurnHeader(side, cue.turnNumber, 'draw');
               await animateTurnDraw(side, cue.id);
@@ -3113,6 +3472,7 @@
               break;
             case 'place':
               await playPlacement(cue, side);
+              if (cue.retired) placeDrop(side,cue.retired);
               break;
             case 'setOrder':
               await moveToZone(cue.id, cueSource(side, 'hand', cue.index), side, 'order', cue.orderIndex);
@@ -3123,7 +3483,8 @@
             case 'skill':
               await presentSkillActivation({...cue, side});
               if (cue.motions?.length) {
-                await animateSkillMotions(cue.motions.map(motion => ({...motion, side:onlineSide(motion.side)})));
+                await animateSkillMotions(cue.motions.map(motion => ({...motion, side:onlineSide(motion.side),
+                  ...(motion.lock && {sourceSide:onlineSide(motion.sourceSide)})})));
               }
               break;
             case 'deckPlacement':
@@ -3179,6 +3540,7 @@
                 damage[side].splice(cue.index, 1);
                 refreshDamage(side);
               }
+              placeDrop(side,cue.id);
               break;
             }
           }
@@ -3231,6 +3593,12 @@
       shown = next;
       opponentName.textContent = next.players[1 - next.you]?.name || '対戦相手を待っています';
       invite.hidden = next.stage !== 'waiting';
+      if (next.players.some(player=>player.starterId)) {
+        board.classList.toggle('star-vader-field',next.players.some(player=>isStarVaderStarter(cards.get(player.starterId))));
+      }
+      if (next.blangdmireSource !== undefined) {
+        setBlangdmireField(next.blangdmireSource && onlineSide(next.blangdmireSource));
+      }
       render(['waiting', 'opening'].includes(next.stage) ? 'faceDown' : undefined);
       if (next.stage !== 'ended' || previous?.stage === 'ended') status(next.note);
       field.querySelector('.attack-arrow')?.remove();
@@ -3366,6 +3734,7 @@
       if (program.event === 'continuous') tested.effect = '';
       abilityBlocks = setup.registrations;
       battle = MissionBattle.start(mission, cards, [], abilityBlocks);
+      setBlangdmireField(null);
       const {state} = battle;
       if(configuration.player.infiniteMarkers)state.player.infiniteMarkers=structuredClone(configuration.player.infiniteMarkers);
       state.turn = program.event === 'continuous' ? setup.turn : ['guardianEnter','attacked','blitz'].includes(program.event)?'opponent':'player';

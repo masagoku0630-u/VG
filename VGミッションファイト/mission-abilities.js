@@ -55,7 +55,7 @@ const MissionAbilities = (() => {
     if (rule.optional && !['power', 'shield'].includes(rule.kind)) choices.push({ skip: true });
     return sources.flatMap(source => choices.map(choice => ({ ...choice, source })));
   }
-  function apply(state, cards, rule, choice, entered, damageIndex,skills) {
+  function apply(state, cards, rule, choice, entered, damageIndex, skills, motions) {
     if (!options(state, cards, rule, entered,skills).some(c => c.source === choice.source && c.skip === choice.skip && c.id === choice.id && c.slot === choice.slot && c.index === choice.index)) return false;
     const own = state[state.turn], who = !movement(rule.kind) && rule.target === 'enemy' ? state[state.turn === 'player' ? 'opponent' : 'player'] : own;
     if ((state.turn === 'player' || state.learningMode === 'online') && typeof MissionLearning !== 'undefined') {
@@ -79,8 +79,11 @@ const MissionAbilities = (() => {
       if (rule.kind === 'ride') state.ridden = who.field[slot] ? {side: state.turn, id: who.field[slot],toId:id,soulIndex:who.soul.length} : null;
       if (who.field[slot]) who[rule.kind === 'ride' ? 'soul' : 'drop'].push(who.field[slot]);
       who.field[slot] = id;
-    } else if (rule.kind === 'lock') { who.locked.add(slot); who.rested.delete(slot); }
-    else { who[rule.kind === 'bind' ? 'bind' : 'drop'].push(id); delete who.field[slot]; }
+    } else if (rule.kind === 'lock') {
+      who.locked.add(slot);
+      motions?.push({lock:true, id, slot, side:who === state.player ? 'player' : 'opponent',
+        sourceSide:state.turn, sourceSlot:choice.source, sourceId:rule.cardId});
+    } else { who[rule.kind === 'bind' ? 'bind' : 'drop'].push(id); delete who.field[slot]; }
     delete who.turnPower[slot]; who.rested.delete(slot); return true;
   }
   return { labels, zones, slots, movement, validate, read, save, bonus, options, apply };

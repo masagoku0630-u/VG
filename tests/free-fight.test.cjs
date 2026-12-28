@@ -289,6 +289,7 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
     assert.deepEqual(updated.players[0].dressUnits.frontLeft.cards, [trickstar, erger]);
     assert.deepEqual(updated.players[0].markers.frontLeft, [light]);
     assert.deepEqual(updated.presentation.filter(cue => cue.type === 'place').at(-1).dressCards, [trickstar, erger]);
+    assert.equal(updated.presentation.filter(cue => cue.type === 'place').at(-1).retired, undefined);
     assert.ok(!updated.players[0].piles.drop.some(card => card.id === trickstar));
   }
   const moved = await dressFight.request({type:'swap', slot:'frontLeft'});
@@ -323,6 +324,103 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
     const resolved = await fight.choose(chosen);
     assert.equal(resolved.players[0].piles.backRight[0].id, target, vanguard);
     assert.ok(!resolved.menu.skills.some(skill => skill.id === vanguard), vanguard);
+  }
+
+  engine.custom.push({id:'test-lock', cardId:starter, kind:'lock', from:'hand', target:'own', amount:0});
+  const lockFight = await fixture({field:{vanguard:starter, frontLeft:fusionUnit}, fieldConditions:{frontLeft:'rest'}});
+  const lockSkill = lockFight.initial.menu.skills.find(skill => skill.slot === 'vanguard' && skill.label === '呪縛');
+  assert.ok(lockSkill);
+  const lockChoice = await lockFight.request({type:'ability', index:lockSkill.index});
+  assert.equal(lockChoice.prompt.options[0].id, fusionUnit);
+  await lockFight.choose(0);
+  for (const seat of [0, 1]) {
+    const locked = await lockFight.request(null, seat);
+    const motion = locked.presentation.find(cue => cue.type === 'skill' && cue.title === '呪縛').motions[0];
+    assert.deepEqual([motion.sourceSide, motion.sourceSlot, motion.side, motion.slot, motion.lock],
+      ['player', 'vanguard', 'player', 'frontLeft', true]);
+    assert.equal(locked.players[0].piles.frontLeft[0].down, true);
+    assert.equal(locked.players[0].piles.frontLeft[0].rest, false);
+  }
+  await lockFight.request({type:'advance'});
+  const beforeUnlock = await lockFight.request({type:'advance'});
+  assert.equal(beforeUnlock.players[0].piles.frontLeft[0].down, true);
+  const unlocked = await lockFight.request({type:'advance'});
+  const unlockCue = unlocked.presentation.find(cue => cue.type === 'unlock');
+  assert.deepEqual(unlockCue.slots, ['frontLeft']);
+  assert.equal(unlockCue.side, 'player');
+  assert.ok(unlocked.presentation.some(cue => cue.type === 'turn' && cue.seq > unlockCue.seq));
+  assert.equal(unlocked.players[0].piles.frontLeft[0].down, false);
+
+  engine.custom.at(-1).target = 'enemy';
+  const enemyLock = await fixture({}, {field:{vanguard:starter, backRight:fusionUnit}});
+  const enemyLockSkill = enemyLock.initial.menu.skills.find(skill => skill.label === '呪縛');
+  await enemyLock.request({type:'ability', index:enemyLockSkill.index});
+  await enemyLock.choose(0);
+  const enemyView = await enemyLock.request(null, 1);
+  const enemyMotion = enemyView.presentation.find(cue => cue.type === 'skill' && cue.title === '呪縛').motions[0];
+  assert.deepEqual([enemyMotion.sourceSide, enemyMotion.sourceSlot, enemyMotion.side, enemyMotion.slot, enemyMotion.lock],
+    ['player', 'vanguard', 'opponent', 'backRight', true]);
+  await enemyLock.request({type:'advance'});
+  await enemyLock.request({type:'advance'});
+  const enemyTurn = await enemyLock.request({type:'advance'});
+  assert.equal(enemyTurn.players[1].piles.backRight[0].down, true);
+  assert.ok(!enemyTurn.presentation.some(cue => cue.type === 'unlock'));
+
+  const overcall = await fixture({field:{vanguard:fusionUnit,frontLeft:starter}, hand:entries(fusionUnit)});
+  await overcall.request({type:'call',zone:'hand',index:0,slot:'frontLeft'});
+  for (const seat of [0, 1]) {
+    const view = await overcall.request(null,seat);
+    const placement = view.presentation.find(cue => cue.type === 'place');
+    assert.equal(placement.id, fusionUnit);
+    assert.equal(placement.retired, starter);
+    assert.ok(!view.presentation.some(cue => cue.type === 'toDrop' && cue.zone === 'field'));
+    assert.equal(view.players[0].piles.drop.at(-1).id, starter);
+  }
+
+  engine.custom.push({id:'test-overcall',cardId:starter,kind:'call',from:'hand',target:'own',amount:0});
+  const skillOvercall = await fixture({field:{vanguard:starter,frontLeft:starter},hand:entries(fusionUnit)});
+  const callSkill = skillOvercall.initial.menu.skills.find(skill=>skill.label==='コール');
+  const callTargets = await skillOvercall.request({type:'ability',index:callSkill.index});
+  const calledOver = await skillOvercall.choose(callTargets.prompt.options.findIndex(option=>option.slot==='frontLeft'));
+  const motions = calledOver.presentation.find(cue=>cue.type==='skill' && cue.title==='コール').motions;
+  assert.deepEqual(motions.map(({id,from,to,reason})=>[id,from,to,reason]),[
+    [starter,'frontLeft','drop','rule'], [fusionUnit,'hand','frontLeft',undefined]
+  ]);
+
+  for (const restoreByRide of [true, false]) {
+    const brag = 'DZ-BT02/004', nextVanguard = 'D-BT01/021';
+    const divineFight = await fixture({field:{vanguard:brag},bind:[{cardId:starter,count:8,faceDown:true}],remainingMain:[{cardId:starter,count:8}]},
+      {hand:entries(nextVanguard),remainingMain:[{cardId:starter,count:8}]});
+    await divineFight.request({type:'advance'});
+    const activation = await divineFight.request({type:'attack',from:'vanguard',to:'vanguard'});
+    assert.match(activation.prompt.title,/ブラグドマイヤー/);
+    let resolved = await divineFight.choose(0);
+    if (resolved.waitingFor === 1) resolved = await divineFight.request({type:'choose',values:[]},1);
+    assert.equal(resolved.blangdmireSource,'player');
+    const fieldCue = resolved.presentation.find(cue=>cue.type==='blangdmireField');
+    assert.equal(fieldCue.side,'player');
+    assert.ok(resolved.presentation.some(cue=>cue.type==='skill' && cue.divine && cue.seq<fieldCue.seq));
+    assert.equal((await divineFight.request(null,1)).blangdmireSource,'player');
+    await divineFight.request({type:'advance'});
+    const opponentTurn = await divineFight.request({type:'advance'});
+    assert.equal(opponentTurn.blangdmireSource,'player');
+
+    let restored;
+    if (restoreByRide) {
+      restored = await divineFight.request({type:'ride',zone:'hand',index:0},1);
+    } else {
+      for (let i=0;i<4;i++) restored = await divineFight.request({type:'advance'},1);
+    }
+    assert.equal(restored.blangdmireSource,null);
+    const restoredCue = restored.presentation.findLast(cue=>cue.type==='blangdmireField');
+    assert.equal(restoredCue.side,null);
+    if (restoreByRide) {
+      assert.equal(restoredCue.expired,undefined);
+      assert.ok(restored.presentation.some(cue=>cue.type==='place' && cue.id===nextVanguard && cue.seq<restoredCue.seq));
+    } else {
+      assert.equal(restoredCue.expired,true);
+      assert.ok(restored.presentation.some(cue=>cue.type==='turn' && cue.seq>restoredCue.seq));
+    }
   }
 });
 
@@ -447,6 +545,8 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   assert.deepEqual(Array.from(client.board.state.opponent.rideDeck), Array(3).fill(client.hidden));
   assert.equal(opening.players[1].piles.ride[0].id, undefined);
   assert.equal(opening.players[1].piles.vanguard[0].id, undefined);
+  assert.ok(opening.players.every(player => player.starterId === undefined));
+  assert.ok(guest.state.players.every(player => player.starterId === undefined));
   assert.equal(guest.state.players[0].piles.deck, 50);
   await action(host, opening.version, {type:'mulligan', keys:[]}, 409);
   await action(host, opening.version, chooseOrder('first', 1), 409);
@@ -486,6 +586,7 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   const playing = await request(path, {token:host.token});
   assert.equal(playing.stage, 'playing');
   assert.equal(playing.players[1].piles.vanguard[0].id, 'DZ-BT14/113');
+  assert.deepEqual(playing.players.map(player => player.starterId), ['DZ-BT14/113', 'DZ-BT14/113']);
   assert.equal(playing.abilities, true);
   assert.equal(playing.turn, 1);
   assert.ok(!playing.players[0].piles.hand.some(card => card.key === replaced));
@@ -515,9 +616,11 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   await action(second, board.version, choose([0]), 409);
   board = await action(first, board.version, choose([0]));
   assert.equal(board.players[firstIndex].piles.vanguard[0].id, 'DZ-BT14/112');
+  assert.equal(board.presentation.findLast(cue => cue.type === 'place').soulUnder, 'DZ-BT14/113');
   assert.deepEqual(board.players[firstIndex].piles.ride.map(card => card.id), ['DZ-BT14/110', 'DZ-BT17/015']);
   const otherView = await request(path, {token:second.token});
   assert.deepEqual(otherView.players[firstIndex].piles.ride.map(card => card.id), [undefined, undefined]);
+  assert.equal(otherView.players[firstIndex].starterId, 'DZ-BT14/113');
   if (board.prompt) board = await action(first, board.version, choose([]));
   assert.equal(board.phase, 'main');
   board = await action(first, board.version, {type:'advance'});

@@ -745,6 +745,12 @@ const MissionSkillEngine = (() => {
         who.skillModifiers[slot] = who.skillModifiers[slot].filter(modifier => modifier.duration !== 'battle');
       }
     }
+    function blangdmireFieldSource() {
+      const other = state.turn === 'player' ? 'opponent' : 'player';
+      // ブラグドマイヤーのディヴァインスキルが付与するヴァンガードの能力無効。
+      if (state[other].vanguardSilenced) return state.turn;
+      return state[state.turn].vanguardSilenced ? other : null;
+    }
     function endTurn(ended) {
       endBattle();
       delete state[ended].fighterSilenced;delete state[ended].vanguardSilenced;delete state[ended].rideLockPending;
@@ -756,7 +762,7 @@ const MissionSkillEngine = (() => {
     function diagnostics(id) { return programs(card(id).effect).filter(p => !p.ok).map(p => ({ text: p.text, reason: p.reason, rest: p.rest, message: compiler.failureMessage(p) })); }
     return {
       names, persona, onRide, granted, available, canPlayOrder, recordOrderPlay, normalOrderRule,blitzOrderRule, run, resetSlot,swapRear, grade, bonus, drive, canAttackRear, endBattle, endTurn, diagnostics, programs, suppressesCalledAuto, allowsRide,allowsCall, rideDiscardFree,gainsBoostIntercept, gainsBoost, gainsIntercept, canInterceptRear,conditionApplies,orderShield, protectedRear, canBind, isHitPrevented, hasPerfectGuard, isSentinel, recordAbilityCall,isFriend,isUnitized,unitizedIntercept:(who,slot)=>modifiers(who,slot).some(m=>m.intercept),unitizedShield:(who,slot)=>modifiers(who,slot).reduce((sum,m)=>sum+(m.unitized?m.shield||0:0),0),
-      critical,
+      critical, blangdmireFieldSource,
       canDriveRear:(who,slot)=>modifiers(who,slot).some(m=>m.rearDrive),
       cannotAttack: (who, slot) => modifiers(who, slot).some(m => m.cannotAttack), blocksSentinels: (who, slot) => modifiers(who, slot).some(m => m.blockSentinels),guardDistinctGrades:(who,slot)=>Math.max(0,...modifiers(who,slot).map(m=>m.guardDistinctGrades||0)),handGuardMinimum:(who,slot)=>Math.max(0,...modifiers(who,slot).map(m=>m.handGuardMinimum||0)),multiAttack:(who,slot)=>modifiers(who,slot).findLast(m=>m.multiAttack)?.multiAttack
     };

@@ -71,8 +71,11 @@ textAsset(decks + 'VG-registered-recipes.json', JSON.stringify({deletedRecipeIds
     ({recipeId, title, character, nation, regulation, rideDeck, mainDeck, gDeck, gZone,
       editorDeck:editorDeck && {regulation:editorDeck.regulation, nation:editorDeck.nation, ride:editorDeck.ride, main:editorDeck.main, g:editorDeck.g}}))}));
 textAsset(decks + 'VG-trial-decks.json', await source(decks + 'VG-trial-decks.json'));
-const back = await readFile(resolve(root, missions, 'mission-card-back.webp'));
-files['/' + missions + 'mission-card-back.webp'] = {mime:'image/webp', binary:true, content:back.toString('base64')};
+for (const name of ['mission-card-back.webp', 'star-vader-sky.webp']) {
+  const path = missions + name;
+  const image = await readFile(resolve(root, path));
+  files['/' + path] = {mime:'image/webp', binary:true, content:image.toString('base64')};
+}
 
 const janken = await source(missions + 'free-fight-janken-rules.js');
 const game = (await source('free-fight-game.mjs')).replace(/^import .*;\r?\n/gm, '');

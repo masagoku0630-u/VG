@@ -49,6 +49,104 @@ dialog.skill-activation[open]{display:grid;grid-template-columns:clamp(84px,25vw
 /* Gの中心を画面中心へ。盤面の上下・左右はこの一点から点対称。 */
 #field{top:50%;left:50%;transform:translate(-50%,-50%);width:var(--battle-field-width);height:auto;aspect-ratio:1360 / 962;max-width:none;max-height:none}
 .battle-background{display:block;width:100%;height:100%;pointer-events:none}
+.battle-sky {position:absolute;inset:0;background:#031009;pointer-events:none}
+.star-vader-sky {
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  opacity:0;
+  background:#050611 url("star-vader-sky.webp") center / cover no-repeat;
+  transition:opacity .7s ease-out;
+}
+.star-vader-sky::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  background:
+    radial-gradient(ellipse at 12% 74%,#6d001e66,transparent 40%),
+    radial-gradient(ellipse at 95% 56%,#60091d55,transparent 36%),
+    linear-gradient(162deg,transparent 45%,#48071935 67%,transparent 84%);
+}
+.arena.star-vader-field .star-vader-sky {opacity:1}
+.arena.star-vader-field .battle-mat {
+  background-color:rgb(128 68 73 / .78);
+  transition:background-color .7s ease-out;
+}
+.arena.star-vader-field .battle-background {
+  opacity:0;
+  transition:opacity .7s ease-out;
+}
+.blangdmire-white {
+  position:absolute;
+  inset:0;
+  background:#fff;
+  visibility:hidden;
+  pointer-events:none;
+}
+.arena[data-blangdmire-source]:not([data-blangdmire-transition="whiten"],[data-blangdmire-transition="expire"]) {background:#fff}
+.arena[data-blangdmire-source]:not([data-blangdmire-transition]) :is(.battle-sky,.battle-mat) {visibility:hidden}
+.arena:is([data-blangdmire-transition="whiten"],[data-blangdmire-transition="expire"]) .blangdmire-white {visibility:visible}
+.blangdmire-mat {inset:-1px}
+.arena[data-blangdmire-source] :is(.fight-status .phase,.notice) {
+  color:#201a2a;
+  text-shadow:0 0 3px #fff,0 0 6px #fff;
+}
+.arena[data-blangdmire-source] .fight-status .phase[data-turn="player"] > small {color:#23598e}
+.arena[data-blangdmire-source] .fight-status .phase[data-turn="opponent"] > small,
+.arena[data-blangdmire-source] .notice span {color:#863348}
+.arena[data-blangdmire-source] :is(.call-slot,.ability-target-hit) {color:#983c5b;border-color:#983c5b}
+.arena[data-blangdmire-source] :is(.call-slot,.ability-target-hit,.critical-badge,.energy-orb,.guard-warning) {box-shadow:none}
+.arena[data-blangdmire-source] .energy-orb {background:var(--energy-main)}
+.arena[data-blangdmire-source] :is(.critical-badge,.power) {filter:none!important;scale:1!important}
+.arena[data-blangdmire-source] :is(.attack-arrow,.stat-gain,.guard-shield,.summon-ring,.star-vader-placement-lines,.lock-ring,.unlock-burst),
+body:has(.arena[data-blangdmire-source]) .energy-spark {display:none}
+.arena[data-blangdmire-source] .guardian-play::before,
+.arena[data-blangdmire-source] #field .unit.is-locked::before,
+.arena[data-blangdmire-source] #field .unit.is-locked::after {content:none}
+.arena[data-blangdmire-source] #field .unit.is-locked,
+.arena[data-blangdmire-source] .unit[aria-pressed="true"] {filter:none}
+.arena[data-blangdmire-source] .guardian-play img {animation:none}
+.star-vader-placement-lines {
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background-image:
+    linear-gradient(90deg,transparent calc(100% - 1px),#ffcfc3 0),
+    linear-gradient(180deg,transparent calc(100% - 1px),#ffcfc3 0);
+  /* リアガードと中央のサークルが格子の区画内に収まる間隔。 */
+  background-size:calc(100% / 7) 100%,100% 20%;
+  filter:drop-shadow(0 0 3px #ff445d) drop-shadow(0 0 5px #ff445d);
+}
+.arena.star-vader-field:not([data-blangdmire-source]) .call-slot {
+  color:#ffd0bd;
+  border:1px solid currentColor;
+  box-shadow:0 0 6px #ff667e, inset 0 0 4px #ff667e66;
+}
+.star-vader-wave {
+  position:absolute;
+  z-index:8;
+  width:96%;
+  height:72%;
+  translate:-50% -50%;
+  pointer-events:none;
+  background:
+    radial-gradient(ellipse at 70% 38%,#cc062d 1%,#79001c 10%,transparent 36%),
+    radial-gradient(ellipse at 24% 64%,#a80023 2%,#550012 13%,transparent 35%),
+    conic-gradient(from -28deg,transparent,#22000a 9%,#8e0022 20%,#180006 31%,transparent 43%,#4e0011 54%,#b60028 61%,#33000c 76%,transparent 91%);
+  mask-image:radial-gradient(ellipse,transparent 16%,#0005 32%,#000 51%,#000b 60%,transparent 73%);
+  filter:blur(clamp(3px,.65vw,10px));
+}
+.star-vader-wave::after {
+  content:"";
+  position:absolute;
+  inset:4% -6%;
+  transform:rotate(-25deg) scale(.92,.66);
+  background:conic-gradient(from 110deg,transparent 5%,#de1034 18%,#550014 27%,transparent 43%,#890026 61%,#150007 76%,transparent 87%);
+  mask-image:radial-gradient(ellipse,transparent 31%,#000 48%,transparent 71%);
+}
+@media (prefers-reduced-motion:reduce) {
+  .star-vader-sky,.arena.star-vader-field .battle-mat,.arena.star-vader-field .battle-background {transition:none}
+}
 .online-guard-option{display:flex;align-items:center;gap:.5rem;padding:.35rem}
 #field .unit{width:7.68%;height:15.85%}
 #field .opponent-unit{transform:translate(-50%,-50%) rotate(180deg)}
@@ -203,7 +301,103 @@ button.board-pile.hidden-pile{cursor:pointer}
 @keyframes guardian-arrival{0%{opacity:0;scale:.65}35%{opacity:1}100%{opacity:0;scale:1.35}}
 @media(prefers-reduced-motion:reduce){.guardian-play::before{animation:none}}
 #field .unit :is(.unit-face,.soul-under,.unit-under){position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:center;scale:1}
-#field .unit :is(.soul-under,.unit-under){z-index:-1;visibility:visible;pointer-events:none}
+#field .unit :is(.soul-under,.unit-under){z-index:-1;visibility:visible;pointer-events:none;translate:-5% 5%}
+#field .unit .placement-under {
+  position:absolute;
+  inset:0;
+  width:100%;
+  max-width:none;
+  height:100%;
+  z-index:-1;
+  object-fit:contain;
+  scale:1;
+  pointer-events:none;
+}
+#field .unit .placement-rested {transform:rotate(90deg)}
+#field .unit.placement-incoming :is(.soul-under,.unit-under,.power,.critical-badge) {visibility:hidden}
+.lock-ring {
+  position:absolute;
+  z-index:10;
+  width:12.5%;
+  aspect-ratio:1;
+  translate:-50% -50%;
+  pointer-events:none;
+  border:clamp(2px,.55vw,6px) solid #120208;
+  border-radius:50%;
+  box-shadow:0 0 0 1px #ff334b,0 0 13px 3px #da0027,inset 0 0 0 1px #ab1231,inset 0 0 13px #c9112d;
+  background:radial-gradient(ellipse,transparent 48%,#39011166 74%);
+}
+.lock-ring::before {
+  content:"";
+  position:absolute;
+  inset:-12% 5%;
+  transform:rotate(-18deg) scale(1.16,.68);
+  border:2px solid #3e0416;
+  border-radius:50%;
+  box-shadow:0 0 5px #ff203a;
+}
+#field .unit.is-locked {
+  --lock-arc-top:polygon(28% 21%,29% 13%,40% 10%,43% 5%,50% 7%,54% 3%,57% 8%,54% 2%,49% 6%,42% 3.5%,39% 9%,28% 12%);
+  --lock-arc-upper:polygon(30% 14%,19% 9%,12% 13%,11% 23%,6% 29%,11% 36%,18% 38%,12% 35%,8% 29%,12.5% 24%,13.5% 14%,19% 10.5%);
+  --lock-arc-middle:polygon(29% 39%,17% 44%,13% 40%,15% 48%,7% 54%,9% 61%,4% 67%,10.5% 62%,9% 55%,17% 49%,15.5% 43.5%,17% 45.5%);
+  --lock-arc-lower:polygon(25% 56%,14% 61%,13% 71%,6% 78%,11% 87%,18% 89%,21% 97%,20% 88%,12% 86%,8% 78%,15% 72%,16% 62%);
+  filter:drop-shadow(0 0 3px #9c103a8a);
+}
+#field .unit.is-locked :is(.power,.critical-badge,.unit-under) {
+  visibility:hidden;
+}
+.unit.is-locked::before,.unit.is-locked::after {
+  content:"";
+  position:absolute;
+  z-index:1;
+  inset:-20% -28%;
+  pointer-events:none;
+  background:linear-gradient(130deg,#40101e 4%,#cb2e4c 24%,#66061b 39%,#b7223e 59%,#410516 81%);
+  clip-path:var(--lock-arc-upper);
+  animation:lock-sparks 1.12s steps(1,end) infinite;
+}
+.unit.is-locked::after {
+  rotate:180deg;
+  clip-path:var(--lock-arc-lower);
+  animation-duration:1.47s;
+  animation-delay:-.43s;
+}
+@keyframes lock-sparks {
+  0%,100% {opacity:.9;clip-path:var(--lock-arc-upper)}
+  9%,43%,73% {opacity:0}
+  18%,81% {opacity:.76;clip-path:var(--lock-arc-middle)}
+  32%,90% {opacity:.92;clip-path:var(--lock-arc-lower)}
+  56% {opacity:.84;clip-path:var(--lock-arc-top)}
+}
+.unlock-burst {
+  position:absolute;
+  z-index:2;
+  inset:0;
+  pointer-events:none;
+  filter:drop-shadow(0 0 3px #ff214d);
+}
+.unlock-burst > span {
+  position:absolute;
+  width:57%;
+  height:15%;
+  translate:-25% -50%;
+  transform-origin:25% 50%;
+  background:linear-gradient(90deg,#860b27,#ff395b 30%,#ff9aa9 58%,#ac1536 92%);
+  clip-path:polygon(0 68%,29% 30%,43% 52%,63% 20%,100% 40%,65% 35%,45% 68%,29% 48%);
+  animation:unlock-spark 215ms cubic-bezier(.16,.64,.36,1) both;
+}
+.unlock-burst > :nth-child(1) {left:13%;top:25%;rotate:-151deg}
+.unlock-burst > :nth-child(2) {left:78%;top:12%;rotate:-55deg;width:43%;animation-duration:175ms}
+.unlock-burst > :nth-child(3) {left:19%;top:88%;rotate:130deg;width:46%;animation-duration:190ms}
+.unlock-burst > :nth-child(4) {left:88%;top:67%;rotate:21deg}
+@keyframes unlock-spark {
+  0% {opacity:1;transform:translateX(-10%) scale(.8,.9)}
+  24% {opacity:1}
+  100% {opacity:0;transform:translateX(90%) scale(.55,.48)}
+}
+@media (prefers-reduced-motion:reduce) {
+  .unit.is-locked::before,.unit.is-locked::after {animation:none}
+}
 .circle-stack{position:absolute;width:7.68%;height:15.85%;transform:translate(-50%,-50%);pointer-events:none}
 .circle-markers>*{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .circle-markers>span{border:1px solid #80c596;border-radius:4%;background:radial-gradient(ellipse,#809b4f,#223e24 60%,#11271e)}

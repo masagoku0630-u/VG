@@ -278,7 +278,7 @@ const MissionTextRuntime = (() => {
       if(rested)own.rested.add('vanguard');else own.rested.delete('vanguard');delete own.turnPower.vanguard;delete own.critical.vanguard;own.driveDelta=0;
       (own.enteredTurn??={}).vanguard=state.turnNumber;
       if(drive)add('vanguard',{drive,duration:'turn'});
-      motions.push({side,id:previous,from:'vanguard',to:'soul'},{side,id:choice.id,from:zone,index:choice.index,to:'vanguard',summon:true});return true;
+      motions.push({side,id:previous,from:'vanguard',to:'soul',reason:'rule'},{side,id:choice.id,from:zone,index:choice.index,to:'vanguard',summon:true});return true;
     }
     async function recipeStep(op) {
       switch (op) {
