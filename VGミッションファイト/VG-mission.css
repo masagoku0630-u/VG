@@ -68,7 +68,7 @@ dialog.skill-activation[open]{display:grid;grid-template-columns:clamp(84px,25vw
 #detail #detail-card-action[hidden],#detail #detail-text[hidden]{display:none}
 #detail .card-option{min-width:0}
 #detail .card-option img{display:block;width:100%;height:clamp(96px,29dvh,240px);object-fit:contain;filter:drop-shadow(0 4px 8px #0009)}
-#detail .card-options{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:12px}
+#detail .card-options{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:12px}
 #detail .card-options .card-option{width:clamp(75px,17vw,165px)}
 #detail .card-options .card-option:only-child{width:min(70vw,310px)}
 #detail .card-options .card-option:only-child img{height:min(62dvh,450px)}
@@ -89,6 +89,7 @@ dialog.skill-activation[open]{display:grid;grid-template-columns:clamp(84px,25vw
 .check-flight .check-face{transform:rotateY(180deg)}
 .online-check-card.check-flight{padding:0;border:0;background:none;visibility:visible;pointer-events:auto}
 .board-pile.hidden-pile{width:9%;height:16%;cursor:default}.hidden-pile img{top:50%}
+button.board-pile.hidden-pile{cursor:pointer}
 .guardian-play{position:absolute;left:50%;top:50%;width:12%;height:14%;transform:translate(-50%,-50%);z-index:7;pointer-events:none}
 .guardian-play img{position:absolute;top:50%;height:100%;max-width:100%;object-fit:contain;transform:translate(-50%,-50%) rotate(calc(var(--facing) + 90deg));animation:guard-call .32s ease-out}
 .guard-shield{position:absolute;inset:5% 15%;filter:drop-shadow(0 0 5px #9cffff)}
@@ -261,6 +262,7 @@ dialog.card-target-picker::backdrop {background:transparent;}
 .ability-target-picker .ability-target-hit {position:fixed;margin:0;padding:0;background:transparent;border:3px solid #ffe366;border-radius:.35em;box-shadow:0 0 12px #ffc545;cursor:pointer;}
 .ability-target-picker .ability-target-hit:focus-visible,.ability-target-picker .ability-target-hit:hover {outline:3px solid white;}
 .card-target-picker > div {background:#171717;}
+.field-target-owner {position:absolute;top:2px;left:50%;transform:translateX(-50%);padding:2px 5px;border-radius:3px;background:#171717;color:#fff;font-size:clamp(10px,2vmin,13px);line-height:1.2;white-space:nowrap;pointer-events:none;}
 
 #learn-setup {
   width:min(64rem,calc(100vw - 1.25rem));

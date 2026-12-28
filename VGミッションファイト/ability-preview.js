@@ -86,6 +86,11 @@ const MissionAbilityPreview = (() => {
     let drawCount = 0, lookCount = 0, lookExamples = [], openDamage = 0, downDamage = 0, damageToSelectByGrade = false;
     function meetCondition(condition) {
       if(condition?.kind==='all'){condition.conditions.forEach(meetCondition);return;}
+      if(condition?.kind==='infiniteColumn'||condition?.kind==='infiniteCount'){
+        const markers=(player.infiniteMarkers??={own:{},enemy:{}}).own;
+        const circle=rear.includes(slot)?slot:'frontLeft';
+        markers[circle]=Math.max(markers[circle]||0,condition.min??1);
+      }
       if (condition?.kind === 'ownVanguard') {
         const minimumGrade = program.event === 'enter' && slot !== 'vanguard' ? Math.max(grade, condition.min) : condition.min;
         const reference = examples.find(sample => sample.cardType === 'ノーマルユニット' && gradeOf(sample) >= minimumGrade &&

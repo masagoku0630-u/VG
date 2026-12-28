@@ -10,7 +10,8 @@ const asEntries = ids => ids.map(cardId => ({cardId, count:1}));
 
 function presentationMotions(motions) {
   const batches = new Map();
-  return motions.map(({side, id, from, to, index, pileIndex, orderIndex, stand, slot, summon, shuffle, reveal, faceDown, batch}) => {
+  return motions.map(({side, id, from, to, index, pileIndex, orderIndex, stand, slot, summon, shuffle, reveal, faceDown, batch, deckPosition}) => {
+    if (deckPosition) return {side, deckPosition};
     if (batch && !batches.has(batch)) batches.set(batch, batches.size + 1);
     return {side, id, from, to, index, pileIndex, orderIndex, stand, slot, summon, shuffle, reveal, faceDown, batch:batches.get(batch)};
   });
@@ -207,15 +208,18 @@ export function createOnlineAbilities(engine, catalog) {
       const prompt = {index:battleSides.indexOf(side), title, multiple, optional, skipLabel, guard, circles,
         callId:circles ? callId : undefined,
         options:available.map(option => {
-          const canInspect = option.zone === 'bind' && option.inspectFaceDown && option.side === side;
+          const publicFaceDown = option.faceDown && (option.zone === 'damage' || option.zone === 'order');
+          const canInspect = publicFaceDown || (option.zone === 'bind' && option.inspectFaceDown && option.side === side);
           const hidden = option.faceDown && !canInspect;
           return {
             id:hidden ? undefined : option.id,
-            label:hidden ? '裏向きのカード' : choiceLabel(option),
+            label:hidden ? '裏向きのカード' : publicFaceDown ? cardName(option.id) : choiceLabel(option),
+            ...(publicFaceDown && {faceDown:true}),
             context:option.context,
             shield:option.shield,
+            zone:circles ? 'circle' : option.zone,
             ...(option.slot || option.zone === 'damage' ? {
-              slot:option.slot, side:option.side || side, zone:circles ? 'circle' : option.zone, index:option.index
+              slot:option.slot, side:option.side || side, index:option.index
             } : {}),
             ...(guard && {index:option.index, slot:option.slot, source:option.source, grade:option.grade,
               gradeGroup:option.gradeGroup, handGroup:option.handGroup, perfectGuard:option.perfectGuard})
@@ -295,8 +299,13 @@ export function createOnlineAbilities(engine, catalog) {
       const side = state.turn, who = state[side];
       const available = Registered.options(state, cards, rule, entered, skills)
         .filter(option => !sourceSlot || option.source === sourceSlot);
+      const movement = Registered.movement(rule.kind);
       const choice = await choose(side, cardName(rule.cardId) + 'の能力', available.map(option => ({
-        ...option, label:option.skip ? '0枚を選ぶ' : cardName(option.id) +
+        ...option,
+        ...(option.id && !movement && {
+          context:[rule.target === 'enemy' ? '相手の盤面' : '自分の盤面', circleNames[option.slot]].filter(Boolean).join('・')
+        }),
+        label:option.skip ? '0枚を選ぶ' : cardName(option.id) +
           (option.slot ? ' → ' + circleNames[option.slot] : '')
       })), {optional:true, skipLabel:'使わない'});
       if (!choice) {
@@ -314,7 +323,7 @@ export function createOnlineAbilities(engine, catalog) {
       if (!Registered.apply(state, cards, rule, choice, entered, cost?.index, skills)) return;
       if (extendedPresentation) {
         const motions = [];
-        if (Registered.movement(rule.kind)) {
+        if (movement) {
           if (replaced) motions.push({side, id:replaced, from:choice.slot, to:rule.kind === 'ride' ? 'soul' : 'drop'});
           motions.push({side, id:choice.id, from:rule.from, index:choice.index, to:choice.slot,
             summon:rule.kind !== 'set', orderIndex:rule.kind === 'set' ? who.order.length - 1 : undefined});
@@ -390,6 +399,7 @@ export function createOnlineAbilities(engine, catalog) {
         return eligible && !!await choose(side, '山札の上をガーディアンにコールしますか？', [{id, label:cardName(id)}],
           {optional:true, skipLabel:'山札の上に置く'});
       },
+      deckPlacement:placement => cue('deckPlacement', placement),
       async chooseSuppressedTrigger(side) {
         return (await choose(side, '無効にするトリガー効果', [
           {value:'power', label:'パワー＋10000'}, {value:'critical', label:'クリティカル＋1'}
@@ -473,7 +483,7 @@ export function createOnlineAbilities(engine, catalog) {
         requireValid(id && (ride ? ['ride', 'hand'].includes(zone) && battle.canRide(id, fromDeck) :
           rearCircles.includes(target) && !who.locked.has(target) && battle.canCall(cardIndex)), 'このカードは配置できません。');
         const discard = fromDeck && !skills.rideDiscardFree(who, id) ? await choose(side, 'ライドコストとして捨てる手札',
-          who.hand.map((id, index) => ({id, index})), {optional:true, skipLabel:'ライドをやめる'}) : null;
+          who.hand.map((id, index) => ({id, index, zone:'hand'})), {optional:true, skipLabel:'ライドをやめる'}) : null;
         if (fromDeck && !discard && !skills.rideDiscardFree(who, id)) return;
         const previous = who.field[target], dropIndex = who.drop.length;
         requireValid(ride ? battle.ride(cardIndex, fromDeck, discard?.index) : battle.call(cardIndex, target, dress), 'このカードは配置できません。');

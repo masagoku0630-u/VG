@@ -54,7 +54,7 @@ const FreeFightDecks = (() => {
   function onlineDeck(deck) {
     const expandBoard = rows => rows.flatMap(row => Array(row.count).fill(row.cardId));
     return {
-      format: deck.format, starter: deck.board.field.vanguard,
+      name: deck.name, format: deck.format, starter: deck.board.field.vanguard,
       main: expandBoard(deck.board.remainingMain), ride: expandBoard(deck.board.remainingRide), g: deck.g
     };
   }

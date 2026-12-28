@@ -5,8 +5,17 @@ const MissionTextRuntime = (() => {
   const metadata = typeof VGCardMetadata !== 'undefined' ? VGCardMetadata : require('../VGカードリスト/card-metadata.js');
   const placementZones = { deck: '山札', hand: '手札', drop: 'ドロップ', soul: 'ソウル' };
   const columnMate = {frontLeft:'backLeft',backLeft:'frontLeft',frontRight:'backRight',backRight:'frontRight'};
+  // サークルの左右は各ファイターから見た向きで保存される。
+  const facingCircle = {
+    frontLeft:'frontRight',backLeft:'backRight',frontRight:'frontLeft',backRight:'backLeft',backCenter:'backCenter'
+  };
   const infiniteCount=(who,scope)=>Object.values(who.infiniteMarkers?.[scope]||{}).reduce((sum,n)=>sum+n,0);
-  const infiniteColumn=(who,slot)=>(who.infiniteMarkers?.own?.[slot]||0)+(who.infiniteMarkers?.own?.[columnMate[slot]]||0);
+  function infiniteColumn(who,slot){
+    const markers=who.infiniteMarkers;
+    const facing=facingCircle[slot];
+    return (markers?.own?.[slot]??0)+(markers?.own?.[columnMate[slot]]??0)+
+      (markers?.enemy?.[facing]??0)+(markers?.enemy?.[columnMate[facing]]??0);
+  }
   const sentinel = card => /(?:^|\n)[ \t]*【永】[ \t]*[:：]?[ \t]*守護者(?:[（(。\s]|$)/u.test(card.effect || '');
   const normalizedName = value => String(value || '').normalize('NFKC').replace(/[\s“”"「」]/g, '');
   const overcharge = card => /(?:^|\n)過充填[-‐‑–—―－]/u.test(card?.effect||'');
@@ -152,11 +161,28 @@ const MissionTextRuntime = (() => {
       }
       motions.push({ side, shuffle: true });
     }
+    function recordDeckPlacement(deckPosition) {
+      motions.push({side, deckPosition});
+    }
+    function placeDeckCards(ids, position) {
+      if (!ids.length) return;
+      if (position === 'top') own.deck.unshift(...ids);
+      else own.deck.push(...ids);
+      recordDeckPlacement(position);
+    }
+    function placeDeckTopCard(position) {
+      placeDeckCards(own.deck.splice(0, 1), position);
+    }
     function draw(count, to = 'hand') {
       if (own.deck.length < count) return false;
       const drawn = own.deck.splice(0, count);
+      const firstIndex = own[to].length;
       own[to].push(...drawn);
-      for (const id of drawn) motions.push({ side, id, from: 'deck', to, soulCharge:to==='soul' });
+      for (const [offset, id] of drawn.entries()) {
+        const motion = { side, id, from: 'deck', to, soulCharge:to==='soul' };
+        if (to === 'damage') motion.pileIndex = firstIndex + offset;
+        motions.push(motion);
+      }
       return true;
     }
     const name = id => normalizedName(card(id).name);
@@ -283,7 +309,8 @@ const MissionTextRuntime = (() => {
           own.frontPowerAura=(own.frontPowerAura||0)+5000;return true;
         }
         case 'vaizGuardian':{
-          const chosen=await pick('山札の下に置く幻真獣',zoneOptions('drop',id=>name(id).includes('幻真獣')));if(!chosen)return false;moveCard('drop',chosen,'deck');guardianBonus+=5000;return true;
+          const chosen=await pick('山札の下に置く幻真獣',zoneOptions('drop',id=>name(id).includes('幻真獣')));if(!chosen)return false;
+          moveCard('drop',chosen,'deck');recordDeckPlacement('bottom');guardianBonus+=5000;return true;
         }
         case 'lamsdenSearch':case 'moonGate':{
           const moon=op==='moonGate',vaiz=ctx.grade(own,'vanguard')>=3&&name(own.field.vanguard).includes('ヴェイズルーグ'),limit=moon?(vaiz?3:1):2;
@@ -315,7 +342,8 @@ const MissionTextRuntime = (() => {
           const chosen=[];for(const pattern of ['ロズトニル','ガルズオルムス','[へヘ]ルグヴァール']){
             const match=id=>unit(id)&&new RegExp(pattern,'u').test(name(id));let options=[...zoneOptions('drop',match),...rear.filter(slot=>own.field[slot]&&!own.locked.has(slot)&&match(own.field[slot])).map(slot=>option(own.field[slot],null,'field',{slot}))];if(chosen.length===2&&!chosen.some(o=>o.zone==='field'))options=options.filter(o=>o.zone==='field');const item=await pick('山札の下に置く '+pattern,options);if(!item)return false;chosen.push(item);}
           const ordered=[];while(ordered.length<chosen.length){const item=await pick('山札の下に置く順番',chosen.filter(o=>!ordered.includes(o)));if(!item)return false;ordered.push(item);}for(const item of chosen.filter(o=>o.zone==='drop').sort((a,b)=>b.index-a.index))takeFrom('drop',item.index);
-          for(const item of ordered){if(item.zone==='field'){ctx.resetSlot(own,item.slot);delete own.field[item.slot];own.rested.delete(item.slot);delete own.turnPower[item.slot];delete own.critical[item.slot];}own.deck.push(item.id);motions.push({side,id:item.id,from:item.zone==='field'?item.slot:item.zone,index:item.index,to:'deck'});}own.order[rule.orderIndex].unlockedTurn=state.turnNumber;return true;
+          for(const item of ordered){if(item.zone==='field'){ctx.resetSlot(own,item.slot);delete own.field[item.slot];own.rested.delete(item.slot);delete own.turnPower[item.slot];delete own.critical[item.slot];}motions.push({side,id:item.id,from:item.zone==='field'?item.slot:item.zone,index:item.index,to:'deck'});}
+          placeDeckCards(ordered.map(item=>item.id),'bottom');own.order[rule.orderIndex].unlockedTurn=state.turnNumber;return true;
         }
         case 'grudgeDiscard':{
           const chosen=await pick('手札から捨てるオーダーカード',zoneOptions('hand',id=>metadata.isOrderCardType(card(id).cardType)),true);if(chosen){moveCard('hand',chosen,'drop');return true;}for(let i=0;i<2&&own.hand.length;i++){const item=await pick('捨てる手札',zoneOptions('hand'));if(!item)return false;moveCard('hand',item,'drop');}return true;
@@ -404,7 +432,7 @@ const MissionTextRuntime = (() => {
         case 'bragRideSoul':{
           const top=zoneOptions('deck',()=>true,3),eligible=top.filter(o=>Number(card(o.id).grade)>=1),remaining=top.filter(o=>Number(card(o.id).grade)<1);
           for(const chosen of [...eligible].sort((a,b)=>b.index-a.index))moveCard('deck',chosen,'soul',true);
-          if(rule.text.includes('山札をシャッフル'))shuffleDeck();else{const order=[];while(order.length<remaining.length){const chosen=await pick('山札の下に置く順番',remaining.filter(o=>!order.includes(o)));if(!chosen)return false;order.push(chosen);}own.deck.splice(0,remaining.length);own.deck.push(...order.map(o=>o.id));}
+          if(rule.text.includes('山札をシャッフル'))shuffleDeck();else{const order=[];while(order.length<remaining.length){const chosen=await pick('山札の下に置く順番',remaining.filter(o=>!order.includes(o)));if(!chosen)return false;order.push(chosen);}own.deck.splice(0,remaining.length);placeDeckCards(order.map(o=>o.id),'bottom');}
           return eligible.length<2||draw(1);
         }
         case 'miloslavaSoul':{
@@ -428,7 +456,7 @@ const MissionTextRuntime = (() => {
           if(op==='oneHitBind')return draw(1);return steps([{op:'unitPower',target:'rear',amount:own.bindDown.size>=8?10000:5000}]);
         }
         case 'elaborateTop':{
-          const chosen=await pick('ソウルに置くカード',zoneOptions('deck',()=>true,2));if(!chosen)return true;const rest=own.deck.length>=2;moveCard('deck',chosen,'soul');if(rest){const id=own.deck.shift();own.deck.push(id);}return true;
+          const chosen=await pick('ソウルに置くカード',zoneOptions('deck',()=>true,2));if(!chosen)return true;const rest=own.deck.length>=2;moveCard('deck',chosen,'soul');if(rest)placeDeckTopCard('bottom');return true;
         }
         case 'elaborateBind':{
           const chosen=await pick('ソウルから手札に加えるノーマルユニット',zoneOptions('soul',id=>card(id).cardType==='ノーマルユニット'));if(chosen)moveCard('soul',chosen,'hand');retire(own,[rule.slot],'bind',undefined,'effect',true);return true;
@@ -463,7 +491,7 @@ const MissionTextRuntime = (() => {
         case 'gatlingSearch':{
           const pool=zoneOptions('deck',()=>true,3).map(o=>({...o,disabled:Number(card(o.id).grade)>3})),chosen=await pick('山札から公開して手札に加える',pool,true);
           if(chosen)moveCard('deck',chosen,'hand',true);const rest=pool.filter(o=>o!==chosen);const arranged=[];while(arranged.length<rest.length){const item=await pick('山札の下に置く順番',rest.filter(o=>!arranged.includes(o)));if(!item)return false;arranged.push(item);}
-          own.deck.splice(0,rest.length);own.deck.push(...arranged.map(o=>o.id));return !chosen||!overcharge(card(chosen.id))||draw(1,'soul');
+          own.deck.splice(0,rest.length);placeDeckCards(arranged.map(o=>o.id),'bottom');return !chosen||!overcharge(card(chosen.id))||draw(1,'soul');
         }
         case 'racheteCall':if(Number.isInteger(riddenSoulIndex)&&own.soul[riddenSoulIndex]===rule.id&&await callCard('soul',riddenSoulIndex,true))return draw(1,'soul');return true;
         case 'panzerSchlag':add(rule.slot,{power:15000,duration:'battle'});battleEndSteps.push({op:'draw',count:1},{op:'retireSelf'});return true;
@@ -555,8 +583,16 @@ const MissionTextRuntime = (() => {
         case 'yuikaReturn':if(own.field[rule.attackerSlot]===rule.attackerId&&rear.includes(rule.attackerSlot))retire(own,[rule.attackerSlot],'hand');return true;
         case 'raumGuard':add('vanguard',{guardDistinctGrades:3,duration:'battle'});return true;
         case 'shiyaTop':{
-          if(!own.deck.length)return false;const id=own.deck[0],options=[{id,label:'手札に加える',zone:'hand'}];if(unit(id)&&circles().some(o=>!own.field[o.slot]))options.unshift({id,label:'空いているサークルにコール',zone:'field'});
-          const chosen=await pick('山札の上のカード',options);if(!chosen)return false;if(chosen.zone==='field')return callCard('deck',0,false,null,false,true);moveCard('deck',option(id,0,'deck'),'hand');const discard=await pick('手札から捨てるカード',zoneOptions('hand'));if(discard)moveCard('hand',discard,'drop');return true;
+          if(!own.deck.length)return false;
+          const id=own.deck[0],options=[{label:'手札に加える',zone:'hand'}];
+          if(unit(id)&&circles().some(o=>!own.field[o.slot]))options.unshift({label:'空いているサークルにコール',zone:'field'});
+          const chosen=await pick('山札の上のカード',options.map(o=>({id,...o,context:o.label})));
+          if(!chosen)return false;
+          if(chosen.zone==='field')return callCard('deck',0,false,null,false,true);
+          moveCard('deck',option(id,0,'deck'),'hand');
+          const discard=await pick('手札から捨てるカード',zoneOptions('hand'));
+          if(discard)moveCard('hand',discard,'drop');
+          return true;
         }
         case 'rochelleStand':{
           if(own.rearAbilityStoodTurn===state.turnNumber)return true;const chosen=await pick('選ばれているリアガードをスタンドする',rear.filter(slot=>own.field[slot]&&!own.locked.has(slot)&&own.selectedByVanguard?.[slot]?.turn===state.turnNumber&&name(own.selectedByVanguard[slot].sourceId).includes('クリスレイン')).map(slot=>option(own.field[slot],null,'field',{slot})));if(chosen)stand(chosen.slot);return true;
@@ -602,14 +638,15 @@ const MissionTextRuntime = (() => {
         case 'ultSearch':{own.ultSearchedTurn=state.turnNumber;return selectCards({sources:['deck'],look:5,filter:{grade:3,noRegalis:true},count:1,optional:true,to:'hand',reveal:true,shuffle:true});}
         case 'ultAttack':{
           const amount=ctx.grade(enemy,'vanguard')>=3?10000:5000;add(rule.slot,{power:amount,duration:'turn'});
-          if(amount===10000){const chosen=await pick('ドロップのノーマルユニット',zoneOptions('drop',id=>card(id).cardType==='ノーマルユニット'&&!sentinel(card(id))),true);if(chosen){const dest=await pick('置く場所',[{label:'山札の下',zone:'deck'},{label:'ソウル',zone:'soul'}]);if(!dest)return false;moveCard('drop',chosen,dest.zone);}}return true;
+          if(amount===10000){const chosen=await pick('ドロップのノーマルユニット',zoneOptions('drop',id=>card(id).cardType==='ノーマルユニット'&&!sentinel(card(id))),true);if(chosen){const dest=await pick('置く場所',[{label:'山札の下',zone:'deck'},{label:'ソウル',zone:'soul'}]);if(!dest)return false;moveCard('drop',chosen,dest.zone);if(dest.zone==='deck')recordDeckPlacement('bottom');}}return true;
         }
         case 'ultiniasAttack':{const amount=ctx.grade(enemy,'vanguard')>=3?10000:5000;add(rule.slot,{power:amount+(amount===10000&&own.divineUsedTurn===state.turnNumber?5000:0),duration:'battle'});return true;}
         case 'elgeniaRecycle':{
           const pool=zoneOptions('drop',id=>card(id).cardType==='ノーマルユニット'),selected=[];
           while(selected.length<pool.length){const chosen=await pick('山札の下に置くノーマルユニット（順番）',pool.filter(o=>!selected.includes(o)),true);if(!chosen)break;selected.push(chosen);}
           for(const chosen of [...selected].sort((a,b)=>b.index-a.index))takeFrom('drop',chosen.index);
-          for(const chosen of selected){own.deck.push(chosen.id);motions.push({side,id:chosen.id,from:'drop',to:'deck',index:chosen.index});}return selected.length<3||draw(1);
+          for(const chosen of selected)motions.push({side,id:chosen.id,from:'drop',to:'deck',index:chosen.index});
+          placeDeckCards(selected.map(chosen=>chosen.id),'bottom');return selected.length<3||draw(1);
         }
         case 'adolphasDiscard':{
           const normalUnits=zoneOptions('hand',id=>card(id).cardType==='ノーマルユニット');
@@ -629,14 +666,14 @@ const MissionTextRuntime = (() => {
           return true;
         }
         case 'surgesAttack':{
-          if(own.deck.length){const chosen=await pick('山札の上のカードを置く場所',[{id:own.deck[0],label:'山札の上',zone:'deck'},{id:own.deck[0],label:'ソウル',zone:'soul'}]);if(!chosen)return false;if(chosen.zone==='soul')moveCard('deck',option(own.deck[0],0,'deck'),'soul');}
+          if(own.deck.length){const chosen=await pick('山札の上のカードを置く場所',[{id:own.deck[0],label:'山札の上',zone:'deck'},{id:own.deck[0],label:'ソウル',zone:'soul'}]);if(!chosen)return false;if(chosen.zone==='soul')moveCard('deck',option(own.deck[0],0,'deck'),'soul');else recordDeckPlacement('top');}
           if(own.damage.length===own.damageDown.size)return true;const cost=await pick('カウンターブラスト1を支払う',[{label:'支払う',action:true},{label:'支払わない'}],true);if(!cost?.action)return true;
           if(!await steps([{op:'cost',zone:'damage',count:1}]))return false;const power=ctx.enemyPower('vanguard');if(power>=14000)add(rule.slot,{power,duration:'battle'});
           const over=await pick('除外するオーバートリガー',zoneOptions('drop',id=>card(id).triggerType==='オーバー'),true);if(over){moveCard('drop',over,'removed');const target=await pick('前列の他のユニット', ['vanguard','frontLeft','frontRight'].filter(slot=>slot!==rule.slot&&own.field[slot]&&!own.locked.has(slot)).map(slot=>option(own.field[slot],null,'field',{slot})));if(target)add(target.slot,{power:15000,duration:'turn'});}return true;
         }
         case 'spiralPeek':{
           const chosen=await pick('手札に加えるカード',zoneOptions('deck',()=>true,2));if(!chosen)return true;const remaining=own.deck.length>=2;moveCard('deck',chosen,'hand');
-          if(remaining){const dest=await pick('残りのカードを置く場所',[{label:'山札の上',top:true},{label:'山札の下',top:false}]);if(!dest)return false;if(!dest.top){const id=own.deck.shift();own.deck.push(id);}}return true;
+          if(remaining){const dest=await pick('残りのカードを置く場所',[{label:'山札の上',top:true},{label:'山札の下',top:false}]);if(!dest)return false;placeDeckTopCard(dest.top?'top':'bottom');}return true;
         }
         case 'draconisBind':{
           const filter=id=>card(id).cardType==='ノーマルユニット'&&ctx.canBind(id);
@@ -776,7 +813,13 @@ const MissionTextRuntime = (() => {
         }
         case 'vanguardDrive3':add('vanguard',{driveBase:3,duration:'turn'});return true;
         case 'brajedDamage':{
-          if(!own.deck.length)return false;const id=own.deck.shift();own.damageDown.add(own.damage.length);own.damage.push(id);motions.push({side,id,from:'deck',to:'damage',faceDown:true});own.damageRecoverEnd=(own.damageRecoverEnd||0)+1;return true;
+          if(!own.deck.length)return false;
+          const id=own.deck.shift(),pileIndex=own.damage.length;
+          own.damageDown.add(pileIndex);
+          own.damage.push(id);
+          motions.push({side,id,from:'deck',to:'damage',faceDown:true,pileIndex});
+          own.damageRecoverEnd=(own.damageRecoverEnd||0)+1;
+          return true;
         }
         case 'brajedRecover':{
           const chosen=await pick('ダメージから手札に加えるカード',zoneOptions('damage'));if(chosen){own.damageDown=new Set([...own.damageDown].filter(i=>i!==chosen.index).map(i=>i>chosen.index?i-1:i));moveCard('damage',chosen,'hand');}own.damageRecoverEnd=Math.max(0,own.damageRecoverEnd-1);return true;
@@ -811,6 +854,7 @@ const MissionTextRuntime = (() => {
         }
         case 'amortaGuard':{
           for(let i=0;i<2;i++){const choice=await pick('山札の下に置くバインドカード '+(i+1)+'/2',zoneOptions('bind',()=>true,Infinity,true));if(!choice)return false;own.deck.push(...takeFrom('bind',choice.index));motions.push({side,id:choice.id,from:'bind',index:choice.index,to:'deck'});}
+          recordDeckPlacement('bottom');
           const choices=Object.entries(own.field).filter(([slot,id])=>id&&!own.locked.has(slot)&&name(id).includes('運命者')).map(([slot,id])=>option(id,null,'field',{slot,preferred:slot===rule.targetSlot,required:true}));
           if(choices.length){const chosen=await pick('ヒットされない運命者を選ぶ',choices);if(!chosen)return false;add(chosen.slot,{preventHit:true,duration:'battle'});}return true;
         }
@@ -934,7 +978,10 @@ const MissionTextRuntime = (() => {
           const remaining=own.deck.splice(0,shown.length-(selected?1:0));
           const yes=remaining.length&&await pick('残りをすべて捨てる',[{label:'捨てる',action:true},{label:'山札の下へ',action:false}],true);
           if(yes?.action)for(const id of remaining){own.drop.push(id);motions.push({side,id,from:'deck',to:'drop',pileIndex:own.drop.length-1});}
-          else while(remaining.length){const next=await pick('山札の下に置く順番',remaining.map((id,index)=>option(id,index,'deck')));if(!next)return false;own.deck.push(...remaining.splice(next.index,1));}return true;
+          else if(remaining.length){
+            while(remaining.length){const next=await pick('山札の下に置く順番',remaining.map((id,index)=>option(id,index,'deck')));if(!next)return false;own.deck.push(...remaining.splice(next.index,1));}
+            recordDeckPlacement('bottom');
+          }return true;
         }
         case 'youthDragonAura':own.youthDragonAura=true;return true;
         case 'youthRideRecover':return selectCards({sources:['drop'],filter:{minGrade:2},count:1,to:'hand'});
@@ -1110,7 +1157,8 @@ const MissionTextRuntime = (() => {
             if (!choice) return false; selected.push(choice);
           }
           for (const choice of [...selected].sort((a, b) => b.index - a.index)) own.drop.splice(choice.index, 1);
-          for (const choice of selected) { own.deck.push(choice.id); motions.push({ side, id: choice.id, from: 'drop', to: 'deck', index: choice.index }); }
+          for (const choice of selected) motions.push({ side, id: choice.id, from: 'drop', to: 'deck', index: choice.index });
+          placeDeckCards(selected.map(choice => choice.id), 'bottom');
           own.rested.add(rule.slot); stand('vanguard'); add('vanguard', { drive: -3, power: chosenPower, duration: 'turn' }); return true;
         }
         case 'orcadesEnter': {
@@ -1138,7 +1186,9 @@ const MissionTextRuntime = (() => {
           if (!await recipeStep('moveSelfSoul') || !draw(1)) return false;
           if (!own.deck.length) return true;
           const choice = await pick('山札の上のカードを置く場所', [option(own.deck[0], 0, 'deck', { label: '山札の上に置く', bottom: false, required: true }), { label: '山札の下に置く', bottom: true, required: true }]);
-          if (!choice) return false; if (choice.bottom) own.deck.push(own.deck.shift()); return true;
+          if (!choice) return false;
+          placeDeckTopCard(choice.bottom ? 'bottom' : 'top');
+          return true;
         }
         case 'noviaEnter': {
           const top = own.deck.slice(0, 3).map((id, index) => option(id, index, 'deck'));
@@ -1146,7 +1196,11 @@ const MissionTextRuntime = (() => {
           const chosen = await pick('山札上3枚から選ぶ（1枚まで）', top.map(o => ({ ...o, disabled: !(Number(card(o.id).grade) <= 3 && (battlePhase || unit(o.id))) })), true);
           if (chosen) { if (battlePhase) moveCard('deck', chosen, 'hand', true); else if (!await callCard('deck', chosen.index)) return false; }
           const remaining = own.deck.splice(0, top.length - (chosen ? 1 : 0));
-          while (remaining.length) { const choices = remaining.map((id, index) => option(id, index, 'deck')); const next = await pick('山札の下に置く順番', choices); if (!next) return false; own.deck.push(...remaining.splice(next.index, 1)); } return true;
+          if (remaining.length) {
+            while (remaining.length) { const choices = remaining.map((id, index) => option(id, index, 'deck')); const next = await pick('山札の下に置く順番', choices); if (!next) return false; own.deck.push(...remaining.splice(next.index, 1)); }
+            recordDeckPlacement('bottom');
+          }
+          return true;
         }
         case 'noviaAttack': add(rule.slot, { power: 10000, duration: 'battle' }); return true;
         case 'soelBoost': if (!await steps([{ op: 'cc', count: 1 }])) return false; add(rule.slot, { soelEnd: true, duration: 'turn' }); return true;
@@ -1228,14 +1282,15 @@ const MissionTextRuntime = (() => {
         if(s.op==='reorderTop'){
           const top=own.deck.splice(0,Math.min(s.count,own.deck.length)),ordered=[];
           while(top.length){const choice=await pick('山札の上に置く順番',top.map((id,index)=>option(id,index,'deck')));if(!choice)return false;ordered.push(...top.splice(choice.index,1));}
-          own.deck.unshift(...ordered);continue;
+          placeDeckCards(ordered,'top');continue;
         }
         if(s.op==='peekTop'){
           if(!own.deck.length)continue;
           const id=own.deck[0],targetLabel=s.to==='bottom'?'山札の下に置く':s.to==='drop'?'捨てる':'ソウルに置く';
           const choice=await pick('山札の上のカードを置く場所',[option(id,0,'deck',{label:'山札の上に置く',context:'山札の上',destination:'top',required:true}),option(id,0,'deck',{label:targetLabel,context:targetLabel,destination:s.to,required:true})]);
           if(!choice)return false;
-          if(choice.destination==='bottom'){own.deck.push(own.deck.shift());if(s.bottomPower)add(effectiveSlot,{power:s.bottomPower,duration:'turn'});}
+          if(choice.destination==='bottom'){placeDeckTopCard('bottom');if(s.bottomPower)add(effectiveSlot,{power:s.bottomPower,duration:'turn'});}
+          else if(choice.destination==='top')recordDeckPlacement('top');
           else if(choice.destination==='soul'||choice.destination==='drop')moveCard('deck',{id,index:0},choice.destination);
           continue;
         }
@@ -1259,7 +1314,10 @@ const MissionTextRuntime = (() => {
           own.hand.push(...shown.splice(hand.index,1));motions.push({side,id:hand.id,from:'deck',to:'hand'});
           const drop=await pick('ドロップに置くカード（1枚まで）',shown.map((id,index)=>option(id,index,'deck')),true);
           if(drop){own.drop.push(...shown.splice(drop.index,1));motions.push({side,id:drop.id,from:'deck',to:'drop',pileIndex:own.drop.length-1});}
-          while(shown.length){const next=await pick('山札の下に置く順番',shown.map((id,index)=>option(id,index,'deck')));if(!next)return false;own.deck.push(...shown.splice(next.index,1));}continue;
+          if(shown.length){
+            while(shown.length){const next=await pick('山札の下に置く順番',shown.map((id,index)=>option(id,index,'deck')));if(!next)return false;own.deck.push(...shown.splice(next.index,1));}
+            recordDeckPlacement('bottom');
+          }continue;
         }
         if(s.op==='topRevealHand'||s.op==='topHandRemainder'){
           const shown=own.deck.splice(0,Math.min(s.look,own.deck.length));if(!shown.length)continue;
@@ -1268,7 +1326,7 @@ const MissionTextRuntime = (() => {
           if(s.op==='topRevealHand'){
             const yes=shown.length&&await pick('残りをすべて捨てる',[{label:'捨てる',action:true},{label:'シャッフルする',action:false}],true);
             if(yes?.action)for(const id of shown){own.drop.push(id);motions.push({side,id,from:'deck',to:'drop',pileIndex:own.drop.length-1});}else{own.deck.unshift(...shown);shuffleDeck();}
-          }else if(shown.length){const destination=await pick('残りを置く場所',[{label:'山札の下',to:'deck'},{label:'ソウル',to:'soul'}]);if(!destination)return false;own[destination.to].push(...shown);for(const id of shown)motions.push({side,id,from:'deck',to:destination.to});}
+          }else if(shown.length){const destination=await pick('残りを置く場所',[{label:'山札の下',to:'deck'},{label:'ソウル',to:'soul'}]);if(!destination)return false;own[destination.to].push(...shown);for(const id of shown)motions.push({side,id,from:'deck',to:destination.to});if(destination.to==='deck')recordDeckPlacement('bottom');}
           continue;
         }
         if(s.op==='lookUnitOrder'){
@@ -1290,7 +1348,7 @@ const MissionTextRuntime = (() => {
           const zone=rule.sourceZone,index=rule.sourceIndex;
           if(!zone||own[zone]?.[index]!==rule.id)return false;
           if(s.optional){const answer=await pick('このカードを移動しますか？',[{label:'移動する',action:true},{label:'移動しない',action:false}],true);if(!answer?.action)continue;}
-          if(s.to==='bottom'){own.deck.push(...takeFrom(zone,index));motions.push({side,id:rule.id,from:zone,index,to:'deck'});}
+          if(s.to==='bottom'){const ids=takeFrom(zone,index);motions.push({side,id:rule.id,from:zone,index,to:'deck'});placeDeckCards(ids,'bottom');}
           else moveCard(zone,{id:rule.id,index},s.to);
           continue;
         }
@@ -1610,7 +1668,12 @@ const MissionTextRuntime = (() => {
           if (!rear.includes(rule.slot) || own.field[rule.slot] !== rule.id || own.locked.has(rule.slot)) return false;
           retire(own, [rule.slot],'drop',undefined,'cost'); continue;
         }
-        if (s.op === 'stats') { if(rule.event==='guardianEnter'&&s.shield!=null)guardianBonus+=s.shield;else add(effectiveSlot, { ...s }); continue; }
+        if (s.op === 'stats') {
+          if(s.sourceMustRemain&&(own.field[effectiveSlot]!==rule.id||entries.some(entry=>entry.slot===effectiveSlot)))continue;
+          if(rule.event==='guardianEnter'&&s.shield!=null)guardianBonus+=s.shield;
+          else add(effectiveSlot, { ...s });
+          continue;
+        }
         if(s.op==='allUnitPower'){for(const slot of ['frontLeft','vanguard','frontRight'])if(own.field[slot]&&!own.locked.has(slot))add(slot,{power:s.amount,duration:'turn'});continue;}
         if(s.op==='powerPerUnit'){const count=Object.entries(own.field).filter(([slot,id])=>id&&!own.locked.has(slot)&&(!s.other||slot!==rule.slot)).length;add(rule.slot,{power:count*s.amount,duration:s.duration});continue;}
         if(s.op==='triggerPower'){own.driveTriggerPower=(own.driveTriggerPower||0)+s.amount;continue;}

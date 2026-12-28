@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const {spawn} = require('node:child_process');
 const {once} = require('node:events');
 const {readFileSync} = require('node:fs');
+const {get} = require('node:http');
 const {resolve} = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
@@ -96,7 +97,7 @@ test('3種類のデッキを既存のカードデータからNPC・オンライ�
     const wire = api.onlineDeck(deck);
     assert.equal(wire.starter, deck.board.field.vanguard);
     assert.ok(wire.main.length >= 7);
-    assert.equal(wire.name, undefined);
+    assert.equal(wire.name, deck.name);
   }
   assert.ok(!decks.some(deck => deck.id === 'recipe:masanori-001'));
   assert.ok(decks.some(deck => deck.id === 'recipe:current-overdress'));
@@ -113,7 +114,7 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
   const abilities = createOnlineAbilities(engine, catalog);
   const starter = 'DZ-BT14/113', light = 'DZ-BT13/055', fusionUnit = 'DZ-BT13/039';
   const entries = (...ids) => ids.map(cardId => ({cardId, count:1}));
-  async function fixture(player, opponent) {
+  async function fixture(player, opponent, firstAction = {type:'advance'}) {
     const base = {field:{vanguard:starter}, remainingMain:entries(starter, starter), damage:entries(starter)};
     const battle = engine.Battle.start({player:{...base, ...player}, opponent:{...base, ...opponent}}, cards, engine.custom, engine.blocks);
     Object.assign(battle.state, {phase:'ride', turn:'player', turnNumber:5});
@@ -131,8 +132,76 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
       }), route, store, abilities);
       return response.json();
     };
-    const initial = await request({type:'advance'});
+    const initial = await request(firstAction);
     return {initial, request, choose:index => request({type:'choose', values:[index]})};
+  }
+
+  const virea = 'DZ-BT04/115', lutika = 'DZ-BT04/114';
+  for (const zone of ['hand', 'field']) {
+    const fight = await fixture({field:{vanguard:virea, frontLeft:starter}, hand:entries(lutika, starter)}, {},
+      {type:'ride', zone:'hand', index:0});
+    const {prompt} = fight.initial;
+    assert.equal(prompt.title, 'ソウルに置くカード');
+    assert.deepEqual(prompt.options.map(option => [option.id, option.zone, option.slot, option.side]), [
+      [starter, 'hand', undefined, undefined], [starter, 'hand', undefined, undefined], [starter, 'field', 'frontLeft', 'player']
+    ]);
+    const result = await fight.choose(prompt.options.findIndex(option => option.zone === zone));
+    assert.equal(result.players[0].piles.frontLeft[0]?.id, zone === 'field' ? undefined : starter);
+    assert.equal(result.players[0].piles.hand.length, zone === 'hand' ? 1 : 2);
+    assert.equal(result.players[0].piles.soul.at(-1).id, starter);
+  }
+
+  const unica = 'DZ-BT16/018', criticalTrigger = 'DZ-SD04/014', gaugeOrder = 'DZ-BT14/T02';
+  const faceDown = cardId => ({cardId, count:1, faceDown:true});
+  const publicCards = await fixture({field:{vanguard:unica, frontLeft:starter}, fieldConditions:{frontLeft:'locked'},
+    damage:[faceDown(starter)], order:[faceDown(criticalTrigger)], hand:entries(light)},
+  {field:{vanguard:starter, frontRight:fusionUnit}, fieldConditions:{frontRight:'locked'},
+    damage:[faceDown(light)], order:[faceDown(gaugeOrder)]});
+  for (const seat of [0, 1]) {
+    const {players} = await publicCards.request(null, seat);
+    for (const [index, zone, id] of [[0, 'damage', starter], [1, 'damage', light], [0, 'order', criticalTrigger],
+      [1, 'order', gaugeOrder], [0, 'frontLeft', starter], [1, 'frontRight', fusionUnit]]) {
+      const [card] = players[index].piles[zone];
+      assert.equal(card.id, id, zone);
+      assert.equal(card.down, true, zone);
+    }
+  }
+  const phantom = publicCards.initial.menu.skills.find(rule => rule.id === unica && rule.label.includes('ファントム'));
+  assert.ok(phantom);
+  const flip = await publicCards.request({type:'ability', index:phantom.index});
+  assert.equal(flip.prompt.title, '表にするカード');
+  assert.deepEqual(flip.prompt.options.map(({id, label, faceDown}) => [id, label, faceDown]),
+    [[criticalTrigger, cards.get(criticalTrigger).name, true]]);
+  assert.equal((await publicCards.choose(0)).players[0].piles.order[0].down, false);
+
+  const damageFight = await fixture({damage:entries(starter, light, starter), remainingMain:entries(criticalTrigger, criticalTrigger)});
+  const damageSkill = damageFight.initial.menu.skills.find(rule => rule.id === light && rule.slot === 'damage:1');
+  assert.ok(damageSkill);
+  const damageResult = await damageFight.request({type:'ability', index:damageSkill.index});
+  const damageMotion = damageResult.presentation.find(cue => cue.type === 'skill' && cue.id === light).motions.find(motion => motion.to === 'damage');
+  assert.equal(damageMotion.from, 'deck');
+  assert.equal(damageMotion.pileIndex, 2);
+  assert.deepEqual(damageResult.players[0].piles.damage.map(card => card.id), [starter, starter, criticalTrigger]);
+  assert.equal(damageResult.prompt, null);
+  assert.ok(!damageResult.presentation.some(cue => cue.type === 'check' || cue.type === 'checkResult'));
+  const [before] = damageFight.initial.players[0].piles.vanguard;
+  const [after] = damageResult.players[0].piles.vanguard;
+  assert.equal(after.attackPower, before.attackPower);
+  assert.equal(after.criticalValue, before.criticalValue);
+
+  const brediark = 'DZ-SS01/008', alphard = 'DZ-BT13/001';
+  for (const [deckPosition, label] of [['top', '山札の上に置く'], ['bottom', '山札の下に置く']]) {
+    const peek = await fixture({field:{vanguard:alphard}, hand:entries(brediark)}, {field:{vanguard:alphard}});
+    let pending = await peek.request({type:'call', zone:'hand', index:0, slot:'frontLeft'});
+    if (pending.prompt?.title.endsWith('の能力を使いますか？')) pending = await peek.choose(0);
+    assert.equal(pending.prompt.title, '山札の上のカードを置く場所');
+    assert.equal((await peek.request(null, 1)).prompt, null);
+    const index = pending.prompt.options.findIndex(option => option.label === label);
+    assert.ok(index >= 0);
+    await peek.choose(index);
+    const spectator = await peek.request(null, 1);
+    assert.deepEqual(spectator.presentation.flatMap(cue => cue.motions || []).filter(motion => motion.deckPosition),
+      [{side:'player', deckPosition}]);
   }
 
   const nexus = 'DZ-BT08/004';
@@ -271,6 +340,33 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   const arena = await fetch(base + '/VGミッションファイト/VG-mission.html?free=online').then(response => response.text());
   const npcArena = await fetch(base + '/VGミッションファイト/VG-mission.html?free=npc').then(response => response.text());
   assert.equal(arena, npcArena);
+  for (const page of [lobby, arena]) {
+    assert.doesNotMatch(page, /id="learning-data"|learning-(?:view|judgments)\.js|mission-learning\.css/);
+  }
+  const development = base + '/登録・開発/';
+  async function requestPublicHost(url) {
+    const response = await new Promise((resolve, reject) => {
+      get(new URL(url), {headers:{Host:'public.example'}}, resolve).on('error', reject);
+    });
+    response.setEncoding('utf8');
+    let body = '';
+    for await (const chunk of response) body += chunk;
+    return {body, status:response.statusCode};
+  }
+  const developmentIndex = await fetch(development + 'index.html').then(response => response.text());
+  assert.match(developmentIndex, /href="登録・開発\/learning-history"/);
+  const panel = await fetch(development + 'learning-history');
+  assert.equal(panel.status, 200);
+  assert.equal(panel.headers.get('Cache-Control'), 'no-store');
+  assert.match(await panel.text(), /id="learning-data"/);
+  for (const file of ['view.js', 'judgments.js', 'style.css']) {
+    assert.equal((await fetch(development + 'learning-history/' + file)).status, 200);
+    assert.equal((await requestPublicHost(development + 'learning-history/' + file)).status, 404);
+  }
+  const publicIndex = await requestPublicHost(development + 'index.html');
+  assert.doesNotMatch(publicIndex.body, /href="登録・開発\/learning-history"/);
+  assert.equal((await requestPublicHost(development + 'learning-history')).status, 404);
+  assert.equal((await fetch(base + '/free-fight-development/learning.css')).status, 404);
   const learnArena = await fetch(base + '/VGミッションファイト/VG-mission.html?learn=D').then(response => response.text());
   assert.equal(arena, learnArena);
   assert.match(arena, /id="field"/);
@@ -279,7 +375,7 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   assert.match(arena, /free-fight-arena\.js/);
   assert.match(arena, /free-fight-janken-rules\.js/);
   const jankenScript = await fetch(base + '/VGミッションファイト/free-fight-janken-rules.js').then(response => response.text());
-  assert.match(jankenScript, /✊.*\n.*✌️.*\n.*✋/u);
+  assert.match(jankenScript, /✊.*\r?\n.*✌️.*\r?\n.*✋/u);
 
   async function request(path, {token, data, status = 200} = {}) {
     const headers = {};
@@ -330,6 +426,8 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   assert.equal(client.board.state.opponent.field.vanguard, client.hidden);
   assert.equal(opening.players[1].piles.hand, 0);
   assert.equal(opening.players[0].piles.hand.length, 0);
+  assert.deepEqual(Array.from(client.board.state.player.rideDeck), deck('DZ-BT14/116').ride);
+  assert.deepEqual(Array.from(client.board.state.opponent.rideDeck), Array(3).fill(client.hidden));
   assert.equal(opening.players[1].piles.ride[0].id, undefined);
   assert.equal(opening.players[1].piles.vanguard[0].id, undefined);
   assert.equal(guest.state.players[0].piles.deck, 50);
@@ -400,6 +498,9 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   await action(second, board.version, choose([0]), 409);
   board = await action(first, board.version, choose([0]));
   assert.equal(board.players[firstIndex].piles.vanguard[0].id, 'DZ-BT14/112');
+  assert.deepEqual(board.players[firstIndex].piles.ride.map(card => card.id), ['DZ-BT14/110', 'DZ-BT17/015']);
+  const otherView = await request(path, {token:second.token});
+  assert.deepEqual(otherView.players[firstIndex].piles.ride.map(card => card.id), [undefined, undefined]);
   if (board.prompt) board = await action(first, board.version, choose([]));
   assert.equal(board.phase, 'main');
   board = await action(first, board.version, {type:'advance'});
@@ -459,8 +560,8 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   assert.deepEqual(board.presentation.findLast(cue => cue.type === 'turn').stoodOrders, [0]);
 
   const criticalDeck = deck('D-BT01/063');
-  const guardHost = await request('create', {data:{name:'ガード確認A', deck:criticalDeck}, status:201});
-  const guardGuest = await request(guardHost.code + '/join', {data:{name:'ガード確認B', deck:criticalDeck}});
+  const guardHost = await request('create', {data:{name:'ガード確認A', deck:{...criticalDeck, name:'デッキ確認A'}}, status:201});
+  const guardGuest = await request(guardHost.code + '/join', {data:{name:'ガード確認B', deck:{...criticalDeck, name:'デッキ確認B'}}});
   const guardSeats = [guardHost, guardGuest];
   const guardAction = (player, version, data) =>
     request(guardHost.code + '/action', {token:guardSeats[player].token, data:{...data, version}});
@@ -504,6 +605,7 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
     assert.ok(option >= 0);
     assert.equal(pending.prompt.options[option].zone, 'field');
     assert.equal(pending.prompt.options[option].slot, 'vanguard');
+    assert.equal(pending.prompt.options[option].side, attacker === 0 ? 'player' : 'opponent');
     return guardAction(attacker, pending.version, choose([option]));
   };
   fight = await chooseVanguard();
@@ -528,14 +630,22 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   assert.equal(block[2].blocked, true);
   assert.deepEqual((await request(guardHost.code, {token:guardSeats[attacker].token})).presentation.slice(lastAttack), block);
   assert.equal(fight.learning, undefined);
-  assert.deepEqual((await request('learning')).records, []);
+  assert.doesNotMatch(JSON.stringify(fight), /デッキ確認/);
+  assert.deepEqual(await request('learning'), {version:4, recordIds:[], model:{}});
 
+  const beforeEnd = Date.now();
   const ended = await guardAction(defender, fight.version, {type:'concede'});
   assert.equal(ended.winner, attacker);
   assert.equal(ended.learning.won, true);
+  const {finishedAt, player, opponent} = ended.learning.match;
+  assert.ok(Number.isInteger(finishedAt));
+  assert.ok(finishedAt >= beforeEnd - 1000 && finishedAt <= Date.now() + 1000);
+  assert.deepEqual(player, {name:'ガード確認A', deckName:'デッキ確認A'});
+  assert.deepEqual(opponent, {name:'ガード確認B', deckName:'デッキ確認B'});
   assert.deepEqual(ended.learning.steps.filter(step => step.context).map(step => [step.actor, step.mode, step.blocked]),
     [['player', 'take', false], ['player', 'minimum', true]]);
   const won = (await request(guardHost.code, {token:guardSeats[attacker].token})).learning;
+  assert.deepEqual(won.match, {finishedAt, player:opponent, opponent:player});
   assert.ok(won.steps.every(step => step.actor === 'opponent'));
   assert.deepEqual(won.steps.filter(step => step.kind === 'attack').map(step => step.action),
     ['vanguard|vanguard|false', 'frontLeft|vanguard|false']);
@@ -545,9 +655,12 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   assert.deepEqual((await request(guardHost.code)).learning, undefined);
 
   const feed = await request('learning');
-  assert.deepEqual(feed.records.map(record => record.id), [ended.learning.id, won.id]);
-  assert.ok(feed.records.every(record => record.steps.every(step => !['ability', 'abilityCost'].includes(step.kind))));
-  assert.doesNotMatch(JSON.stringify(feed), /ガード確認|Bearer|ルーム/);
+  assert.equal(feed.version, 4);
+  assert.deepEqual(feed.recordIds, [ended.learning.id, won.id].sort());
+  assert.ok(Object.keys(feed.model).some(key => key.startsWith('attack|')));
+  assert.ok(Object.keys(feed.model).every(key => !/^ability(?:Cost)?\|/.test(key)));
+  assert.doesNotMatch(JSON.stringify(feed), /"steps"|"won"|"match"/);
+  assert.doesNotMatch(JSON.stringify(feed), /ガード確認|デッキ確認|Bearer|ルーム/);
 
   const abandoned = await action(second, board.version, {type:'leave'});
   assert.equal(abandoned.stage, 'ended');
@@ -573,18 +686,89 @@ test('オンラインの判断をNPCの選択に反映し、同じ試合の個�
   assert.equal(choose(learning), 'boost');
   state.learningSteps = [];
   learning.observe(state, cards, 'attack', candidates[1].key, 'player');
-  const record = {id:'online-test-online-0', won:false, steps:state.learningSteps, mode:'online'};
-  learning.useShared({version:3, records:[record]});
+  const record = {id:'online-test-online-0', won:false, steps:structuredClone(state.learningSteps), mode:'online'};
+  const match = {finishedAt:2000, player:{name:'対戦名A', deckName:'デッキA'}, opponent:{name:'対戦名B', deckName:'デッキB'}};
+  learning.useShared(learning.publicSummary([record]));
   assert.equal(choose(learning), 'attack');
-  await learning.complete(record.id, [record.steps[0]], record.won, record.mode);
-  await learning.complete(record.id, [record.steps[0]], record.won, record.mode);
+  assert.equal(learning.history().length, 0);
+  const cost = {...record.steps[0], kind:'abilityCost', action:'cost-card'};
+  await learning.complete(record.id, [...record.steps, cost], record.won, record.mode, match);
+  await learning.complete(record.id, [record.steps[0]], record.won, record.mode, match);
   const model = Object.values(learning.exportData().model)[0];
   assert.equal(model[candidates[1].key].count, 1);
   assert.equal(model[candidates[1].key].total, 1);
-  await learning.complete('online-test-online-1', [], false, 'online');
+  const detail = learning.matchDetails('online-test', record.id);
+  assert.equal(detail.judgments[0].sharedCount, 1);
+  assert.equal(detail.judgments[0].without.count, 0);
+  assert.equal(detail.judgments[1].sharedCount, 0);
+  const guestMatch = {finishedAt:match.finishedAt, player:match.opponent, opponent:match.player};
+  await learning.complete('online-test-online-1', [], false, 'online', guestMatch);
   assert.equal(browser().stats().matches, 1);
   assert.equal(browser().stats().online, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(browser().history(record.id)[0].match)), match);
+  const guestHistory = browser().history('online-test-online-1')[0];
+  assert.equal(guestHistory.bothSeats, false);
+  assert.deepEqual(JSON.parse(JSON.stringify(guestHistory.match)), guestMatch);
+  assert.equal(browser().matchDetails('online-test', 'online-test-online-1').judgments[0].samples[0].side, 'opponent');
+  const npc = {finishedAt:1000, player:{deckName:'自分のデッキ'}, opponent:{name:'NPC', deckName:'NPCのデッキ'}};
+  await learning.complete('npc-test', [], true, 'npc', npc);
+  assert.equal(await learning.importData({version:2, records:[{id:'old-npc', won:false, steps:[], mode:'npc'}]}), 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(browser().history())), [
+    {id:'online-test', mode:'online', decisions:2, match, bothSeats:true},
+    {id:'npc-test', mode:'npc', decisions:0, match:npc, bothSeats:false},
+    {id:'old-npc', mode:'npc', decisions:0, bothSeats:false}
+  ]);
+  assert.deepEqual(JSON.parse(JSON.stringify(browser().exportData())).records[0].match, match);
+  assert.equal(await learning.importData(JSON.parse(JSON.stringify(learning.exportData()))), 0);
   assert.equal(learning.opponentWon('相手の山札切れ'), false);
   assert.equal(learning.opponentWon('山札切れで敗北'), true);
   assert.equal(learning.opponentWon('設定を確認してください'), null);
+});
+
+test('同じ条件のガードをまとめ、対戦分を除いた場合と含めた場合の評価を表示する', async () => {
+  const script = readFileSync(resolve(root, 'VGミッションファイト/mission-learning.js'), 'utf8');
+  const learning = vm.runInNewContext(script + '\nMissionLearning', {
+    structuredClone, localStorage:{getItem:() => null, setItem:() => {}}
+  });
+  const context = {target:'vanguard', damage:4, critical:1, drives:0,
+    attack:18000, defense:13000, hand:5, remaining:2, abilities:true};
+  const state = {};
+  learning.guard(state, 'opponent', context, 'minimum', 1, true);
+  await learning.complete('prior', state.learningSteps, false, 'npc');
+  state.learningSteps = [];
+  learning.guard(state, 'player', context, 'minimum', 2, true);
+  learning.guard(state, 'opponent', {...context, attack:20000, hand:4}, 'minimum', 1, false);
+  await learning.complete('observed', state.learningSteps, false, 'npc');
+  const {judgments:[guard, ...others]} = learning.matchDetails('observed');
+  assert.equal(others.length, 0);
+  assert.equal(guard.kind, 'guard');
+  assert.deepEqual(Array.from(guard.samples, ({side, won, blocked, spent}) => [side, won, blocked, spent]), [
+    ['player', true, true, 2], ['opponent', false, false, 1]
+  ]);
+  assert.ok(Math.abs(guard.points - (-0.36)) < 1e-9);
+  assert.equal(guard.without.count, 1);
+  assert.ok(Math.abs(guard.without.total - 0.24) < 1e-9);
+  assert.equal(guard.count, 3);
+  assert.equal(guard.total, Object.values(learning.exportData().model)[0].minimum.total);
+});
+
+test('公開NPC戦の履歴は保存先にだけ渡し、クライアントが送った余分な項目を保存しない', async () => {
+  const {fightRequest} = await import('../free-fight-game.mjs');
+  const saved = [];
+  const store = {saveNpcLearning:async record => saved.push(record)};
+  const record = {id:'npc-record', won:true, mode:'npc', notes:'private notes', match:{finishedAt:1000,
+    player:{deckName:'デッキA', name:'unused'}, opponent:{name:'NPC名', deckName:'デッキB'}},
+    steps:[{kind:'attack', situation:'battle', action:'vanguard|vanguard|false', actor:'player', private:'unused'}]};
+  const submit = record => fightRequest(new Request('https://example.com/npc-learning', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({version:3, records:[record]})
+  }), 'npc-learning', store);
+  assert.deepEqual(await (await submit(record)).json(), {stored:true});
+  assert.equal(saved[0].match.opponent.name, 'NPC名');
+  assert.equal(Object.hasOwn(saved[0], 'notes'), false);
+  assert.equal(Object.hasOwn(saved[0].match.player, 'name'), false);
+  assert.equal(Object.hasOwn(saved[0].steps[0], 'private'), false);
+  await assert.rejects(submit({...record, mode:'online'}), {status:400});
+  assert.equal(saved.length, 1);
+  const feed = await fightRequest(new Request('https://example.com/learning'), 'learning', store);
+  assert.deepEqual(await feed.json(), {version:4, recordIds:[], model:{}});
 });

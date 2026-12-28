@@ -12,6 +12,7 @@
   let decks = [];
   let working = false, available = !online, unavailable = [], deckError = '';
   let intent = '', requestedCode = '';
+  void FreeFightConnection.syncNpcLearning();
 
   $('mode-' + (online ? 'online' : 'npc')).setAttribute('aria-current', 'page');
   $('setup-title').textContent = online ? 'オンライン対戦の準備' : 'NPC対戦の準備';
@@ -134,7 +135,8 @@
     if (!player || !opponent) return;
     sessionStorage.setItem(FreeFightDecks.sessionKey, JSON.stringify({
       format:format.value, player:player.board, opponent:opponent.board,
-      character:opponent.character || 'NPC'
+      character:opponent.character || 'NPC',
+      learningDecks:{player:player.name, opponent:opponent.name}
     }));
     location.assign('VG-mission.html?free=npc');
   };

@@ -539,13 +539,15 @@ const MissionSkillEngine = (() => {
       }
       async function spend(op, n) { for (let k = 0; k < n; k++) { const zone = op === 'sb' ? 'soul' : 'damage'; const opts = own[zone].map((id, index) => option(id, index, zone)).filter(o => op === 'sb' || !own.damageDown.has(o.index)); const x = await pick((op === 'sb' ? 'ソウルブラスト' : 'カウンターブラスト') + '：' + (k + 1) + '/' + n, opts); if (!x) return false; if (op === 'sb') { if (Number.isInteger(riddenSoulIndex)) { if (x.index === riddenSoulIndex) riddenSoulIndex = null; else if (x.index < riddenSoulIndex) riddenSoulIndex--; } motions.push({ side, id: x.id, from: 'soul', to: 'drop' }); own.drop.push(...own.soul.splice(x.index, 1)); } else own.damageDown.add(x.index); } return true; }
       function retire(who, slots, to = 'drop', batch,reason='effect',faceDown=false) {
+        const owner = who === own ? side : other(side);
         for (const slot of slots) {
           const id = who.field[slot];
           if (!id || who.locked.has(slot) || (reason==='effect'&&who === enemy && protectedRear(who, slot)) || (to === 'bind' && !canBind(id)) || (to==='drop'&&reason==='effect'&&retireProtected(who,slot,own,(who===own?side:other(side))===state.turn))) continue;
-          motions.push({ side: who === own ? side : other(side), id, from: slot, to, pileIndex: who[to].length, batch,reason,faceDown,recoverWhenRetired:to==='drop'&&modifiers(who,slot).some(m=>m.recoverWhenRetired) });
+          motions.push({ side:owner, id, from: slot, to, pileIndex: who[to].length, batch,reason,faceDown,recoverWhenRetired:to==='drop'&&modifiers(who,slot).some(m=>m.recoverWhenRetired) });
           if(card(id).cardType!=='トークン'){
             if(to==='bind'&&faceDown)(who.bindDown??=new Set()).add(who.bind.length);
             who[to].push(id);
+            if (to === 'deck') motions.push({side:owner, deckPosition:'bottom'});
           }
           resetSlot(who, slot, to);
           if(to==='drop'&&who===enemy)own.enemyRearRetired=(own.enemyRearRetired||0)+1;

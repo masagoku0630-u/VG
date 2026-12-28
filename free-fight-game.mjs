@@ -1,4 +1,5 @@
 import FreeFightJanken from './VGミッションファイト/free-fight-janken-rules.js';
+import MissionLearning from './VGミッションファイト/mission-learning.js';
 
 const front = ['frontLeft', 'vanguard', 'frontRight'];
 const rear = ['frontLeft', 'frontRight', 'backLeft', 'backCenter', 'backRight'];
@@ -7,7 +8,6 @@ const zones = ['deck', 'hand', 'ride', 'g', 'crest', ...circles, 'guardian', 'da
 const phases = ['ride', 'main', 'battle', 'end'];
 const passcodeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const passcodePattern = '[A-HJ-NP-Z2-9]{8}';
-const publicLearningKinds = new Set(['attack', 'call', 'ride', 'rideCost', 'move', 'trigger']);
 
 export class RequestError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -61,12 +61,23 @@ function makeSeat(room, name, deck) {
   piles.ride = deck.ride.map(id => card(id, true));
   piles.g = deck.g.map(id => card(id, true));
   piles.vanguard = [card(deck.starter, true)];
-  return {token, name, piles, ready:false, energy:0};
+  const deckName = typeof deck.name === 'string' ? deck.name : undefined;
+  return {token, name, deckName, piles, ready:false, energy:0};
 }
 
 // 更新前からある対戦では、すでに確定した先攻を引き継ぐ。
 function jankenFirst(game) {
   return game?.first === undefined ? game?.result?.winner ?? null : game.first;
+}
+
+function learningForSeat(room, seatIndex) {
+  const record = room.automatic?.learning?.[seatIndex];
+  if (!record || room.stage !== 'ended') return;
+  const participant = ({name, deckName}) => ({name, deckName});
+  return {...record, match:{
+    finishedAt:room.automatic.learningAt,
+    player:participant(room.seats[seatIndex]), opponent:participant(room.seats[1 - seatIndex])
+  }};
 }
 
 function view(room, seatIndex) {
@@ -78,7 +89,7 @@ function view(room, seatIndex) {
     turn:room.turn, turnNumber:room.turnNumber, phase:room.phase, attack:room.attack,
     winner:room.winner, note:room.note, chat:room.chat,
     abilities:!!room.automatic,
-    learning:room.stage === 'ended' ? room.automatic?.learning?.[seatIndex] : undefined,
+    learning:learningForSeat(room, seatIndex),
     janken:game ? {round:game.round, submitted:!!game.choices[seatIndex], result:game.result, first:jankenFirst(game)} : null,
     waitingFor:pending?.prompt.index ?? null,
     prompt:pending?.prompt.index === seatIndex ? pending.prompt : null,
@@ -93,7 +104,9 @@ function view(room, seatIndex) {
         ryujuMarkers:current.ryujuMarkers, fusedUnits:current.fusedUnits, dressUnits:current.dressUnits,
         piles:Object.fromEntries(Object.entries(current.piles).map(([zone, pile]) => {
           if (zone === 'deck' || (zone === 'hand' && index !== seatIndex)) return [zone, Array.isArray(pile) ? pile.length : pile];
-          return [zone, pile.map(card => (index !== seatIndex && card.down)
+          // 先攻決定・引き直し中はファーストヴァンガードを公開しない。
+          const publicFace = zone === 'damage' || zone === 'order' || (room.turnNumber > 0 && circles.includes(zone));
+          return [zone, pile.map(card => (index !== seatIndex && card.down && !publicFace)
             ? {key:card.key, down:true, rest:card.rest} : card)];
         }))
       };
@@ -114,6 +127,7 @@ function presentationForSeat(event, seatIndex) {
   if (!event.motions) return event;
   const privateZones = ['deck', 'rideDeck', 'hand'];
   return {...event, motions:event.motions.map(motion => {
+    if (motion.deckPosition) return {side:motion.side, deckPosition:motion.deckPosition};
     if (motion.side === own) return motion;
     const {id, index, ...visible} = motion;
     const concealed = motion.faceDown || !motion.reveal && privateZones.includes(motion.to);
@@ -364,10 +378,9 @@ async function act(room, index, action, abilities) {
   changed(room);
 }
 
-async function readBody(request) {
+async function readBody(request, limit = 16_384) {
   requireValid(request.headers.get('content-type')?.split(';')[0] === 'application/json' && request.body,
     'JSONで送信してください。');
-  const limit = 16_384;
   requireValid(!(Number(request.headers.get('content-length')) > limit), '送信データが大きすぎます。', 413);
   const bytes = new Uint8Array(limit);
   const reader = request.body.getReader();
@@ -407,18 +420,44 @@ async function saveSharedLearning(store, room) {
   if (!room.automatic?.learning || !store.saveLearning) return;
   const records = room.automatic.learning.map(record => ({
     ...record,
-    steps:record.steps.filter(step => !step.kind || (publicLearningKinds.has(step.kind) && step.action !== 'skip'))
+    steps:record.steps.filter(MissionLearning.isPublicStep)
   }));
-  try { await store.saveLearning(records[0].id, room.automatic.learningAt, records); }
+  const privateRecords = room.seats.map((_, index) => learningForSeat(room, index));
+  try { await store.saveLearning(records[0].id, room.automatic.learningAt, records, privateRecords); }
   catch (error) { console.warn('対戦の学習データを共有できませんでした。', error); }
+}
+
+async function saveNpcLearning(request, store) {
+  requireValid(store.saveNpcLearning, '学習履歴の保存先がありません。', 404);
+  const data = await readBody(request, 1_500_000);
+  requireValid(data.version === 3 && data.records?.length === 1, '対戦記録の形式が不正です。');
+  let record;
+  try { [record] = MissionLearning.validate(data); }
+  catch { throw new RequestError(400, '対戦記録の形式が不正です。'); }
+  const nameFields = [record.match?.player.deckName, record.match?.opponent.name, record.match?.opponent.deckName];
+  requireValid(record.mode === 'npc' && /^[a-zA-Z0-9.-]{1,100}$/.test(record.id) &&
+    nameFields.every(value => value === undefined || value.length <= 1000) &&
+    (record.match?.finishedAt || 0) <= Date.now() + 86_400_000, 'NPC対戦の記録を確認してください。');
+  const match = record.match && {
+    finishedAt:record.match.finishedAt, player:{deckName:record.match.player.deckName},
+    opponent:{name:record.match.opponent.name, deckName:record.match.opponent.deckName}
+  };
+  const steps = record.steps.map(step => step.kind ?
+    {kind:step.kind, situation:step.situation, action:step.action, actor:step.actor} :
+    {mode:step.mode, blocked:step.blocked, spent:step.spent, actor:step.actor,
+      context:Object.fromEntries(['target', 'damage', 'critical', 'drives', 'attack', 'defense', 'hand', 'remaining', 'abilities']
+        .map(key => [key, step.context[key]]))});
+  await store.saveNpcLearning({id:record.id, mode:'npc', won:record.won, match, steps});
+  return json({stored:true});
 }
 
 export async function fightRequest(request, route, store, abilities) {
   const {method, headers, signal} = request;
   if (method === 'GET' && route === 'health') return json({online:true});
   if (method === 'GET' && route === 'learning') {
-    return json({version:3, records:(await store.recentLearning?.() || []).flat()});
+    return json(MissionLearning.publicSummary((await store.recentLearning?.() || []).flat()));
   }
+  if (method === 'POST' && route === 'npc-learning') return saveNpcLearning(request, store);
   const data = method === 'POST' ? await readBody(request) : {};
   if (method === 'POST' && route === 'create') {
     const name = nameOf(data.name), deck = deckOf(data.deck);

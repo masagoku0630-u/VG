@@ -2,9 +2,11 @@
 const MissionLearning = (() => {
   const storageKey = 'vanguard.fightLearning.v1';
   const maxSteps = 2000;
+  const priorWeight = 8;
   const actionKinds = ['attack', 'call', 'ride', 'rideCost', 'order', 'move', 'ability', 'abilityCost', 'trigger', 'heal', 'feather'];
+  const publicKinds = new Set(['attack', 'call', 'ride', 'rideCost', 'move', 'trigger']);
   const modes = ['take', 'minimum', 'reserve'];
-  let records = [], shared = [], model = Object.create(null), storageError = '';
+  let records = [], shared = [], sharedModel = null, sharedIds = new Set(), model = Object.create(null), storageError = '';
   function contextKey(c) {
     return [c.target, Math.min(5, c.damage), Math.min(3, c.critical), c.drives,
     Math.min(4, Math.ceil(Math.max(0, c.attack - c.defense) / 10000)),
@@ -14,23 +16,71 @@ const MissionLearning = (() => {
     const urgency = step.context.target === 'vanguard' ? 0.18 + step.context.damage * 0.12 : 0.25;
     return (step.blocked ? urgency : -urgency) - step.spent * 0.12 + (won ? 0.3 : -0.3);
   }
+  function evaluation(record, step) {
+    const won = step.actor === 'player' ? !record.won : record.won;
+    return {
+      situation:step.kind ? step.situation : contextKey(step.context),
+      kind:step.kind || 'guard', option:step.kind ? step.action : step.mode,
+      points:step.kind ? (won ? 1 : -1) : reward(step, won), won
+    };
+  }
+  function modelKey(kind, situation) {
+    return kind === 'guard' ? situation : kind + '|' + situation;
+  }
+  function candidateScore(prior, learned) {
+    return learned ? (prior * priorWeight + learned.total) / (priorWeight + learned.count) : prior;
+  }
+  function isPublicStep(step) {
+    return !step.kind || (publicKinds.has(step.kind) && step.action !== 'skip');
+  }
+  function addEvidence(target, key, option, count, total) {
+    const row = target[key] ||= Object.create(null);
+    const value = row[option] ||= {count:0, total:0};
+    value.count += count;
+    value.total += total;
+  }
+  function addStep(target, record, step) {
+    const {kind, situation, option, points} = evaluation(record, step);
+    addEvidence(target, modelKey(kind, situation), option, 1, points);
+  }
+  function publicSummary(recent) {
+    const summary = Object.create(null);
+    const entries = new Map(recent.map(record => [record.id, record]));
+    for (const record of entries.values()) for (const step of record.steps) {
+      if (isPublicStep(step)) addStep(summary, record, step);
+    }
+    return {version:4, recordIds:[...entries.keys()].sort(), model:summary};
+  }
+  function alreadyShared(record, step) {
+    if (record.mode !== 'online' || !sharedIds.has(record.id) || !isPublicStep(step)) return false;
+    const {kind, situation, option} = evaluation(record, step);
+    return !!sharedModel[modelKey(kind, situation)]?.[option];
+  }
   function rebuild() {
     model = Object.create(null);
+    if (sharedModel) {
+      for (const [key, row] of Object.entries(sharedModel)) for (const [option, value] of Object.entries(row)) {
+        addEvidence(model, key, option, value.count, value.total);
+      }
+    }
     const localIds = new Set(records.map(record => record.id));
     const available = records.concat(shared.filter(record => !localIds.has(record.id)));
     for (const record of available) for (const step of record.steps) {
-      const key = step.kind ? step.kind + "|" + step.situation : contextKey(step.context);
-      const row = model[key] ||= Object.create(null);
-      const value = row[step.kind ? step.action : step.mode] ||= { count: 0, total: 0 };
-      value.count++;
-      const won = step.actor === 'player' ? !record.won : record.won;
-      value.total += step.kind ? (won ? 1 : -1) : reward(step, won);
+      if (alreadyShared(record, step)) continue;
+      addStep(model, record, step);
     }
   }
   function validate(data) {
     if (![1, 2, 3].includes(data?.version) || !Array.isArray(data.records)) throw Error('対応する対戦学習JSONではありません。');
     for (const r of data.records) {
       if (typeof r?.id !== 'string' || !r.id || r.id.length > 100 || typeof r.won !== 'boolean' || !Array.isArray(r.steps) || r.steps.length > maxSteps) throw Error('対戦記録の形式が不正です。');
+      if (r.match != null) {
+        const {finishedAt, player, opponent} = r.match;
+        const participant = side => side && typeof side === 'object' && !Array.isArray(side) && ['name', 'deckName'].every(key =>
+          side[key] === undefined || typeof side[key] === 'string');
+        if (!Number.isInteger(finishedAt) || finishedAt <= 0 || finishedAt > 8.64e15 ||
+            !participant(player) || !participant(opponent)) throw Error('対戦履歴の形式が不正です。');
+      }
       for (const s of r.steps) {
         if (!s || typeof s !== 'object') throw Error('判断の記録が不正です。');
         if (s.actor != null && !['player', 'opponent'].includes(s.actor)) throw Error('判断者の形式が不正です。');
@@ -87,7 +137,21 @@ const MissionLearning = (() => {
     catch { storageError = '保存済みの学習データを読み込めませんでした。'; }
   }
   function useShared(data) {
-    shared = [...new Map(validate(data).map(record => [record.id, record])).values()];
+    if (data?.version === 4) {
+      const object = value => value && typeof value === 'object' && !Array.isArray(value);
+      if (!Array.isArray(data.recordIds) || data.recordIds.some(id => typeof id !== 'string') || !object(data.model) ||
+          Object.values(data.model).some(row => !object(row) || Object.values(row).some(value =>
+            !Number.isSafeInteger(value?.count) || value.count < 1 || !Number.isFinite(value.total)))) {
+        throw Error('対戦学習の集計形式が不正です。');
+      }
+      shared = [];
+      sharedIds = new Set(data.recordIds);
+      sharedModel = data.model;
+    } else {
+      shared = [...new Map(validate(data).map(record => [record.id, record])).values()];
+      sharedIds = new Set();
+      sharedModel = null;
+    }
     rebuild();
   }
   globalThis.window?.addEventListener('storage', event => {
@@ -127,8 +191,7 @@ const MissionLearning = (() => {
       const guarded = candidate.mode !== 'take';
       const prior = (guarded ? (context.target === 'vanguard' ? context.damage * 0.22 : 0.35) : 0.3)
         - candidate.indices.length * (0.14 + context.remaining * 0.04) + (candidate.mode === 'reserve' ? 0.08 : 0);
-      const learned = row[candidate.mode];
-      return learned ? (prior * 8 + learned.total) / (8 + learned.count) : prior;
+      return candidateScore(prior, row[candidate.mode]);
     }
     eligible.sort((a, b) => score(b) - score(a));
     // 危険な攻撃は守る。余裕がある状況のみ少量の探索で別の選択を評価する。
@@ -174,12 +237,8 @@ const MissionLearning = (() => {
   function action(state, cards, kind, options, random = Math.random) {
     if (!options.length) return null;
     const own = state.opponent, situation = situationKey(state, cards, 'opponent');
-    const row = model[kind + '|' + situation] || {};
-    const score = option => {
-      const learned = row[option.key];
-      const learnedScore = learned ? (option.prior * 8 + learned.total) / (8 + learned.count) : option.prior;
-      return learnedScore + (option.strategy || 0);
-    };
+    const row = model[modelKey(kind, situation)] || {};
+    const score = option => candidateScore(option.prior, row[option.key]) + (option.strategy || 0);
     const ordered = [...options].sort((a, b) => score(b) - score(a));
     const comparable = options.some(option=>option.strategy!=null)
       ? ordered.filter(option=>score(ordered[0])-score(option)<=.35)
@@ -189,9 +248,9 @@ const MissionLearning = (() => {
     append(state, {kind, situation, action:choice.key.slice(0,250), actor:'opponent'});
     return choice.value;
   }
-  async function complete(id, steps, won, mode) {
+  async function complete(id, steps, won, mode, match) {
     if (records.some(r => r.id === id)) return;
-    const [record] = validate({version:3, records:[{id, won, steps:steps.slice(0,maxSteps), mode}]});
+    const [record] = validate({version:3, records:[{id, won, steps:steps.slice(0,maxSteps), mode, match}]});
     records.push(structuredClone(record));
     rebuild(); await persist();
   }
@@ -203,15 +262,67 @@ const MissionLearning = (() => {
     records.push(...structuredClone(additions)); rebuild(); await persist(); return additions.length;
   }
   function exportData() { return { version: 3, records, model }; }
+  const matchId = record => record.mode === 'online' ? record.id.replace(/-online-[01]$/, '') : record.id;
+  const isFreeFight = record => record.mode === 'npc' || record.mode === 'online';
+  function perspective(group, preferredId) {
+    const preferred = group.find(record => record.id === preferredId && record.match);
+    const firstSeat = group.find(record => record.id.endsWith('-online-0') && record.match);
+    const record = preferred || firstSeat || group.find(record => record.match) || group[0];
+    return {record, bothSeats:group.length > 1 && !preferred};
+  }
+  function history(preferredId, sourceRecords = records) {
+    const matches = new Map();
+    for (const record of sourceRecords) {
+      if (!isFreeFight(record)) continue;
+      const id = matchId(record);
+      const group = matches.get(id) || [];
+      group.push(record);
+      matches.set(id, group);
+    }
+    return [...matches].reverse().map(([id, group]) => {
+      const {record, bothSeats} = perspective(group, preferredId);
+      return {id, mode:record.mode, match:record.match, bothSeats,
+        decisions:group.reduce((count, record) => count + record.steps.length, 0)};
+    }).sort((a, b) => (b.match?.finishedAt || 0) - (a.match?.finishedAt || 0));
+  }
+  function matchDetails(id, preferredId, archive) {
+    const group = (archive?.records ?? records).filter(record => isFreeFight(record) && matchId(record) === id);
+    if (!group.length) return;
+    const {record, bothSeats} = perspective(group, preferredId);
+    const playerActor = record.mode === 'online' && record.id.endsWith('-online-1') ? 'opponent' : 'player';
+    const groups = new Map();
+    const keyFor = ({kind, situation, option}) => JSON.stringify([kind, situation, option]);
+    for (const source of group) for (const step of source.steps) {
+      const result = evaluation(source, step), key = keyFor(result);
+      const {kind, situation, option, points, won} = result;
+      const entry = groups.get(key) || {kind, situation, option, samples:[], points:0, sharedCount:0};
+      entry.samples.push({side:step.actor ? (step.actor === playerActor ? 'player' : 'opponent') : undefined,
+        won, blocked:step.blocked, spent:step.spent});
+      entry.points += points;
+      if (archive ? archive.sharedIds.has(source.id) && isPublicStep(step) : alreadyShared(source, step)) entry.sharedCount++;
+      groups.set(key, entry);
+    }
+    const localIds = new Set(group.map(record => record.id));
+    for (const source of archive ? [] : shared) if (localIds.has(source.id)) for (const step of source.steps) {
+      const entry = groups.get(keyFor(evaluation(source, step)));
+      if (entry) entry.sharedCount++;
+    }
+    const judgments = [...groups.values()].map(entry => {
+      if (archive) return entry;
+      const {count, total} = model[modelKey(entry.kind, entry.situation)][entry.option];
+      return {...entry, count, total, without:{count:count - entry.samples.length, total:total - entry.points}};
+    });
+    return {mode:record.mode, match:record.match, bothSeats, judgments};
+  }
   function stats() {
-    const matchCount = list => new Set(list.map(record => record.mode === 'online' ?
-      record.id.replace(/-online-[01]$/, '') : record.id)).size;
+    const matchCount = list => new Set(list.map(matchId)).size;
     return {
       matches:matchCount(records), online:matchCount(records.filter(record => record.mode === 'online')),
-      sharedMatches:matchCount(shared),
+      sharedMatches:sharedModel ? new Set([...sharedIds].map(id => id.replace(/-online-[01]$/, ''))).size : matchCount(shared),
       decisions:records.reduce((n, r) => n + r.steps.length, 0), situations:Object.keys(model).length, storageError
     };
   }
-  return { choose, action, observe, guard, abilityKey, skillChoiceKey, opponentWon, complete, importData, exportData, stats, refresh, useShared };
+  return { choose, action, observe, guard, abilityKey, skillChoiceKey, opponentWon, complete, importData, exportData,
+    history, matchDetails, priorWeight, stats, refresh, useShared, isPublicStep, publicSummary, validate };
 })();
 if (typeof module !== 'undefined') module.exports = MissionLearning;

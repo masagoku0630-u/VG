@@ -351,7 +351,7 @@ const MissionBattle = (() => {
               defense+=shield(top,opponent)+10000;state.guarding.cards.push({id:top,source:'deck',resolved:false});
               log.push(cards.get(id).name+'：'+cards.get(top).name+'をコール。');
               if(!opponent.deck.length)state.result=defendingSide==='player'?'山札切れで敗北':'相手の山札切れ';
-            }
+            } else await view.deckPlacement?.({side:defendingSide, deckPosition:'top'});
             continue;
           }
           const visualSource=view.guardSource?.(defendingSide,choice);

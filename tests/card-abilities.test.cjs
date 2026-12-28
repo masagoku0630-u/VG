@@ -44,6 +44,72 @@ async function useCard(f,cardId,event,ctx={},choose=first,op){
   return rule;
 }
 
+test('フーリの登場時能力は相手側の同じ縦列にある自分の無限鱗粉マーカーでも発動する',async()=>{
+  const houri='DZ-BT04/059';
+  const cases=[
+    {side:'player',slot:'frontLeft',own:{backLeft:1},enemy:{},expected:true},
+    {side:'player',slot:'frontLeft',own:{},enemy:{backRight:1},expected:true},
+    {side:'opponent',slot:'backRight',own:{},enemy:{frontLeft:1},expected:true},
+    {side:'player',slot:'backCenter',own:{},enemy:{backCenter:1},expected:true},
+    {side:'player',slot:'frontLeft',own:{},enemy:{frontLeft:1},expected:false},
+    {side:'player',slot:'frontLeft',own:{},enemy:{},otherMarker:{frontRight:1},expected:false}
+  ];
+  for(const {side,slot,own,enemy,otherMarker,expected} of cases){
+    const setup={hand:entries([houri]),drop:entries([I.orca])};
+    const f=fixture(...(side==='player'?[setup,{}]:[{},setup]),'main');
+    const who=f.state[side],other=f.state[side==='player'?'opponent':'player'];
+    f.state.turn=side;
+    who.infiniteMarkers={own,enemy};
+    if(otherMarker)other.infiniteMarkers={own:otherMarker,enemy:{[slot]:1}};
+    assert.ok(f.battle.call(0,slot));
+    const context={side,slot,enterFrom:'hand'};
+    const rule=f.skills.available('enter',context).find(rule=>rule.id===houri);
+    assert.equal(!!rule,expected,JSON.stringify({side,slot,own,enemy,otherMarker}));
+    if(!rule)continue;
+    assert.ok(await f.skills.run(rule,async(title,options)=>
+      options.find(option=>option.slot&&option.slot!==slot)||first(title,options)));
+    assert.equal(who.damageDown.size,1);
+    assert.ok(Object.values(who.field).includes(I.orca));
+    assert.equal(f.battle.power(who,slot),Number(cards.get(houri).power));
+  }
+});
+
+test('無限の知識とフーリの連続コールで相手側のマーカーを数える',async()=>{
+  const houri='DZ-BT04/059',knowledge='DZ-BT04/062',levi='DZ-BT04/013';
+  const Events=require(path('mission-events.js'));
+  const f=fixture({field:{vanguard:levi},hand:entries([knowledge]),drop:entries([houri,I.orca])},{},'main');
+  f.p.infiniteMarkers={own:{backCenter:1},enemy:{frontRight:1,backRight:1}};
+  const order=f.skills.normalOrderRule(0);
+  assert.ok(order);
+  assert.ok(await f.skills.run(order,async(title,options)=>
+    options.find(option=>option.slot==='frontLeft')||first(title,options)));
+  assert.equal(f.battle.power(f.p,'frontLeft'),Number(cards.get(houri).power)+10000);
+  await Events.dispatch(f.battle,order,Events.consume(f.state,true),{
+    entryAbilities:async()=>{},
+    async skillEvent(event,context){
+      if(event!=='enter')return;
+      await useCard(f,houri,event,context,async(title,options)=>
+        options.find(option=>option.slot==='frontRight')||first(title,options));
+    }
+  });
+  assert.equal(f.p.field.frontRight,I.orca);
+  assert.equal(f.p.damageDown.size,1);
+  assert.equal(f.battle.power(f.p,'frontLeft'),Number(cards.get(houri).power)+20000);
+});
+
+test('フーリのパワー増加はコールを見送っても適用され、上書きしたユニットには移らない',async()=>{
+  const houri='DZ-BT04/059';
+  for(const replace of [false,true]){
+    const f=fixture({field:{vanguard:I.rez,frontLeft:houri},drop:entries([houri])},{},'main');
+    f.p.infiniteMarkers={own:{backCenter:1},enemy:{frontRight:1,backRight:1}};
+    await useCard(f,houri,'enter',{slot:'frontLeft',enterFrom:'hand'},async(title,options)=>
+      title.startsWith('カードを選ぶ')&&!replace?null:first(title,options));
+    assert.equal(f.p.damageDown.size,1);
+    assert.equal(f.state.skillEntries.length,Number(replace));
+    assert.equal(f.battle.power(f.p,'frontLeft'),Number(cards.get(houri).power)+(replace?0:10000));
+  }
+});
+
 test('アドルファスは2枚引いたあとの手札からノーマルユニット1枚を捨てられる',async()=>{
   const adolphas='DZ-BT02/099',elgenia='DZ-BT02/098';
   for(const route of ['normal','alternative','noNormal']){
@@ -761,7 +827,9 @@ f=fixture({field:{vanguard:ve,frontLeft:l,backLeft:v,frontRight:I.orca,backRight
 test("アルファルドの連携",async()=>{
 const alpha=id('穿雷竜 アルファルド "幻影"'),braj=id('雷鱗の拳闘士 ブラジェド'),gamma=id('ガンマレイズ・ドラゴン'),heat=id('ヒートスタンピング・ドラゴン'),orland=id('砂塵の双撃 オーランド'),out=id('アウトバースト・ドラゴン');
 let f=fixture({field:{vanguard:alpha,frontLeft:gamma,backLeft:heat},soul:entries([braj,orland]),hand:entries([I.hekko])});
-f.state.ridden={side:'player',id:braj,toId:alpha,soulIndex:0};await use(f,'ridden',{slot:'vanguard'},first,'brajedDamage');assert.equal(f.p.damage.length,5);assert.ok(f.p.damageDown.has(4));await use(f,'turnEnd',{slot:'vanguard'},first,'brajedRecover');assert.equal(f.p.damage.length,4);
+f.state.ridden={side:'player',id:braj,toId:alpha,soulIndex:0};await use(f,'ridden',{slot:'vanguard'},first,'brajedDamage');assert.equal(f.p.damage.length,5);assert.ok(f.p.damageDown.has(4));
+assert.ok(f.state.skillMotions.some(motion=>motion.to==='damage'&&motion.faceDown&&motion.pileIndex===4));
+await use(f,'turnEnd',{slot:'vanguard'},first,'brajedRecover');assert.equal(f.p.damage.length,4);
 f.p.rested.add('frontLeft');const attack={attackerId:alpha,attackerSlot:'vanguard',attackerSide:'player',attackerGrade:3,targetSlot:'vanguard',targetGrade:3};await use(f,'unitAttack',attack,first,'standSelf');assert.equal(f.p.rearStoodTurn,f.state.turnNumber);assert.equal(f.p.rested.has('frontLeft'),false);
 assert.ok(!f.skills.available('unitAttack',{...attack,attackerSide:'opponent'}).some(r=>r.id===heat));
 await use(f,'unitAttack',attack,first,'unitPower');assert.ok(f.p.soul.includes(heat));assert.equal(f.skills.bonus(f.p,'vanguard','power'),10000);
