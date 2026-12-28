@@ -82,7 +82,7 @@ const MissionLearningJudgments = (() => {
       `ダメージ${ownDamage}対${enemyDamage}、ユニット${ownUnits}対${enemyUnits}、表向きのダメージ${faceUp}枚、レスト${rested}体、能力${abilities === 'true' ? 'あり' : 'なし'}。`;
   }
 
-  function render(judgment, {mode, bothSeats, cards, sharedStatus}) {
+  function render(judgment, {mode, bothSeats, cards, sharedStatus, published}) {
     const {kind, option, samples, points, count, total, without, sharedCount} = judgment;
     const item = document.createElement('li');
     const heading = document.createElement('h4');
@@ -94,7 +94,7 @@ const MissionLearningJudgments = (() => {
     situation.className = 'learning-judgment-situation';
     situation.textContent = situationText(judgment);
     const actors = new Map();
-    const labels = bothSeats ? ['プレイヤー1', 'プレイヤー2'] : ['自分', mode === 'npc' ? 'NPC' : '相手'];
+    const labels = bothSeats ? ['プレイヤー1', 'プレイヤー2'] : [published ? 'プレイヤー' : '自分', mode === 'npc' ? 'NPC' : '相手'];
     for (const {side, won} of samples) {
       const label = side ? `${labels[side === 'player' ? 0 : 1]}（${won ? '勝利' : '敗北'}）` : '判断者の記録なし';
       actors.set(label, (actors.get(label) || 0) + 1);
@@ -109,8 +109,9 @@ const MissionLearningJudgments = (() => {
       const min = Math.min(...used), max = Math.max(...used);
       fields.set('ガード結果', `防いだ ${guarded}件／ヒット ${samples.length - guarded}件／ガーディアン ${min === max ? min : `${min}〜${max}`}枚`);
     }
-    fields.set('NPCへの反映', kind === 'feather' ? '現在のNPCはこの判断を候補として評価していません。' :
-      `この履歴分を含めると、同じ候補の学習記録は ${without.count}件（合計 ${score(without.total)}） → ${count}件（合計 ${score(total)}）。候補の学習評価を平均 ${score(points / samples.length)} に近づけます。`);
+    const influence = `同じ条件でこの行動が候補になると、評価をこの対戦の平均 ${score(points / samples.length)} に近づけます。`;
+    fields.set('NPCへの反映', kind === 'feather' ? '現在のNPCはこの判断を候補として評価していません。' : published ? influence :
+      `この履歴分を含めると、同じ候補の学習記録は ${without.count}件（合計 ${score(without.total)}） → ${count}件（合計 ${score(total)}）。${influence}`);
     if (mode === 'online' && sharedStatus === 'loaded') fields.set('現在のオンライン共有', `${sharedCount}件`);
     const info = document.createElement('dl');
     for (const [label, value] of fields) {

@@ -375,10 +375,9 @@ async function act(room, index, action, abilities) {
   changed(room);
 }
 
-async function readBody(request) {
+async function readBody(request, limit = 16_384) {
   requireValid(request.headers.get('content-type')?.split(';')[0] === 'application/json' && request.body,
     'JSONで送信してください。');
-  const limit = 16_384;
   requireValid(!(Number(request.headers.get('content-length')) > limit), '送信データが大きすぎます。', 413);
   const bytes = new Uint8Array(limit);
   const reader = request.body.getReader();
@@ -420,8 +419,33 @@ async function saveSharedLearning(store, room) {
     ...record,
     steps:record.steps.filter(MissionLearning.isPublicStep)
   }));
-  try { await store.saveLearning(records[0].id, room.automatic.learningAt, records); }
+  const privateRecords = room.seats.map((_, index) => learningForSeat(room, index));
+  try { await store.saveLearning(records[0].id, room.automatic.learningAt, records, privateRecords); }
   catch (error) { console.warn('対戦の学習データを共有できませんでした。', error); }
+}
+
+async function saveNpcLearning(request, store) {
+  requireValid(store.saveNpcLearning, '学習履歴の保存先がありません。', 404);
+  const data = await readBody(request, 1_500_000);
+  requireValid(data.version === 3 && data.records?.length === 1, '対戦記録の形式が不正です。');
+  let record;
+  try { [record] = MissionLearning.validate(data); }
+  catch { throw new RequestError(400, '対戦記録の形式が不正です。'); }
+  const nameFields = [record.match?.player.deckName, record.match?.opponent.name, record.match?.opponent.deckName];
+  requireValid(record.mode === 'npc' && /^[a-zA-Z0-9.-]{1,100}$/.test(record.id) &&
+    nameFields.every(value => value === undefined || value.length <= 1000) &&
+    (record.match?.finishedAt || 0) <= Date.now() + 86_400_000, 'NPC対戦の記録を確認してください。');
+  const match = record.match && {
+    finishedAt:record.match.finishedAt, player:{deckName:record.match.player.deckName},
+    opponent:{name:record.match.opponent.name, deckName:record.match.opponent.deckName}
+  };
+  const steps = record.steps.map(step => step.kind ?
+    {kind:step.kind, situation:step.situation, action:step.action, actor:step.actor} :
+    {mode:step.mode, blocked:step.blocked, spent:step.spent, actor:step.actor,
+      context:Object.fromEntries(['target', 'damage', 'critical', 'drives', 'attack', 'defense', 'hand', 'remaining', 'abilities']
+        .map(key => [key, step.context[key]]))});
+  await store.saveNpcLearning({id:record.id, mode:'npc', won:record.won, match, steps});
+  return json({stored:true});
 }
 
 export async function fightRequest(request, route, store, abilities) {
@@ -430,6 +454,7 @@ export async function fightRequest(request, route, store, abilities) {
   if (method === 'GET' && route === 'learning') {
     return json(MissionLearning.publicSummary((await store.recentLearning?.() || []).flat()));
   }
+  if (method === 'POST' && route === 'npc-learning') return saveNpcLearning(request, store);
   const data = method === 'POST' ? await readBody(request) : {};
   if (method === 'POST' && route === 'create') {
     const name = nameOf(data.name), deck = deckOf(data.deck);

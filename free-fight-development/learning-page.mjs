@@ -1,9 +1,12 @@
 import {readFile} from 'node:fs/promises';
+import {homedir} from 'node:os';
+import {join} from 'node:path';
 import {requireValid} from '../free-fight-game.mjs';
 
 const pathBase = '/登録・開発/learning-history';
 const indexPath = '/登録・開発/index.html';
 const privateSources = '/free-fight-development/';
+const remoteHistory = 'https://vg-free-fight-server.classicaloes64.chatgpt.site/free-fight-api/development-learning';
 const devLink = '<a href="登録・開発/learning-history"><strong>NPCの学習データ</strong><span>対戦ごとの判断とNPCへの反映を確認します。</span></a>';
 const files = new Map([
   ['/view.js', ['learning-view.mjs', 'text/javascript']],
@@ -23,12 +26,12 @@ const document = `<!doctype html>
   <main>
     <a href="index.html">登録・開発トップに戻る</a>
     <h1>NPCの学習データ</h1>
-    <p>この開発サーバーを開いたブラウザに保存されたNPC戦・オンライン戦の履歴を確認できます。</p>
+    <p>公開サイトとローカルで行ったNPC戦・オンライン戦の履歴を確認できます。</p>
     <button id="learning-data" type="button" aria-haspopup="dialog">学習履歴を開く</button>
   </main>
   <script src="../assets/card-catalog.js" data-card-folder="../VGカードリスト/"></script>
   <script src="../VGミッションファイト/mission-data.js"></script>
-  <script src="../VGミッションファイト/mission-learning.js?v=development-history"></script>
+  <script src="../VGミッションファイト/mission-learning.js?v=public-archive"></script>
   <script src="../VGミッションファイト/free-fight-connection.js"></script>
   <script src="learning-history/judgments.js"></script>
   <script src="learning-history/view.js"></script>
@@ -46,12 +49,29 @@ function send(request, response, content, mime) {
     'Content-Type':mime + '; charset=utf-8',
     'Content-Length':Buffer.byteLength(content),
     'Cache-Control':'no-store',
+    'Cross-Origin-Resource-Policy':'same-origin',
     'X-Content-Type-Options':'nosniff',
     'X-Frame-Options':'SAMEORIGIN',
     'X-Robots-Tag':'noindex, nofollow'
   });
   response.end(request.method === 'HEAD' ? undefined : content);
   return true;
+}
+
+async function readPublicHistory(request, response) {
+  const token = (process.env.VG_LEARNING_HISTORY_TOKEN ||
+    await readFile(join(homedir(), '.vg', 'learning-history-token'), 'utf8').catch(() => '')).trim();
+  requireValid(/^[A-Za-z0-9_-]{43}$/.test(token), '公開履歴の開発者認証を設定してください。', 503);
+  const query = new URL(request.url, 'http://localhost').searchParams;
+  const upstream = new URL(remoteHistory);
+  for (const key of ['beforeTime', 'beforeId']) {
+    if (query.has(key)) upstream.searchParams.set(key, query.get(key));
+  }
+  const result = await fetch(upstream, {
+    headers:{Authorization:'Bearer ' + token}, redirect:'error', signal:AbortSignal.timeout(8000)
+  }).catch(() => null);
+  requireValid(result?.ok, '公開サイトの学習履歴に接続できませんでした。', 502);
+  return send(request, response, await result.text(), 'application/json');
 }
 
 export async function serveLearningDevelopment(request, response, path, listenHost) {
@@ -67,6 +87,10 @@ export async function serveLearningDevelopment(request, response, path, listenHo
     return send(request, response, index.replace('<!-- local-learning-tool -->', devLink), 'text/html');
   }
   if (path === pathBase) return send(request, response, document, 'text/html');
+  if (path === pathBase + '/public') {
+    requireValid(!['cross-site', 'same-site'].includes(request.headers['sec-fetch-site']), 'ページが見つかりません。', 404);
+    return readPublicHistory(request, response);
+  }
 
   const asset = files.get(path.slice(pathBase.length));
   requireValid(asset, 'ページが見つかりません。', 404);

@@ -4,11 +4,16 @@ const MissionLearningView = (() => {
   dialog.setAttribute('aria-labelledby', 'learning-title');
   dialog.innerHTML = `
     <h2 id="learning-title">NPCの学習データ</h2>
+    <div class="learning-actions" role="group" aria-label="履歴の保存先">
+      <button type="button" id="learning-public" aria-pressed="true">公開サイト</button>
+      <button type="button" id="learning-local" aria-pressed="false">ローカル</button>
+    </div>
     <p id="learning-stats"></p>
     <section id="learning-history-panel" aria-labelledby="learning-history-title">
       <h3 id="learning-history-title">フリーファイトの学習履歴</h3>
       <p id="learning-empty">NPC・オンライン対戦の記録がまだありません。</p>
       <ol id="learning-history" role="list"></ol>
+      <button type="button" id="learning-older" hidden>過去の公開対戦を表示</button>
     </section>
     <section id="learning-review" aria-labelledby="learning-review-title" hidden>
       <button type="button" id="learning-back">学習履歴に戻る</button>
@@ -34,15 +39,27 @@ const MissionLearningView = (() => {
   const reviewList = dialog.querySelector('#learning-judgments');
   const reviewBack = dialog.querySelector('#learning-back');
   const more = dialog.querySelector('#learning-more');
+  const publicButton = dialog.querySelector('#learning-public');
+  const localButton = dialog.querySelector('#learning-local');
+  const older = dialog.querySelector('#learning-older');
   const message = dialog.querySelector('#learning-message');
   const input = dialog.querySelector('input');
   const dates = new Intl.DateTimeFormat('ja-JP', {dateStyle:'medium', timeStyle:'medium'});
   const pageSize = 24;
-  let preferredId, selection, cards, visibleCount = pageSize, sharedStatus = 'loading';
+  const archive = {records:[], sharedIds:new Set(), next:null};
+  let selection, cards, visibleCount = pageSize, sharedStatus = 'loading';
+  let published = true, loadingPublic = false, publicError = '';
 
   function renderStats() {
+    const stats = dialog.querySelector('#learning-stats');
+    if (published) {
+      const matches = MissionLearning.history(undefined, archive.records).length;
+      stats.textContent = publicError || (loadingPublic && !matches ? '公開サイトの学習履歴を読み込み中…' :
+        `読み込み済みの公開対戦 ${matches}件。公開NPC戦はブラウザから、オンライン戦はサーバーから保存されます。`);
+      return;
+    }
     const {matches, online, sharedMatches, decisions, situations, storageError} = MissionLearning.stats();
-    dialog.querySelector('#learning-stats').textContent =
+    stats.textContent =
       `完了した対戦 ${matches}件（オンライン ${online}件）／判断の記録 ${decisions}件／学習した状況 ${situations}種類\n` +
       `アタック・ガードなどの選択を対戦結果から更新します。共有オンライン対戦 ${sharedMatches}件を参照しています。\n` +
       (storageError || '自分の対戦記録はこのブラウザに保存します。');
@@ -59,7 +76,7 @@ const MissionLearningView = (() => {
       when.textContent = dates.format(match.finishedAt);
     } else when.textContent = '終了日時の記録なし';
     const details = document.createElement('dl');
-    const player = bothSeats ? 'プレイヤー1' : '自分';
+    const player = bothSeats ? 'プレイヤー1' : published ? 'プレイヤー' : '自分';
     const opponent = bothSeats ? 'プレイヤー2' : '相手';
     const fields = [
       [bothSeats ? 'プレイヤー1の名前' : '自分のプレイヤー名', match?.player.name],
@@ -91,7 +108,7 @@ const MissionLearningView = (() => {
   }
 
   function renderReview() {
-    const details = selection == null ? undefined : MissionLearning.matchDetails(selection, preferredId);
+    const details = selection == null ? undefined : MissionLearning.matchDetails(selection, undefined, published ? archive : undefined);
     review.hidden = !details;
     historyPanel.hidden = !!details;
     if (!details) return;
@@ -104,34 +121,82 @@ const MissionLearningView = (() => {
       'この対戦で記録された判断はありません。';
     const shared = dialog.querySelector('#learning-review-shared');
     shared.hidden = !online || !judgments.length;
-    shared.textContent = sharedStatus === 'loaded' ?
+    const sharedReady = published ? 'loaded' : sharedStatus;
+    shared.textContent = sharedReady === 'loaded' ?
       'オンライン共有の件数は、直近の共有データに含まれる、この履歴の判断数です。別の公開サイトでNPC戦を開く場合は、共有された判断が利用されます。' :
-      sharedStatus === 'loading' ? 'オンライン共有の反映状況を確認しています。' : 'オンライン共有の反映状況を取得できませんでした。';
+      sharedReady === 'loading' ? 'オンライン共有の反映状況を確認しています。' : 'オンライン共有の反映状況を取得できませんでした。';
     reviewList.replaceChildren(...judgments.slice(0, visibleCount).map(judgment =>
-      MissionLearningJudgments.render(judgment, {mode, bothSeats, cards, sharedStatus})));
+      MissionLearningJudgments.render(judgment, {mode, bothSeats, cards, sharedStatus:sharedReady, published})));
     more.hidden = judgments.length <= visibleCount;
   }
 
   function render() {
     renderStats();
-    const history = MissionLearning.history(preferredId);
-    dialog.querySelector('#learning-empty').hidden = history.length > 0;
+    const history = MissionLearning.history(undefined, published ? archive.records : undefined);
+    dialog.querySelector('#learning-empty').hidden = history.length > 0 || published && (loadingPublic || !!publicError);
+    publicButton.setAttribute('aria-pressed', String(published));
+    localButton.setAttribute('aria-pressed', String(!published));
+    older.hidden = !published || !archive.next;
+    older.disabled = loadingPublic;
+    for (const id of ['learning-export', 'learning-import']) dialog.querySelector('#' + id).hidden = published;
     list.replaceChildren(...history.map(renderMatch));
     renderReview();
   }
 
-  function open(recordId) {
-    preferredId = recordId;
+  async function loadPublic(next) {
+    if (loadingPublic) return;
+    loadingPublic = true;
+    publicError = '';
+    render();
+    try {
+      const url = new URL('learning-history/public', location.href);
+      if (next) {
+        url.searchParams.set('beforeTime', next.time);
+        url.searchParams.set('beforeId', next.id);
+      }
+      const response = await fetch(url, {cache:'no-store', signal:AbortSignal.timeout(10000)});
+      const data = await response.json();
+      if (!response.ok) throw Error(data.message);
+      const records = MissionLearning.validate(data);
+      const previous = next ? archive.records : [];
+      archive.records = [...new Map([...previous, ...records].map(record => [record.id, record])).values()];
+      archive.sharedIds = new Set(data.sharedIds);
+      archive.next = data.next;
+    } catch (error) {
+      publicError = error.message || '公開サイトの学習履歴を読み込めませんでした。';
+    } finally {
+      loadingPublic = false;
+      if (dialog.open && published) render();
+    }
+  }
+
+  function open() {
     selection = undefined;
     sharedStatus = 'loading';
     message.textContent = '';
     render();
     dialog.showModal();
+    if (published) void loadPublic();
     void MissionLearning.refresh().then(() => { if (dialog.open) render(); });
     void FreeFightConnection.request('learning', {signal:AbortSignal.timeout(3000)})
       .then(MissionLearning.useShared).then(() => { sharedStatus = 'loaded'; }, () => { sharedStatus = 'failed'; })
       .then(() => { if (dialog.open) { renderStats(); renderReview(); } });
   }
+
+  publicButton.onclick = () => {
+    published = true;
+    selection = undefined;
+    message.textContent = '';
+    if (loadingPublic) render();
+    else void loadPublic();
+  };
+  localButton.onclick = () => {
+    published = false;
+    selection = undefined;
+    message.textContent = '';
+    render();
+  };
+  older.onclick = () => { if (archive.next) void loadPublic(archive.next); };
 
   reviewBack.onclick = () => {
     const id = selection;

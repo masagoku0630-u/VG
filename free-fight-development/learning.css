@@ -36,6 +36,7 @@
 #learning-message:empty { display: none; }
 .learning-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: .45rem; margin-block-start: .75rem; }
 #learning-dialog button { padding: .45rem .7rem; color: inherit; background: #18362a; border: 1px solid #527366; border-radius: .4rem; font: inherit; }
+#learning-dialog button[aria-pressed="true"] { color: #10231c; background: #cae9dd; }
 @media (max-width: 420px) {
   #learning-judgments dl { grid-template-columns: 1fr; }
   #learning-judgments dd + dt { margin-block-start: .25rem; }

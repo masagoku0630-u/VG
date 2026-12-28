@@ -270,9 +270,9 @@ const MissionLearning = (() => {
     const record = preferred || firstSeat || group.find(record => record.match) || group[0];
     return {record, bothSeats:group.length > 1 && !preferred};
   }
-  function history(preferredId) {
+  function history(preferredId, sourceRecords = records) {
     const matches = new Map();
-    for (const record of records) {
+    for (const record of sourceRecords) {
       if (!isFreeFight(record)) continue;
       const id = matchId(record);
       const group = matches.get(id) || [];
@@ -285,8 +285,8 @@ const MissionLearning = (() => {
         decisions:group.reduce((count, record) => count + record.steps.length, 0)};
     }).sort((a, b) => (b.match?.finishedAt || 0) - (a.match?.finishedAt || 0));
   }
-  function matchDetails(id, preferredId) {
-    const group = records.filter(record => isFreeFight(record) && matchId(record) === id);
+  function matchDetails(id, preferredId, archive) {
+    const group = (archive?.records ?? records).filter(record => isFreeFight(record) && matchId(record) === id);
     if (!group.length) return;
     const {record, bothSeats} = perspective(group, preferredId);
     const playerActor = record.mode === 'online' && record.id.endsWith('-online-1') ? 'opponent' : 'player';
@@ -299,15 +299,16 @@ const MissionLearning = (() => {
       entry.samples.push({side:step.actor ? (step.actor === playerActor ? 'player' : 'opponent') : undefined,
         won, blocked:step.blocked, spent:step.spent});
       entry.points += points;
-      if (alreadyShared(source, step)) entry.sharedCount++;
+      if (archive ? archive.sharedIds.has(source.id) && isPublicStep(step) : alreadyShared(source, step)) entry.sharedCount++;
       groups.set(key, entry);
     }
     const localIds = new Set(group.map(record => record.id));
-    for (const source of shared) if (localIds.has(source.id)) for (const step of source.steps) {
+    for (const source of archive ? [] : shared) if (localIds.has(source.id)) for (const step of source.steps) {
       const entry = groups.get(keyFor(evaluation(source, step)));
       if (entry) entry.sharedCount++;
     }
     const judgments = [...groups.values()].map(entry => {
+      if (archive) return entry;
       const {count, total} = model[modelKey(entry.kind, entry.situation)][entry.option];
       return {...entry, count, total, without:{count:count - entry.samples.length, total:total - entry.points}};
     });
@@ -322,6 +323,6 @@ const MissionLearning = (() => {
     };
   }
   return { choose, action, observe, guard, abilityKey, skillChoiceKey, opponentWon, complete, importData, exportData,
-    history, matchDetails, priorWeight, stats, refresh, useShared, isPublicStep, publicSummary };
+    history, matchDetails, priorWeight, stats, refresh, useShared, isPublicStep, publicSummary, validate };
 })();
 if (typeof module !== 'undefined') module.exports = MissionLearning;

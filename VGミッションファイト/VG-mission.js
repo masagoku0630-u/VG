@@ -400,6 +400,7 @@
         opponent:{name:mission.character, deckName:mission.learningDecks?.opponent}
       } : undefined;
       void MissionLearning.complete(state.learningId, state.learningSteps, opponentWon, mode, match)
+        .then(() => mode === 'npc' && FreeFightConnection.syncNpcLearning())
         .catch(error => console.warn('NPCの学習データを記録できませんでした。', error));
     }
     render();

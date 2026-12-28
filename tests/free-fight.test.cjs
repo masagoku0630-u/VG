@@ -677,3 +677,24 @@ test('同じ条件のガードをまとめ、対戦分を除いた場合と含�
   assert.equal(guard.count, 3);
   assert.equal(guard.total, Object.values(learning.exportData().model)[0].minimum.total);
 });
+
+test('公開NPC戦の履歴は保存先にだけ渡し、クライアントが送った余分な項目を保存しない', async () => {
+  const {fightRequest} = await import('../free-fight-game.mjs');
+  const saved = [];
+  const store = {saveNpcLearning:async record => saved.push(record)};
+  const record = {id:'npc-record', won:true, mode:'npc', notes:'private notes', match:{finishedAt:1000,
+    player:{deckName:'デッキA', name:'unused'}, opponent:{name:'NPC名', deckName:'デッキB'}},
+    steps:[{kind:'attack', situation:'battle', action:'vanguard|vanguard|false', actor:'player', private:'unused'}]};
+  const submit = record => fightRequest(new Request('https://example.com/npc-learning', {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({version:3, records:[record]})
+  }), 'npc-learning', store);
+  assert.deepEqual(await (await submit(record)).json(), {stored:true});
+  assert.equal(saved[0].match.opponent.name, 'NPC名');
+  assert.equal(Object.hasOwn(saved[0], 'notes'), false);
+  assert.equal(Object.hasOwn(saved[0].match.player, 'name'), false);
+  assert.equal(Object.hasOwn(saved[0].steps[0], 'private'), false);
+  await assert.rejects(submit({...record, mode:'online'}), {status:400});
+  assert.equal(saved.length, 1);
+  const feed = await fightRequest(new Request('https://example.com/learning'), 'learning', store);
+  assert.deepEqual(await feed.json(), {version:4, recordIds:[], model:{}});
+});

@@ -5,14 +5,40 @@ import {onlineBattleEngine} from './battle-engine.generated.mjs';
 import {hostedCardArt} from './card-art.generated.mjs';
 
 const apiPath = '/free-fight-api/';
+const developmentPath = apiPath + 'development-learning';
 const allowedOrigin = 'https://masagoku0630-u.github.io';
 const abilities = createOnlineAbilities(onlineBattleEngine, JSON.parse(hostedFiles['/VGカードリスト/cards_data.json'].content));
 
 function roomStore(db) {
+  const insertHistory = db.prepare(`INSERT INTO development_learning (id, collected_at, records) VALUES (?, ?, ?)
+    ON CONFLICT(id) DO NOTHING`);
   const store = {
-    async saveLearning(id, time, records) {
-      await db.prepare(`INSERT INTO fight_learning (id, collected_at, records) VALUES (?, ?, ?)
-        ON CONFLICT(id) DO NOTHING`).bind(id, time, JSON.stringify(records)).run();
+    async saveLearning(id, time, records, privateRecords) {
+      await db.batch([
+        db.prepare(`INSERT INTO fight_learning (id, collected_at, records) VALUES (?, ?, ?)
+          ON CONFLICT(id) DO NOTHING`).bind(id, time, JSON.stringify(records)),
+        insertHistory.bind(id, time, JSON.stringify(privateRecords))
+      ]);
+    },
+    async saveNpcLearning(record) {
+      await insertHistory.bind(record.id, record.match?.finishedAt ?? Date.now(), JSON.stringify([record])).run();
+    },
+    async developmentLearning(beforeTime, beforeId) {
+      const {results} = await db.prepare(`SELECT id, collected_at, records, 0 AS legacy FROM development_learning
+        WHERE (collected_at, id) < (?, ?)
+        UNION ALL
+        SELECT id, collected_at, records, 1 AS legacy FROM fight_learning AS legacy
+        WHERE (collected_at, id) < (?, ?)
+          AND NOT EXISTS (SELECT 1 FROM development_learning WHERE id = legacy.id)
+        ORDER BY collected_at DESC, id DESC LIMIT 11`).bind(beforeTime, beforeId, beforeTime, beforeId).all();
+      const page = results.slice(0, 10);
+      const last = page.at(-1);
+      const records = page.flatMap(row => JSON.parse(row.records).map(record => row.legacy ? {
+        ...record, match:{finishedAt:row.collected_at, player:{}, opponent:{}}
+      } : record));
+      const recent = await store.recentLearning();
+      return {version:3, records, next:results.length > page.length ? {time:last.collected_at, id:last.id} : null,
+        sharedIds:recent.flatMap(game => game.map(record => record.id))};
     },
     async recentLearning() {
       const {results} = await db.prepare('SELECT records FROM fight_learning ORDER BY collected_at DESC, id DESC LIMIT 20').all();
@@ -63,6 +89,26 @@ function fail(message, status) {
   return Response.json({message}, {status, headers:{'Cache-Control':'no-store'}});
 }
 
+async function developmentHistory(request, url, env) {
+  const token = env.VG_LEARNING_HISTORY_TOKEN;
+  const authorization = request.headers.get('Authorization') || '';
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token || '') || !/^Bearer [A-Za-z0-9_-]{43}$/.test(authorization)) {
+    return fail('ページが見つかりません。', 404);
+  }
+  const encoder = new TextEncoder();
+  if (!crypto.subtle.timingSafeEqual(encoder.encode(authorization.slice(7)), encoder.encode(token))) {
+    return fail('ページが見つかりません。', 404);
+  }
+  if (request.method !== 'GET') return fail('使えない操作です。', 405);
+  const time = Number(url.searchParams.get('beforeTime') ?? Number.MAX_SAFE_INTEGER);
+  const id = url.searchParams.get('beforeId') ?? '~';
+  if (!Number.isSafeInteger(time) || time <= 0 || !/^[a-zA-Z0-9.~\-]{1,100}$/.test(id)) {
+    return fail('学習履歴のページ指定が不正です。', 400);
+  }
+  const db = env.DB.withSession?.('first-primary') || env.DB;
+  return Response.json(await roomStore(db).developmentLearning(time, id), {headers:{'Cache-Control':'private, no-store'}});
+}
+
 async function serveCardArt(path, url) {
   const prefix = '/card-art/' + hostedCardArt.ref + '/';
   const id = path.slice(prefix.length);
@@ -91,9 +137,14 @@ export default {
     let path;
     try { path = decodeURIComponent(url.pathname); }
     catch { return fail('URLの形式が違います。', 400); }
+    if (path === developmentPath) {
+      try { return await developmentHistory(request, url, env); }
+      catch { return fail('学習履歴を読み込めませんでした。', 500); }
+    }
     if (path.startsWith(apiPath)) {
       const origin = request.headers.get('Origin');
       if (origin && ![url.origin, allowedOrigin].includes(origin)) return fail('このサイトからは接続できません。', 403);
+      if (path === apiPath + 'npc-learning' && origin !== allowedOrigin) return fail('このサイトからは接続できません。', 403);
       if (request.method === 'OPTIONS') {
         return withCors(new Response(null, {status:204, headers:{
           'Access-Control-Allow-Methods':'GET, POST, OPTIONS',

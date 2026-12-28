@@ -12,6 +12,7 @@
   let decks = [];
   let working = false, available = !online, unavailable = [], deckError = '';
   let intent = '', requestedCode = '';
+  void FreeFightConnection.syncNpcLearning();
 
   $('mode-' + (online ? 'online' : 'npc')).setAttribute('aria-current', 'page');
   $('setup-title').textContent = online ? 'オンライン対戦の準備' : 'NPC対戦の準備';
