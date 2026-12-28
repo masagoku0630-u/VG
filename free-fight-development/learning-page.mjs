@@ -9,8 +9,6 @@ const reportScreenshotPath = reportPath + '/screenshot/';
 const indexPath = '/登録・開発/index.html';
 const privateSources = '/free-fight-development/';
 const remoteApi = 'https://vg-free-fight-server.classicaloes64.chatgpt.site/free-fight-api/';
-const devLink = '<a href="登録・開発/learning-history"><strong>NPCの学習データ</strong><span>対戦ごとの判断とNPCへの反映を確認します。</span></a>';
-const reportLink = '<a href="登録・開発/bug-reports"><strong>不具合報告</strong><span>公開サイトから届いた報告を確認します。</span></a>';
 const files = new Map([
   ['/view.js', ['learning-view.mjs', 'text/javascript']],
   ['/judgments.js', ['learning-judgments.mjs', 'text/javascript']],
@@ -123,7 +121,9 @@ export async function serveDevelopmentTools(request, response, path, listenHost)
   requireValid(['GET', 'HEAD'].includes(request.method), '使えない操作です。', 405);
   if (path === indexPath) {
     const index = await readFile(new URL('../登録・開発/index.html', import.meta.url), 'utf8');
-    return send(request, response, index.replace('<!-- local-learning-tool -->', devLink + '\n      ' + reportLink), 'text/html');
+    const page = index.replace(/<template id="local-development-tools">([\s\S]*?)<\/template>/,
+      (_, links) => links.replaceAll('href="http://127.0.0.1:8080/登録・開発/', 'href="登録・開発/'));
+    return send(request, response, page, 'text/html');
   }
   if (report) {
     if (path === reportPath) return send(request, response, reportsDocument, 'text/html');

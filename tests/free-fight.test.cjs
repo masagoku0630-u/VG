@@ -354,6 +354,7 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
     return {body, status:response.statusCode};
   }
   const developmentIndex = await fetch(development + 'index.html').then(response => response.text());
+  assert.doesNotMatch(developmentIndex, /<template id="local-development-tools">/);
   assert.match(developmentIndex, /href="登録・開発\/learning-history"/);
   const panel = await fetch(development + 'learning-history');
   assert.equal(panel.status, 200);
@@ -364,6 +365,9 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
     assert.equal((await requestPublicHost(development + 'learning-history/' + file)).status, 404);
   }
   const publicIndex = await requestPublicHost(development + 'index.html');
+  const localTools = /<template id="local-development-tools">([\s\S]*?)<\/template>/.exec(publicIndex.body)?.[1] ?? '';
+  assert.match(localTools, /href="http:\/\/127\.0\.0\.1:8080\/登録・開発\/learning-history"/);
+  assert.match(localTools, /href="http:\/\/127\.0\.0\.1:8080\/登録・開発\/bug-reports"/);
   assert.doesNotMatch(publicIndex.body, /href="登録・開発\/learning-history"/);
   assert.equal((await requestPublicHost(development + 'learning-history')).status, 404);
   assert.match(developmentIndex, /href="登録・開発\/bug-reports"/);

@@ -22,8 +22,13 @@
         href="登録・開発/VG-Recipe-register.html"><strong>再現デッキ登録</strong><span>レシピ選択、カード構成、画像・動画を登録します。</span></a><a
         href="登録・開発/mission-editor.html"><strong>ミッション設定</strong><span>ミッションを選び、専用デッキ作成・開始配置設定へ進みます。</span></a><a
         href="登録・開発/VG-Term-register.html"><strong>能力処理設定</strong><span>カードの能力を選び、処理内容や共通用語を登録します。</span></a></div>
+    <template id="local-development-tools">
+      <section class="tools" aria-label="対戦データと不具合報告">
+        <a href="http://127.0.0.1:8080/登録・開発/learning-history"><strong>NPCの学習データ</strong><span>対戦ごとの判断とNPCへの反映を確認します。</span></a>
+        <a href="http://127.0.0.1:8080/登録・開発/bug-reports"><strong>不具合報告</strong><span>公開サイトから届いた報告と添付画像を確認します。</span></a>
+      </section>
+    </template>
     <section class="tools">
-      <!-- local-learning-tool -->
       <a
         href="登録・開発/learn-deck-register.html"><strong>ゲームで覚える用デッキ登録</strong><span>V・Pスタンダードのプレイヤー用・対戦相手用デッキを登録します。</span></a>
       <a
@@ -32,6 +37,12 @@
         href="VGミッションファイト/VG-mission.html?learn=P&amp;preview=1"><strong>ゲームで覚える（Pスタンダード）</strong><span>開発中のファイトを確認します。</span></a>
     </section>
   </main>
+  <script>
+    if (location.protocol === 'file:' || ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)) {
+      const tools = document.querySelector('#local-development-tools');
+      if (tools) tools.replaceWith(tools.content);
+    }
+  </script>
 </body>
 
 </html>
