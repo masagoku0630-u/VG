@@ -3,9 +3,11 @@ import {hostedFiles} from './hosted-files.generated.mjs';
 import {createOnlineAbilities} from '../free-fight-abilities.mjs';
 import {onlineBattleEngine} from './battle-engine.generated.mjs';
 import {hostedCardArt} from './card-art.generated.mjs';
+import {readBugReports, submitBugReport} from './bug-reports.mjs';
 
 const apiPath = '/free-fight-api/';
 const developmentPath = apiPath + 'development-learning';
+const reportsPath = apiPath + 'bug-reports';
 const allowedOrigin = 'https://masagoku0630-u.github.io';
 const abilities = createOnlineAbilities(onlineBattleEngine, JSON.parse(hostedFiles['/VGカードリスト/cards_data.json'].content));
 
@@ -89,24 +91,22 @@ function fail(message, status) {
   return Response.json({message}, {status, headers:{'Cache-Control':'no-store'}});
 }
 
-async function developmentHistory(request, url, env) {
-  const token = env.VG_LEARNING_HISTORY_TOKEN;
+function developmentAuthorized(request, token) {
   const authorization = request.headers.get('Authorization') || '';
   if (!/^[A-Za-z0-9_-]{43}$/.test(token || '') || !/^Bearer [A-Za-z0-9_-]{43}$/.test(authorization)) {
-    return fail('ページが見つかりません。', 404);
+    return false;
   }
   const encoder = new TextEncoder();
-  if (!crypto.subtle.timingSafeEqual(encoder.encode(authorization.slice(7)), encoder.encode(token))) {
-    return fail('ページが見つかりません。', 404);
-  }
-  if (request.method !== 'GET') return fail('使えない操作です。', 405);
+  return crypto.subtle.timingSafeEqual(encoder.encode(authorization.slice(7)), encoder.encode(token));
+}
+
+async function developmentHistory(url, db) {
   const time = Number(url.searchParams.get('beforeTime') ?? Number.MAX_SAFE_INTEGER);
   const id = url.searchParams.get('beforeId') ?? '~';
   if (!Number.isSafeInteger(time) || time <= 0 || !/^[a-zA-Z0-9.~\-]{1,100}$/.test(id)) {
-    return fail('学習履歴のページ指定が不正です。', 400);
+    throw new RequestError(400, '学習履歴のページ指定が不正です。');
   }
-  const db = env.DB.withSession?.('first-primary') || env.DB;
-  return Response.json(await roomStore(db).developmentLearning(time, id), {headers:{'Cache-Control':'private, no-store'}});
+  return roomStore(db).developmentLearning(time, id);
 }
 
 async function serveCardArt(path, url) {
@@ -137,23 +137,34 @@ export default {
     let path;
     try { path = decodeURIComponent(url.pathname); }
     catch { return fail('URLの形式が違います。', 400); }
-    if (path === developmentPath) {
-      try { return await developmentHistory(request, url, env); }
-      catch { return fail('学習履歴を読み込めませんでした。', 500); }
+    const isReportList = path === reportsPath && ['GET', 'HEAD'].includes(request.method);
+    if (path === developmentPath || isReportList) {
+      try {
+        if (!developmentAuthorized(request, env.VG_LEARNING_HISTORY_TOKEN)) return fail('ページが見つかりません。', 404);
+        if (request.method !== 'GET') return fail('使えない操作です。', 405);
+        const db = env.DB.withSession?.('first-primary') || env.DB;
+        const body = isReportList ? await readBugReports(url, db) : await developmentHistory(url, db);
+        return Response.json(body, {headers:{'Cache-Control':'private, no-store'}});
+      } catch (error) {
+        if (error instanceof RequestError) return fail(error.message, error.status);
+        return fail(isReportList ? '不具合報告を読み込めませんでした。' : '学習履歴を読み込めませんでした。', 500);
+      }
     }
     if (path.startsWith(apiPath)) {
       const origin = request.headers.get('Origin');
       if (origin && ![url.origin, allowedOrigin].includes(origin)) return fail('このサイトからは接続できません。', 403);
       if (path === apiPath + 'npc-learning' && origin !== allowedOrigin) return fail('このサイトからは接続できません。', 403);
+      if (path === reportsPath && !origin) return fail('このサイトからは接続できません。', 403);
       if (request.method === 'OPTIONS') {
         return withCors(new Response(null, {status:204, headers:{
-          'Access-Control-Allow-Methods':'GET, POST, OPTIONS',
-          'Access-Control-Allow-Headers':'Authorization, Content-Type',
+          'Access-Control-Allow-Methods':path === reportsPath ? 'POST, OPTIONS' : 'GET, POST, OPTIONS',
+          'Access-Control-Allow-Headers':path === reportsPath ? 'Content-Type' : 'Authorization, Content-Type',
           'Access-Control-Max-Age':'600'
         }}), origin);
       }
       try {
         const db = env.DB.withSession?.('first-primary') || env.DB;
+        if (path === reportsPath) return withCors(await submitBugReport(request, db, origin, env.VG_LEARNING_HISTORY_TOKEN), origin);
         return withCors(await fightRequest(request, path.slice(apiPath.length), roomStore(db), abilities), origin);
       } catch (error) {
         if (error instanceof RequestError) return withCors(fail(error.message, error.status), origin);

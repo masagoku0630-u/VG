@@ -4,10 +4,12 @@ import {join} from 'node:path';
 import {requireValid} from '../free-fight-game.mjs';
 
 const pathBase = '/登録・開発/learning-history';
+const reportPath = '/登録・開発/bug-reports';
 const indexPath = '/登録・開発/index.html';
 const privateSources = '/free-fight-development/';
-const remoteHistory = 'https://vg-free-fight-server.classicaloes64.chatgpt.site/free-fight-api/development-learning';
+const remoteApi = 'https://vg-free-fight-server.classicaloes64.chatgpt.site/free-fight-api/';
 const devLink = '<a href="登録・開発/learning-history"><strong>NPCの学習データ</strong><span>対戦ごとの判断とNPCへの反映を確認します。</span></a>';
+const reportLink = '<a href="登録・開発/bug-reports"><strong>不具合報告</strong><span>公開サイトから届いた報告を確認します。</span></a>';
 const files = new Map([
   ['/view.js', ['learning-view.mjs', 'text/javascript']],
   ['/judgments.js', ['learning-judgments.mjs', 'text/javascript']],
@@ -37,6 +39,26 @@ const document = `<!doctype html>
   <script src="learning-history/view.js"></script>
 </body>
 </html>`;
+const reportsDocument = `<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>不具合報告 | 登録・開発</title>
+  <link rel="stylesheet" href="../admin.css">
+  <link rel="stylesheet" href="bug-reports/style.css">
+</head>
+<body>
+  <main class="bug-inbox">
+    <a href="index.html">登録・開発トップに戻る</a>
+    <div class="bug-inbox-heading"><h1>不具合報告</h1><button id="bug-refresh" type="button">更新</button></div>
+    <p id="bug-status" role="status">報告を読み込み中…</p>
+    <ul id="bug-list" aria-label="受信した不具合報告"></ul>
+    <button id="bug-more" type="button" hidden>さらに読み込む</button>
+  </main>
+  <script src="bug-reports/view.js"></script>
+</body>
+</html>`;
 
 function loopbackRequest(request, listenHost) {
   return ['127.0.0.1', '::1', 'localhost', '[::1]'].includes(listenHost) &&
@@ -58,25 +80,27 @@ function send(request, response, content, mime) {
   return true;
 }
 
-async function readPublicHistory(request, response) {
+async function readPublicData(request, response, endpoint, label) {
+  requireValid(!['cross-site', 'same-site'].includes(request.headers['sec-fetch-site']), 'ページが見つかりません。', 404);
   const token = (process.env.VG_LEARNING_HISTORY_TOKEN ||
     await readFile(join(homedir(), '.vg', 'learning-history-token'), 'utf8').catch(() => '')).trim();
-  requireValid(/^[A-Za-z0-9_-]{43}$/.test(token), '公開履歴の開発者認証を設定してください。', 503);
+  requireValid(/^[A-Za-z0-9_-]{43}$/.test(token), '公開サイトの開発者認証を設定してください。', 503);
   const query = new URL(request.url, 'http://localhost').searchParams;
-  const upstream = new URL(remoteHistory);
+  const upstream = new URL(endpoint, remoteApi);
   for (const key of ['beforeTime', 'beforeId']) {
     if (query.has(key)) upstream.searchParams.set(key, query.get(key));
   }
   const result = await fetch(upstream, {
     headers:{Authorization:'Bearer ' + token}, redirect:'error', signal:AbortSignal.timeout(8000)
   }).catch(() => null);
-  requireValid(result?.ok, '公開サイトの学習履歴に接続できませんでした。', 502);
+  requireValid(result?.ok, '公開サイトの' + label + 'に接続できませんでした。', 502);
   return send(request, response, await result.text(), 'application/json');
 }
 
-export async function serveLearningDevelopment(request, response, path, listenHost) {
+export async function serveDevelopmentTools(request, response, path, listenHost) {
   if (path.startsWith(privateSources)) requireValid(false, 'ページが見つかりません。', 404);
-  if (path !== indexPath && path !== pathBase && !path.startsWith(pathBase + '/')) return false;
+  const report = path === reportPath || path.startsWith(reportPath + '/');
+  if (!report && path !== indexPath && path !== pathBase && !path.startsWith(pathBase + '/')) return false;
 
   const allowed = loopbackRequest(request, listenHost);
   if (path === indexPath && !allowed) return false;
@@ -84,12 +108,20 @@ export async function serveLearningDevelopment(request, response, path, listenHo
   requireValid(['GET', 'HEAD'].includes(request.method), '使えない操作です。', 405);
   if (path === indexPath) {
     const index = await readFile(new URL('../登録・開発/index.html', import.meta.url), 'utf8');
-    return send(request, response, index.replace('<!-- local-learning-tool -->', devLink), 'text/html');
+    return send(request, response, index.replace('<!-- local-learning-tool -->', devLink + '\n      ' + reportLink), 'text/html');
+  }
+  if (report) {
+    if (path === reportPath) return send(request, response, reportsDocument, 'text/html');
+    if (path === reportPath + '/public') return readPublicData(request, response, 'bug-reports', '不具合報告');
+    if (path === reportPath + '/view.js') {
+      return send(request, response, await readFile(new URL('bug-report-view.mjs', import.meta.url), 'utf8'), 'text/javascript');
+    }
+    requireValid(path === reportPath + '/style.css', 'ページが見つかりません。', 404);
+    return send(request, response, await readFile(new URL('bug-reports.css', import.meta.url), 'utf8'), 'text/css');
   }
   if (path === pathBase) return send(request, response, document, 'text/html');
   if (path === pathBase + '/public') {
-    requireValid(!['cross-site', 'same-site'].includes(request.headers['sec-fetch-site']), 'ページが見つかりません。', 404);
-    return readPublicHistory(request, response);
+    return readPublicData(request, response, 'development-learning', '学習履歴');
   }
 
   const asset = files.get(path.slice(pathBase.length));

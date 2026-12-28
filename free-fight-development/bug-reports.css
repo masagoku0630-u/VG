@@ -1,0 +1,20 @@
+.bug-inbox-heading { display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
+.bug-inbox-heading h1 { margin-bottom: .65rem; }
+.bug-inbox button {
+  padding: .55rem .9rem;
+  border: 1px solid #8da3bb;
+  border-radius: .45rem;
+  background: #fff;
+  color: inherit;
+  font: 600 1rem system-ui, sans-serif;
+  cursor: pointer;
+}
+.bug-inbox button:disabled { opacity: .6; cursor: wait; }
+.bug-inbox button:focus-visible, .bug-inbox summary:focus-visible { outline: 3px solid #287ed0; outline-offset: 3px; }
+#bug-list { padding: 0; list-style: none; display: grid; gap: .7rem; }
+#bug-list details { border: 1px solid #d4dfeb; border-radius: .65rem; background: #fff; }
+#bug-list summary { padding: .9rem 1rem; cursor: pointer; overflow-wrap: anywhere; }
+#bug-list time { display: block; margin: .25rem 0 0 1ch; color: #465a74; font-size: .9rem; }
+#bug-list dl { margin: 0; padding: .1rem 1rem 1rem; border-top: 1px solid #d4dfeb; }
+#bug-list dt { margin-top: .8rem; font-weight: 650; }
+#bug-list dd { margin: .2rem 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }

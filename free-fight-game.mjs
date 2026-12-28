@@ -378,7 +378,7 @@ async function act(room, index, action, abilities) {
   changed(room);
 }
 
-async function readBody(request, limit = 16_384) {
+export async function readBody(request, limit = 16_384) {
   requireValid(request.headers.get('content-type')?.split(';')[0] === 'application/json' && request.body,
     'JSONで送信してください。');
   requireValid(!(Number(request.headers.get('content-length')) > limit), '送信データが大きすぎます。', 413);

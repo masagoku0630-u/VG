@@ -1,5 +1,10 @@
 /* 商品一覧・カード一覧などのスマホ用ナビゲーション。 */
 (() => {
+  const assets = new URL('assets/', document.currentScript.src);
+  const report = document.createElement('script');
+  report.src = new URL('bug-report.js?v=1', assets);
+  document.head.append(report);
+
   const button = document.querySelector('.menu-button');
   const nav = document.querySelector('.global-nav');
   if (!button || !nav) return;
@@ -17,7 +22,6 @@
     }
   });
 
-  const assets = new URL('assets/', document.currentScript.src);
   // 共通ヘッダーを使うページにスマホ用の戻るリンクを読み込む。
   document.addEventListener('DOMContentLoaded', () => {
     if (document.querySelector('script[src$="/portfolio-return.js"]')) return;

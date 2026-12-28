@@ -21,6 +21,7 @@ const missions = 'VGミッションファイト/';
 const decks = 'VGデッキ作成/';
 const catalog = 'VGカードリスト/';
 const view = [
+  'assets/bug-report.js', 'assets/bug-report.css',
   missions + 'free-fight.css', missions + 'free-fight-chat.css', missions + 'free-fight-chat.js',
   missions + 'free-fight-decks.js', missions + 'free-fight.js',
   missions + 'learn-fight.js', missions + 'learn-formats.js', missions + 'learn-dialogue.js', missions + 'mission-data.js',
@@ -78,12 +79,13 @@ const game = (await source('free-fight-game.mjs')).replace(/^import .*;\r?\n/gm,
 const engine = await battleSource();
 const abilities = (await source('free-fight-abilities.mjs')).replace(/^import .*;\r?\n/gm, '');
 const worker = (await readFile(resolve(here, 'worker.mjs'), 'utf8')).replace(/^import .*;\r?\n/gm, '');
+const reports = (await readFile(resolve(here, 'bug-reports.mjs'), 'utf8')).replace(/^import .*;\r?\n/gm, '');
 await mkdir(resolve(checkout, 'worker'), {recursive:true});
 await cp(resolve(here, 'drizzle'), resolve(checkout, 'drizzle'), {recursive:true});
 await writeFile(resolve(checkout, 'worker/index.js'),
   ['const hostedFiles = ' + JSON.stringify(files) + ';',
     'const hostedCardArt = ' + JSON.stringify({ref, upstream, ranges:imageRanges}) + ';',
-    janken, game, engine, abilities, worker].join('\n'));
+    janken, game, engine, abilities, reports, worker].join('\n'));
 await writeFile(resolve(checkout, 'build.mjs'), `import {cp, mkdir} from 'node:fs/promises';
 await mkdir('dist/server', {recursive:true});
 await cp('worker/index.js', 'dist/server/index.js');

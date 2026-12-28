@@ -1,0 +1,51 @@
+.bug-report-entry {
+  padding: 1rem max(1rem, env(safe-area-inset-right));
+  text-align: center;
+}
+
+.bug-report-trigger, .bug-report-dialog button {
+  min-height: 2.5rem;
+  padding: .45rem .85rem;
+  border: 1px solid #a4b4ca;
+  border-radius: .5rem;
+  background: #fff;
+  color: #18314f;
+  font: 600 .9rem/1.4 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+dialog.bug-report-dialog {
+  box-sizing: border-box;
+  width: min(34rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: clamp(1rem, 4vw, 1.5rem);
+  overflow: auto;
+  border: 1px solid #c8d3e2;
+  border-radius: .8rem;
+  background: #fff;
+  color: #182b46;
+  font: 1rem/1.55 system-ui, sans-serif;
+}
+
+.bug-report-dialog::backdrop { background: #091629b8; }
+.bug-report-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.bug-report-dialog h2 { margin: 0; padding: 0; font-size: 1.25rem; }
+.bug-report-dialog p { margin: .8rem 0; }
+.bug-report-form label { display: grid; gap: .35rem; margin-block: .85rem; font-weight: 600; }
+.bug-report-form :is(input, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  padding: .55rem .65rem;
+  border: 1px solid #8598b1;
+  border-radius: .4rem;
+  background: #f9fbff;
+  color: #182b46;
+  font: inherit;
+  font-weight: 400;
+}
+.bug-report-form textarea { resize: vertical; }
+.bug-report-dialog .bug-report-note { color: #465a74; font-size: .9rem; }
+.bug-report-dialog button[type="submit"] { border-color: #174a80; background: #174a80; color: #fff; }
+.bug-report-dialog button:disabled { opacity: .62; cursor: wait; }
+.bug-report-dialog :focus-visible, .bug-report-trigger:focus-visible { outline: 3px solid #2469ac; outline-offset: 2px; }
+.bug-report-dialog [hidden], [data-bug-report][hidden], .bug-report-status:empty { display: none; }

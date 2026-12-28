@@ -366,6 +366,14 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   const publicIndex = await requestPublicHost(development + 'index.html');
   assert.doesNotMatch(publicIndex.body, /href="登録・開発\/learning-history"/);
   assert.equal((await requestPublicHost(development + 'learning-history')).status, 404);
+  assert.match(developmentIndex, /href="登録・開発\/bug-reports"/);
+  assert.doesNotMatch(publicIndex.body, /href="登録・開発\/bug-reports"/);
+  for (const path of ['bug-reports', 'bug-reports/view.js', 'bug-reports/style.css']) {
+    assert.equal((await fetch(development + path)).status, 200);
+    assert.equal((await requestPublicHost(development + path)).status, 404);
+  }
+  assert.equal((await requestPublicHost(development + 'bug-reports/public')).status, 404);
+  assert.equal((await fetch(development + 'bug-reports/public', {headers:{'Sec-Fetch-Site':'cross-site'}})).status, 404);
   assert.equal((await fetch(base + '/free-fight-development/learning.css')).status, 404);
   const learnArena = await fetch(base + '/VGミッションファイト/VG-mission.html?learn=D').then(response => response.text());
   assert.equal(arena, learnArena);
@@ -374,6 +382,8 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   assert.match(arena, /free-fight-chat\.js/);
   assert.match(arena, /free-fight-arena\.js/);
   assert.match(arena, /free-fight-janken-rules\.js/);
+  assert.match(lobby, /bug-report\.js/);
+  assert.match(arena, /data-bug-report hidden/);
   const jankenScript = await fetch(base + '/VGミッションファイト/free-fight-janken-rules.js').then(response => response.text());
   assert.match(jankenScript, /✊.*\r?\n.*✌️.*\r?\n.*✋/u);
 

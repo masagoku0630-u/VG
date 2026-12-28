@@ -7,7 +7,7 @@ import {extname, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createOnlineAbilities} from './free-fight-abilities.mjs';
 import {battleSource, compactBattleCards} from './free-fight-host/battle-source.mjs';
-import {serveLearningDevelopment} from './free-fight-development/learning-page.mjs';
+import {serveDevelopmentTools} from './free-fight-development/learning-page.mjs';
 
 const root = await realpath(fileURLToPath(new URL('.', import.meta.url)));
 const [source, cardJson] = await Promise.all([
@@ -100,7 +100,7 @@ async function serve(req, res) {
   const url = new URL(req.url, 'http://localhost');
   const path = decodeURIComponent(url.pathname).replace(/^\/VG(?=\/)/, '');
   if (path.startsWith('/free-fight-api/')) return sendApi(req, res, url, path);
-  if (await serveLearningDevelopment(req, res, path, host)) return;
+  if (await serveDevelopmentTools(req, res, path, host)) return;
   requireValid(['GET', 'HEAD'].includes(req.method), '使えない操作です。', 405);
   const parts = path.split('/').filter(Boolean);
   requireValid(parts.every(segment => !segment.startsWith('.') && !/[\\:\u0000]/.test(segment)), 'ページが見つかりません。', 404);
