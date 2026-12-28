@@ -16,6 +16,12 @@ function reportItem(report) {
   time.dateTime = new Date(report.receivedAt).toISOString();
   time.textContent = dates.format(report.receivedAt);
   summary.append(title, time);
+  if (report.hasScreenshot) {
+    const attached = document.createElement('span');
+    attached.className = 'bug-screenshot-indicator';
+    attached.textContent = '画像あり';
+    summary.append(attached);
+  }
   const fields = document.createElement('dl');
   let page = report.origin + report.page;
   try { page = decodeURI(page); }
@@ -27,6 +33,33 @@ function reportItem(report) {
     term.textContent = label;
     const field = document.createElement('dd');
     field.textContent = value;
+    fields.append(term, field);
+  }
+  if (report.hasScreenshot) {
+    const term = document.createElement('dt');
+    term.textContent = 'スクリーンショット';
+    const field = document.createElement('dd');
+    field.className = 'bug-screenshot';
+    const image = document.createElement('img');
+    image.alt = '報告に添付されたスクリーンショット';
+    image.hidden = true;
+    const link = document.createElement('a');
+    link.href = new URL('bug-reports/screenshot/' + encodeURIComponent(report.id), location.href);
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.textContent = '画像を別タブで開く';
+    const message = document.createElement('p');
+    message.hidden = true;
+    message.textContent = '添付画像を表示できませんでした。';
+    image.addEventListener('load', () => { image.hidden = false; });
+    image.addEventListener('error', () => { message.hidden = false; });
+    function loadScreenshot() {
+      if (!details.open) return;
+      image.src = link.href;
+      details.removeEventListener('toggle', loadScreenshot);
+    }
+    details.addEventListener('toggle', loadScreenshot);
+    field.append(image, message, link);
     fields.append(term, field);
   }
   details.append(summary, fields);

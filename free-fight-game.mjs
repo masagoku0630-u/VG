@@ -378,9 +378,8 @@ async function act(room, index, action, abilities) {
   changed(room);
 }
 
-export async function readBody(request, limit = 16_384) {
-  requireValid(request.headers.get('content-type')?.split(';')[0] === 'application/json' && request.body,
-    'JSONで送信してください。');
+export async function readRequestBytes(request, limit) {
+  requireValid(request.body, '送信データが空です。');
   requireValid(!(Number(request.headers.get('content-length')) > limit), '送信データが大きすぎます。', 413);
   const bytes = new Uint8Array(limit);
   const reader = request.body.getReader();
@@ -399,8 +398,15 @@ export async function readBody(request, limit = 16_384) {
   } finally {
     reader.releaseLock();
   }
+  return bytes.subarray(0, size);
+}
+
+export async function readBody(request, limit = 16_384) {
+  requireValid(request.headers.get('content-type')?.split(';')[0] === 'application/json' && request.body,
+    'JSONで送信してください。');
+  const bytes = await readRequestBytes(request, limit);
   let data;
-  try { data = JSON.parse(new TextDecoder().decode(bytes.subarray(0, size))); }
+  try { data = JSON.parse(new TextDecoder().decode(bytes)); }
   catch { throw new RequestError(400, '送信データを読み取れませんでした。'); }
   requireValid(data && typeof data === 'object' && !Array.isArray(data), '送信データの形式が違います。');
   return data;

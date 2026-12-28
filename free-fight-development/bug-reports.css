@@ -15,6 +15,10 @@
 #bug-list details { border: 1px solid #d4dfeb; border-radius: .65rem; background: #fff; }
 #bug-list summary { padding: .9rem 1rem; cursor: pointer; overflow-wrap: anywhere; }
 #bug-list time { display: block; margin: .25rem 0 0 1ch; color: #465a74; font-size: .9rem; }
+.bug-screenshot-indicator { display: inline-block; margin: .3rem 0 0 1ch; color: #345370; font-size: .875rem; }
 #bug-list dl { margin: 0; padding: .1rem 1rem 1rem; border-top: 1px solid #d4dfeb; }
 #bug-list dt { margin-top: .8rem; font-weight: 650; }
 #bug-list dd { margin: .2rem 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.bug-screenshot img { display: block; max-width: 100%; max-height: 65vh; margin-block: .5rem; border-radius: .45rem; }
+.bug-screenshot [hidden] { display: none; }
+.bug-screenshot a { display: inline-block; padding-block: .25rem; }

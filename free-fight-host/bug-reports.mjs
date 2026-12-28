@@ -1,9 +1,42 @@
-import {readBody, requireValid} from '../free-fight-game.mjs';
+import {readBody, readRequestBytes, requireValid} from '../free-fight-game.mjs';
 
 const reportId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const reportModes = ['', 'npc', 'online', 'mission'];
 const reportPageSize = 20;
 const reportHour = 60 * 60 * 1000;
+const screenshotLimit = 1_500_000;
+const screenshotTypes = ['image/png', 'image/jpeg', 'image/webp'];
+
+async function readReportForm(request) {
+  const type = request.headers.get('Content-Type');
+  if (type?.split(';')[0].trim().toLowerCase() !== 'multipart/form-data') return readBody(request);
+  const body = await readRequestBytes(request, screenshotLimit + 16_384);
+  try {
+    const form = await new Response(body, {headers:{'Content-Type':type}}).formData();
+    return Object.fromEntries(form);
+  } catch {
+    requireValid(false, '添付の送信データを読み取れませんでした。');
+  }
+}
+
+function screenshotType(bytes) {
+  const tag = (at, end) => String.fromCharCode(...bytes.subarray(at, end));
+  if (bytes.length >= 33 && bytes[0] === 137 && tag(1, 8) === 'PNG\r\n\x1a\n' && tag(12, 16) === 'IHDR') return 'image/png';
+  if (bytes.length >= 4 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255 &&
+    bytes.at(-2) === 255 && bytes.at(-1) === 217) return 'image/jpeg';
+  if (bytes.length >= 20 && tag(0, 4) === 'RIFF' && tag(8, 12) === 'WEBP' &&
+    ['VP8 ', 'VP8L', 'VP8X'].includes(tag(12, 16))) return 'image/webp';
+}
+
+async function reportScreenshot(file) {
+  if (file === undefined) return {type:null, bytes:null};
+  requireValid(file instanceof Blob && file.size > 0, '添付するスクリーンショットを選び直してください。');
+  requireValid(file.size <= screenshotLimit, 'スクリーンショットは1.5MB以下で送信してください。', 413);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const type = screenshotType(bytes);
+  requireValid(type && (file.type === type || file.type === 'application/octet-stream'), 'PNG・JPEG・WebPの画像を添付してください。', 415);
+  return {type, bytes};
+}
 
 function reportText(value, limit) {
   const content = typeof value === 'string' ? value.trim() : '';
@@ -25,18 +58,21 @@ async function reportRateKey(request, secret, time) {
 export async function submitBugReport(request, db, origin, secret) {
   requireValid(request.method === 'POST', '使えない操作です。', 405);
   requireValid(/^[A-Za-z0-9_-]{43}$/.test(secret || ''), '報告の受付を準備中です。', 503);
-  const data = await readBody(request);
+  const data = await readReportForm(request);
   const {id, mode = ''} = data;
   const title = reportText(data.title, 100), description = reportText(data.description, 1500);
   const expected = reportText(data.expected, 600), page = reportText(data.page, 1200), phase = reportText(data.phase, 80);
   requireValid(typeof id === 'string' && reportId.test(id) && title && description && reportModes.includes(mode) &&
     /^\/(?!\/)[^?#\\\s]*$/.test(page), '件名、不具合の内容、発生ページを確認してください。');
+  const screenshot = await reportScreenshot(data.screenshot);
   const time = Date.now();
   const rateKey = await reportRateKey(request, secret, time);
-  const saved = await db.prepare(`INSERT INTO bug_reports (id, received_at, origin, page, mode, phase, title, description, expected, rate_key)
-    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+  const saved = await db.prepare(`INSERT INTO bug_reports
+    (id, received_at, origin, page, mode, phase, title, description, expected, rate_key, screenshot_type, screenshot)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
     WHERE (SELECT count(*) FROM bug_reports WHERE rate_key = ?) < 8
-    ON CONFLICT(id) DO NOTHING`).bind(id, time, origin, page, mode, phase, title, description, expected, rateKey, rateKey).run();
+    ON CONFLICT(id) DO NOTHING`).bind(id, time, origin, page, mode, phase, title, description, expected,
+    rateKey, screenshot.type, screenshot.bytes, rateKey).run();
   if (!saved.meta.changes) {
     const prior = await db.prepare('SELECT 1 FROM bug_reports WHERE id = ?').bind(id).first();
     requireValid(prior, '短時間に報告が続いています。時間をおいて再送してください。', 429);
@@ -49,9 +85,20 @@ export async function readBugReports(url, db) {
   const beforeId = url.searchParams.get('beforeId') ?? '~';
   requireValid(Number.isSafeInteger(beforeTime) && beforeTime > 0 && (beforeId === '~' || reportId.test(beforeId)),
     '不具合報告のページ指定が不正です。');
-  const {results} = await db.prepare(`SELECT id, received_at AS receivedAt, origin, page, mode, phase, title, description, expected
+  const {results} = await db.prepare(`SELECT id, received_at AS receivedAt, origin, page, mode, phase, title, description, expected,
+    screenshot_type IS NOT NULL AS hasScreenshot
     FROM bug_reports WHERE (received_at, id) < (?, ?) ORDER BY received_at DESC, id DESC LIMIT ?`)
     .bind(beforeTime, beforeId, reportPageSize + 1).all();
   const reports = results.slice(0, reportPageSize), last = reports.at(-1);
   return {reports, next:results.length > reports.length ? {time:last.receivedAt, id:last.id} : null};
+}
+
+export async function readReportScreenshot(db, id) {
+  requireValid(reportId.test(id), '添付画像が見つかりません。', 404);
+  const row = await db.prepare('SELECT screenshot, screenshot_type AS type FROM bug_reports WHERE id = ?').bind(id).first();
+  requireValid(row?.screenshot && screenshotTypes.includes(row.type), '添付画像が見つかりません。', 404);
+  return new Response(Uint8Array.from(row.screenshot), {headers:{
+    'Content-Type':row.type, 'Cache-Control':'private, no-store', 'Cross-Origin-Resource-Policy':'same-origin',
+    'X-Content-Type-Options':'nosniff', 'X-Robots-Tag':'noindex, nofollow'
+  }});
 }

@@ -44,7 +44,10 @@ dialog.bug-report-dialog {
   font-weight: 400;
 }
 .bug-report-form textarea { resize: vertical; }
+.bug-report-form input[type="file"]::file-selector-button { margin-inline-end: .5rem; font: inherit; }
 .bug-report-dialog .bug-report-note { color: #465a74; font-size: .9rem; }
+.bug-report-preview { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .65rem; }
+.bug-report-preview img { display: block; margin: 0; max-width: 100%; max-height: 9rem; border: 1px solid #c8d3e2; border-radius: .35rem; }
 .bug-report-dialog button[type="submit"] { border-color: #174a80; background: #174a80; color: #fff; }
 .bug-report-dialog button:disabled { opacity: .62; cursor: wait; }
 .bug-report-dialog :focus-visible, .bug-report-trigger:focus-visible { outline: 3px solid #2469ac; outline-offset: 2px; }

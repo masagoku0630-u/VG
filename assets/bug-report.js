@@ -5,7 +5,7 @@
 
   const stylesheet = document.createElement('link');
   stylesheet.rel = 'stylesheet';
-  stylesheet.href = new URL('bug-report.css?v=1', document.currentScript.src);
+  stylesheet.href = new URL('bug-report.css?v=2', document.currentScript.src);
   document.head.append(stylesheet);
 
   const existing = [...document.querySelectorAll('[data-bug-report]')];
@@ -34,7 +34,13 @@
       <label>不具合の内容<textarea name="description" required maxlength="1500" rows="4"
         placeholder="どの操作をして、何が起きましたか？"></textarea></label>
       <label>期待した動き（任意）<textarea name="expected" maxlength="600" rows="2"></textarea></label>
-      <p class="bug-report-note">パスコードや個人情報は入力しないでください。</p>
+      <label>スクリーンショット（任意）<input type="file" name="screenshot"
+        accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" aria-describedby="bug-report-image-note"></label>
+      <p id="bug-report-image-note" class="bug-report-note">PNG・JPEG・WebPを1枚添付できます。大きな画像は縮小します。</p>
+      <div class="bug-report-preview" hidden>
+        <img alt="添付するスクリーンショットのプレビュー"><button type="button">添付を外す</button>
+      </div>
+      <p class="bug-report-note">パスコードや個人情報は、本文や画像に含めないでください。</p>
       <button type="submit">報告を送信</button>
     </form>
     <p class="bug-report-status" role="status" aria-atomic="true"></p>`;
@@ -44,7 +50,37 @@
   const close = dialog.querySelector('.bug-report-close');
   const submit = form.querySelector('[type="submit"]');
   const status = dialog.querySelector('[role="status"]');
-  let id, context, pending = false;
+  const fileInput = form.elements.screenshot;
+  const preview = form.querySelector('.bug-report-preview');
+  const previewImage = preview.querySelector('img');
+  const screenshotTypes = ['image/png', 'image/jpeg', 'image/webp'];
+  const imageLimit = 1_500_000;
+  let id, context, previewUrl, pending = false;
+
+  function showPreview(file) {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = file ? URL.createObjectURL(file) : undefined;
+    preview.hidden = !file;
+    if (file) previewImage.src = previewUrl;
+    else previewImage.removeAttribute('src');
+  }
+
+  async function smallerScreenshot(file) {
+    if (file.size <= imageLimit) return file;
+    const bitmap = await createImageBitmap(file);
+    const canvas = document.createElement('canvas');
+    try {
+      const scale = Math.min(1, 2200 / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', .88));
+      if (blob && blob.size <= imageLimit) return blob;
+      return null;
+    } finally {
+      bitmap.close();
+    }
+  }
 
   function reportContext() {
     const page = location.pathname;
@@ -77,10 +113,28 @@
   dialog.addEventListener('keydown', event => event.stopPropagation());
   dialog.addEventListener('cancel', event => { if (pending) event.preventDefault(); });
   form.addEventListener('input', () => { id = undefined; });
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files[0];
+    status.textContent = '';
+    if (file && (!screenshotTypes.includes(file.type) || !file.size || file.size > 20_000_000)) {
+      fileInput.value = '';
+      showPreview();
+      status.textContent = '20MB以下のPNG・JPEG・WebPを選択してください。';
+      return;
+    }
+    showPreview(file);
+  });
+  preview.querySelector('button').addEventListener('click', () => {
+    fileInput.value = '';
+    id = undefined;
+    status.textContent = '';
+    showPreview();
+    fileInput.focus();
+  });
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (pending) return;
-    const fields = Object.fromEntries(new FormData(form));
+    const {screenshot, ...fields} = Object.fromEntries(new FormData(form));
     if (!fields.title.trim() || !fields.description.trim()) {
       status.textContent = '件名と不具合の内容を入力してください。';
       return;
@@ -90,9 +144,24 @@
     for (const field of form.elements) if (field !== submit) field.disabled = true;
     status.textContent = '送信中…';
     try {
+      const report = {...fields, ...context, id};
+      const options = {method:'POST', credentials:'omit'};
+      if (screenshot.size) {
+        const attachment = await smallerScreenshot(screenshot).catch(() => null);
+        if (!attachment) {
+          status.textContent = '添付画像を処理できませんでした。画像を縮小するか、選び直してください。';
+          return;
+        }
+        const data = new FormData();
+        for (const [name, value] of Object.entries(report)) data.set(name, value);
+        data.set('screenshot', attachment, 'screenshot');
+        options.body = data;
+      } else {
+        options.headers = {'Content-Type':'application/json'};
+        options.body = JSON.stringify(report);
+      }
       const response = await fetch(service + '/free-fight-api/bug-reports', {
-        method:'POST', headers:{'Content-Type':'application/json'}, credentials:'omit',
-        body:JSON.stringify({...fields, ...context, id}), signal:AbortSignal.timeout(12000)
+        ...options, signal:AbortSignal.timeout(20000)
       });
       const result = await response.json();
       if (!response.ok || result?.received !== true) {
@@ -100,6 +169,7 @@
         return;
       }
       form.reset();
+      showPreview();
       id = undefined;
       form.hidden = true;
       status.textContent = '報告を受け付けました。';

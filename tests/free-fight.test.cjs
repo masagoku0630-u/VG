@@ -374,6 +374,9 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   }
   assert.equal((await requestPublicHost(development + 'bug-reports/public')).status, 404);
   assert.equal((await fetch(development + 'bug-reports/public', {headers:{'Sec-Fetch-Site':'cross-site'}})).status, 404);
+  const screenshotPath = development + 'bug-reports/screenshot/12345678-0000-4000-8000-123456789abc';
+  assert.equal((await requestPublicHost(screenshotPath)).status, 404);
+  assert.equal((await fetch(screenshotPath, {headers:{'Sec-Fetch-Site':'cross-site'}})).status, 404);
   assert.equal((await fetch(base + '/free-fight-development/learning.css')).status, 404);
   const learnArena = await fetch(base + '/VGミッションファイト/VG-mission.html?learn=D').then(response => response.text());
   assert.equal(arena, learnArena);

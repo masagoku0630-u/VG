@@ -3,11 +3,12 @@ import {hostedFiles} from './hosted-files.generated.mjs';
 import {createOnlineAbilities} from '../free-fight-abilities.mjs';
 import {onlineBattleEngine} from './battle-engine.generated.mjs';
 import {hostedCardArt} from './card-art.generated.mjs';
-import {readBugReports, submitBugReport} from './bug-reports.mjs';
+import {readBugReports, readReportScreenshot, submitBugReport} from './bug-reports.mjs';
 
 const apiPath = '/free-fight-api/';
 const developmentPath = apiPath + 'development-learning';
 const reportsPath = apiPath + 'bug-reports';
+const screenshotPath = reportsPath + '/screenshot/';
 const allowedOrigin = 'https://masagoku0630-u.github.io';
 const abilities = createOnlineAbilities(onlineBattleEngine, JSON.parse(hostedFiles['/VGカードリスト/cards_data.json'].content));
 
@@ -138,16 +139,18 @@ export default {
     try { path = decodeURIComponent(url.pathname); }
     catch { return fail('URLの形式が違います。', 400); }
     const isReportList = path === reportsPath && ['GET', 'HEAD'].includes(request.method);
-    if (path === developmentPath || isReportList) {
+    const isScreenshot = path.startsWith(screenshotPath);
+    if (path === developmentPath || isReportList || isScreenshot) {
       try {
         if (!developmentAuthorized(request, env.VG_LEARNING_HISTORY_TOKEN)) return fail('ページが見つかりません。', 404);
         if (request.method !== 'GET') return fail('使えない操作です。', 405);
         const db = env.DB.withSession?.('first-primary') || env.DB;
+        if (isScreenshot) return await readReportScreenshot(db, path.slice(screenshotPath.length));
         const body = isReportList ? await readBugReports(url, db) : await developmentHistory(url, db);
         return Response.json(body, {headers:{'Cache-Control':'private, no-store'}});
       } catch (error) {
         if (error instanceof RequestError) return fail(error.message, error.status);
-        return fail(isReportList ? '不具合報告を読み込めませんでした。' : '学習履歴を読み込めませんでした。', 500);
+        return fail(isReportList || isScreenshot ? '不具合報告を読み込めませんでした。' : '学習履歴を読み込めませんでした。', 500);
       }
     }
     if (path.startsWith(apiPath)) {

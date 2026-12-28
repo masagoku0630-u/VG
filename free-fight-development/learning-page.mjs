@@ -5,6 +5,7 @@ import {requireValid} from '../free-fight-game.mjs';
 
 const pathBase = '/登録・開発/learning-history';
 const reportPath = '/登録・開発/bug-reports';
+const reportScreenshotPath = reportPath + '/screenshot/';
 const indexPath = '/登録・開発/index.html';
 const privateSources = '/free-fight-development/';
 const remoteApi = 'https://vg-free-fight-server.classicaloes64.chatgpt.site/free-fight-api/';
@@ -46,7 +47,7 @@ const reportsDocument = `<!doctype html>
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>不具合報告 | 登録・開発</title>
   <link rel="stylesheet" href="../admin.css">
-  <link rel="stylesheet" href="bug-reports/style.css">
+  <link rel="stylesheet" href="bug-reports/style.css?v=screenshot">
 </head>
 <body>
   <main class="bug-inbox">
@@ -56,7 +57,7 @@ const reportsDocument = `<!doctype html>
     <ul id="bug-list" aria-label="受信した不具合報告"></ul>
     <button id="bug-more" type="button" hidden>さらに読み込む</button>
   </main>
-  <script src="bug-reports/view.js"></script>
+  <script src="bug-reports/view.js?v=screenshot"></script>
 </body>
 </html>`;
 
@@ -68,7 +69,7 @@ function loopbackRequest(request, listenHost) {
 
 function send(request, response, content, mime) {
   response.writeHead(200, {
-    'Content-Type':mime + '; charset=utf-8',
+    'Content-Type':Buffer.isBuffer(content) ? mime : mime + '; charset=utf-8',
     'Content-Length':Buffer.byteLength(content),
     'Cache-Control':'no-store',
     'Cross-Origin-Resource-Policy':'same-origin',
@@ -80,21 +81,35 @@ function send(request, response, content, mime) {
   return true;
 }
 
-async function readPublicData(request, response, endpoint, label) {
+async function fetchPublicData(request, upstream) {
   requireValid(!['cross-site', 'same-site'].includes(request.headers['sec-fetch-site']), 'ページが見つかりません。', 404);
   const token = (process.env.VG_LEARNING_HISTORY_TOKEN ||
     await readFile(join(homedir(), '.vg', 'learning-history-token'), 'utf8').catch(() => '')).trim();
   requireValid(/^[A-Za-z0-9_-]{43}$/.test(token), '公開サイトの開発者認証を設定してください。', 503);
+  return fetch(upstream, {
+    headers:{Authorization:'Bearer ' + token}, redirect:'error', signal:AbortSignal.timeout(8000)
+  }).catch(() => null);
+}
+
+async function readPublicData(request, response, endpoint, label) {
   const query = new URL(request.url, 'http://localhost').searchParams;
   const upstream = new URL(endpoint, remoteApi);
   for (const key of ['beforeTime', 'beforeId']) {
     if (query.has(key)) upstream.searchParams.set(key, query.get(key));
   }
-  const result = await fetch(upstream, {
-    headers:{Authorization:'Bearer ' + token}, redirect:'error', signal:AbortSignal.timeout(8000)
-  }).catch(() => null);
+  const result = await fetchPublicData(request, upstream);
   requireValid(result?.ok, '公開サイトの' + label + 'に接続できませんでした。', 502);
   return send(request, response, await result.text(), 'application/json');
+}
+
+async function readPublicScreenshot(request, response, id) {
+  requireValid(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id), '添付画像が見つかりません。', 404);
+  const upstream = new URL('bug-reports/screenshot/' + id, remoteApi);
+  const result = await fetchPublicData(request, upstream);
+  requireValid(result?.status !== 404, '添付画像が見つかりません。', 404);
+  const mime = result?.headers.get('Content-Type');
+  requireValid(result?.ok && ['image/png', 'image/jpeg', 'image/webp'].includes(mime), '添付画像を読み込めませんでした。', 502);
+  return send(request, response, Buffer.from(await result.arrayBuffer()), mime);
 }
 
 export async function serveDevelopmentTools(request, response, path, listenHost) {
@@ -113,6 +128,7 @@ export async function serveDevelopmentTools(request, response, path, listenHost)
   if (report) {
     if (path === reportPath) return send(request, response, reportsDocument, 'text/html');
     if (path === reportPath + '/public') return readPublicData(request, response, 'bug-reports', '不具合報告');
+    if (path.startsWith(reportScreenshotPath)) return readPublicScreenshot(request, response, path.slice(reportScreenshotPath.length));
     if (path === reportPath + '/view.js') {
       return send(request, response, await readFile(new URL('bug-report-view.mjs', import.meta.url), 'utf8'), 'text/javascript');
     }
