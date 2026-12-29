@@ -662,8 +662,9 @@ test('全トリガーカードのドライブチェックと追加効果を確�
   }
 });
 
-test('敗北する6点目のトリガーはヴァンガードに自動で振る',async()=>{
+test('敗北する6点目はトリガーとダメージ配置時の能力を解決しない',async()=>{
   const scenarios = [
+    { type: null },
     { type: 'クリティカル' },
     { type: 'ドロー' },
     { type: 'フロント' },
@@ -674,36 +675,44 @@ test('敗北する6点目のトリガーはヴァンガードに自動で振る'
     { type: 'クリティカル', rezaHeal: true, fighterSilenced: true },
     { type: 'クリティカル', damage: 4, survives: true }
   ];
-  for (const route of ['playerDamage', 'opponentDamage', 'effectDamage']) {
+  const routes = [
+    {side:'player',byEffect:false}, {side:'opponent',byEffect:false},
+    {side:'player',byEffect:true}, {side:'opponent',byEffect:true}
+  ];
+  for (const {side,byEffect} of routes) {
     for (const scenario of scenarios) {
       const { type, damage = 5, otherDamage = 4, rezaHeal, fighterSilenced, survives = false } = scenario;
-      const label = `${route} ${JSON.stringify(scenario)}`;
-      const side = route === 'opponentDamage' ? 'opponent' : 'player';
+      const label = `${side} ${byEffect ? 'effect damage' : 'attack damage'} ${JSON.stringify(scenario)}`;
       const defender = { field: { vanguard: I.rez, frontLeft: I.orca }, damage: [e(I.starter, damage)] };
       const attacker = { field: { vanguard: I.rez, frontLeft: I.orca }, damage: [e(I.starter, otherDamage)] };
       const f = side === 'player' ? fixture(defender, attacker) : fixture(attacker, defender);
       const who = f.state[side];
       const other = side === 'player' ? f.q : f.p;
-      const trigger = raw.find(card => card.cardType === 'トリガーユニット' && card.triggerType === type).cardId;
-      who.deck.unshift(trigger);
+      const revealed = type ? raw.find(card => card.cardType === 'トリガーユニット' && card.triggerType === type).cardId : I.starter;
+      who.deck.unshift(revealed);
+      const deckBefore = who.deck.length;
       who.rezaHeal = rezaHeal;
       who.fighterSilenced = fighterSilenced;
       other.turnPower.frontLeft = 30000;
       let choices = 0;
       const choose = async () => { choices++; return 'frontLeft'; };
-      const before = { power: f.battle.power(who, 'vanguard'), critical: f.skills.critical(who, 'vanguard') };
       let checkResult;
+      const damageSkills = [];
       const view = {
         twoPlayers: side === 'opponent',
         chooseHeal: async () => 0,
+        async skill(event, context) {
+          if (event === 'damagePlaced') damageSkills.push(context.damageId);
+        },
         async reveal(data, apply) {
           assert.equal(data.side, side, label);
+          assert.equal(Boolean(data.skipTrigger), Boolean(type && !survives), label);
           checkResult = await apply();
           assert.equal(f.state.result, '', label);
           assert.equal(checkResult.damageIndex, survives ? (type === 'オーバー' ? undefined : 4) : 5, label);
         }
       };
-      if (route === 'effectDamage') await f.battle.effectDamage({ side }, choose, view);
+      if (byEffect) await f.battle.effectDamage({ side }, choose, view);
       else if (side === 'opponent') await f.battle.attack('frontLeft', false, 'vanguard', [], choose, view);
       else {
         f.state.turn = 'opponent';
@@ -711,18 +720,37 @@ test('敗北する6点目のトリガーはヴァンガードに自動で振る'
       }
 
       assert.equal(choices, survives ? (type === 'クリティカル' ? 2 : 1) : 0, label);
-      assert.deepEqual(checkResult.vanguardStats, survives ? undefined : {
-        before,
-        after: { power: before.power + 10000, critical: before.critical + Number(type === 'クリティカル') }
-      }, label);
-      assert.deepEqual(who.turnPower, { [survives ? 'frontLeft' : 'vanguard']: type === 'オーバー' ? 100000000 : 10000 }, label);
-      if (type === 'クリティカル') assert.deepEqual(who.critical, { [survives ? 'frontLeft' : 'vanguard']: 1 }, label);
+      assert.equal(checkResult.vanguardStats, undefined, label);
+      assert.deepEqual(who.turnPower, survives ? {frontLeft:type === 'オーバー' ? 100000000 : 10000} : {}, label);
+      assert.deepEqual(who.critical, survives && type === 'クリティカル' ? {frontLeft:1} : {}, label);
+      assert.equal(who.deck.length, deckBefore - 1 - Number(type === 'オーバー'), label);
+      assert.equal(who.hand.length, Number(type === 'オーバー'), label);
+      assert.equal(who.triggerCheckedTurn, survives ? f.state.turnNumber : undefined, label);
+      assert.deepEqual(damageSkills, survives && type !== 'オーバー' ? [revealed] : [], label);
       assert.equal(who.damage.length, survives ? 5 : 6, label);
       assert.equal(f.state.result, survives ? '' : side === 'player' ? '6ダメージで敗北' : 'ミッションクリア！', label);
-      if (type === 'オーバー') assert.deepEqual(who.removed, [trigger], label);
+      if (type === 'オーバー') assert.deepEqual(who.removed, [revealed], label);
+      else assert.equal(who.damage.at(-1), revealed, label);
       if (rezaHeal && survives) assert.equal(who.rezaHeal, false, label);
     }
   }
+});
+
+test('能力でダメージが6枚になった場合も次の効果を解決しない',async()=>{
+  const Events = require(path('mission-events.js'));
+  const alphard = id('穿雷竜 アルファルド "幻影"');
+  const brajed = id('雷鱗の拳闘士 ブラジェド');
+  const f = fixture({field:{vanguard:alphard},soul:entries([brajed]),damage:[e(I.starter,5)]});
+  f.state.ridden = {side:'player',id:brajed,toId:alphard,soulIndex:0};
+  const rule = await useCard(f,brajed,'ridden',{slot:'vanguard'},first,'brajedDamage');
+  const events = Events.consume(f.state,true);
+  events.damage.push({side:'opponent'});
+  await Events.dispatch(f.battle,rule,events,{
+    effectDamage:()=>assert.fail('敗北確定後にダメージ効果が処理された'),
+    skillEvent:()=>assert.fail('敗北確定後に誘発能力が処理された')
+  });
+  assert.equal(f.state.result,'6ダメージで敗北');
+  assert.ok(f.p.damageDown.has(5));
 });
 
 test('全エネルギージェネレーターのライド時とターン開始時のチャージを確認する',()=>{

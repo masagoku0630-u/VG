@@ -434,7 +434,7 @@ function clearCardImage(fallback) {
 }
 
 function updateImagePicker() {
-  imagePicker.textContent = imageFolder ? "カード画像を選ぶ" : "商品別フォルダを設定";
+  imagePicker.textContent = imageFolder ? "商品別フォルダ内の画像を選ぶ" : "商品別フォルダを設定";
   imageFolderButton.hidden = !imageFolder;
 }
 
@@ -442,9 +442,8 @@ async function chooseImageFolder() {
   const folder = await window.showDirectoryPicker({id: productImageFolderDB, mode: "read"});
   if (folder.name !== productImageFolderName) throw Error(`VG内の「${productImageFolderName}」を選んでください。`);
   imageFolder = folder;
-  clearCardImage(overwriteTargetCard?.image);
   updateImagePicker();
-  imageStatus.textContent = "画像フォルダを設定しました。「カード画像を選ぶ」を押してください。";
+  imageStatus.textContent = "画像フォルダを設定しました。「商品別フォルダ内の画像を選ぶ」を押してください。";
   await BrowserData.request(productImageFolderDB, "folders", store => store.put(folder, "product"), {write: true}).catch(() => {});
 }
 
@@ -465,22 +464,20 @@ async function chooseProductImage() {
 }
 
 async function runImagePicker(pick) {
-  imagePicker.disabled = imageFolderButton.disabled = clearImageButton.disabled = true;
+  imageInput.disabled = imagePicker.disabled = imageFolderButton.disabled = clearImageButton.disabled = true;
   try { await pick(); }
   catch (error) {
     if (error.name !== "AbortError") {
-      if (pick === chooseProductImage) clearCardImage(overwriteTargetCard?.image);
-      imageStatus.textContent = error.message;
+      imageStatus.textContent = ["SecurityError", "NotAllowedError"].includes(error.name)
+        ? "ここでは商品別フォルダを開けません。「ファイルを選択」から画像を選べます。" : error.message;
     }
   } finally {
-    imagePicker.disabled = imageFolderButton.disabled = clearImageButton.disabled = false;
+    imageInput.disabled = imagePicker.disabled = imageFolderButton.disabled = clearImageButton.disabled = false;
   }
 }
 
 showCardImage(null);
 if (typeof window.showOpenFilePicker === "function" && typeof window.showDirectoryPicker === "function") {
-  imageInput.hidden = true;
-  imageInput.labels[0].htmlFor = imagePicker.id;
   imagePicker.hidden = false;
   imagePicker.disabled = true;
   BrowserData.request(productImageFolderDB, "folders", store => store.get("product")).then(async folder => {

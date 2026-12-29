@@ -152,14 +152,22 @@ const MissionBattle = (() => {
       const sixthDamage = destination === 'damage' && who.damage.length >= 5;
       const canHeal = who.damage.length > 0 && who.damage.length >= other.damage.length;
       const rezaHeal = sixthDamage && type !== 'ヒール' && mission.abilities !== false && who.rezaHeal && !who.fighterSilenced;
-      const vanguardOnly = sixthDamage && type !== 'オーバー' && !(type === 'ヒール' && canHeal) && !rezaHeal;
-      return { canHeal, rezaHeal, vanguardOnly };
+      const losingDamage = sixthDamage && type !== 'オーバー' && !(type === 'ヒール' && canHeal) && !rezaHeal;
+      return { canHeal, rezaHeal, losingDamage };
     }
-    function readVanguardStats(who) {
-      return {
-        power: power(who, 'vanguard'),
-        critical: skills?.critical(who, 'vanguard') ?? 1 + (who.critical.vanguard || 0)
-      };
+    function checkDamageLimit(side) {
+      if (state[side].damage.length < 6) return false;
+      state.result ||= side === 'player' ? '6ダメージで敗北' : 'ミッションクリア！';
+      return true;
+    }
+    async function placeCheckedDamage(who, id, view) {
+      const side = who === state.player ? 'player' : 'opponent';
+      const index = who.damage.push(id) - 1;
+      const lost = checkDamageLimit(side);
+      view.refreshPiles?.();
+      if (lost) return;
+      await view.damagePlaced?.({side,id,index});
+      await view.skill?.('damagePlaced',{side,damageId:id});
     }
     async function resolveRezaHeal(who, view) {
       const side = who === state.player ? 'player' : 'opponent';
@@ -457,17 +465,14 @@ const MissionBattle = (() => {
         const [id] = who.deck.splice(Math.max(index, 0), 1);
         if (id) {
           const revealed = cards.get(id);
-          const finalZone = revealed.cardType === 'トリガーユニット' && revealed.triggerType === 'オーバー' ? 'removed' : destination;
+          const type = revealed.cardType === 'トリガーユニット' ? revealed.triggerType : null;
+          const finalZone = type === 'オーバー' ? 'removed' : destination;
+          const defending = who === player ? opponent : player;
+          const {canHeal, rezaHeal, losingDamage} = triggerResolution(who, defending, type, destination);
           async function applyEffect() {
-            let before;
-            if (revealed.cardType === 'トリガーユニット') {
-              const type = revealed.triggerType;
-              const defending = who === player ? opponent : player;
-              const { canHeal, rezaHeal, vanguardOnly } = triggerResolution(who, defending, type, destination);
-              if (vanguardOnly) before = readVanguardStats(who);
+            if (type && !losingDamage) {
               const slots = Object.keys(who.field).filter(key => who.field[key] && !who.locked.has(key));
               const pick = async purpose => {
-                if (vanguardOnly) return 'vanguard';
                 if ((who === state.player || view.twoPlayers) && chooseTrigger) {
                   const target = await chooseTrigger(revealed, purpose, slots, who === state.player ? 'player' : 'opponent');
                   if (slots.includes(target)) observeHuman('trigger', purpose + '|' + target, who === state.player ? 'player' : 'opponent');
@@ -495,7 +500,7 @@ const MissionBattle = (() => {
                 if(suppressed){defending.phantomGabeStolen=suppressed;defending.phantomGabePending=null;}
               }
               const amount = (type === 'オーバー' ? 100000000 : 10000)+(destination==='hand'?(who.driveTriggerPower||0):0);
-              const targets = suppressed==='power'?[]:type === 'フロント' && !vanguardOnly ? slots.filter(key => front.includes(key)) : [await pick('パワー＋' + amount.toLocaleString())];
+              const targets = suppressed==='power'?[]:type === 'フロント' ? slots.filter(key => front.includes(key)) : [await pick('パワー＋' + amount.toLocaleString())];
               for (const target of targets) {
                 who.turnPower[target] = (who.turnPower[target] || 0) + amount;
                 if (who === player && (target === slot || target === support)) strength += amount;
@@ -546,23 +551,21 @@ const MissionBattle = (() => {
             }
             return {
               reading: orient(reading()),
-              damageIndex: finalZone === 'damage' ? who.damage.length : undefined,
-              vanguardStats: before && { before, after: readVanguardStats(who) }
+              damageIndex: finalZone === 'damage' ? who.damage.length : undefined
             };
           }
           const hasMore = number < total && who.deck.length > 0 && (destination !== 'damage' || who.damage.length < 5);
-          if (view.reveal) await view.reveal({ id, label, side: who === state.player ? 'player' : 'opponent', number, total, hasMore }, applyEffect);
+          if (view.reveal) await view.reveal({ id, label, side: who === state.player ? 'player' : 'opponent', number, total, hasMore,
+            ...(type && losingDamage && {skipTrigger:true}) }, applyEffect);
           else await applyEffect();
           checks.push({
             id, label, reading: reading(), side: who === player ? 'player' : 'opponent',
             damageIndex: finalZone === 'damage' ? who.damage.length : undefined
           });
-          who[finalZone].push(id);
-          view.refreshPiles?.();
-          if (finalZone === 'damage') {
-            await view.damagePlaced?.({side:who===state.player?'player':'opponent',id,index:who.damage.length-1});
-            await view.skill?.('damagePlaced',{side:who===state.player?'player':'opponent',damageId:id});
-            if (who.damage.length >= 6) state.result = who === state.player ? '6ダメージで敗北' : 'ミッションクリア！';
+          if (finalZone === 'damage') await placeCheckedDamage(who,id,view);
+          else {
+            who[finalZone].push(id);
+            view.refreshPiles?.();
           }
           log.push(label + '：' + revealed.name + (finalZone === 'removed' ? '（除外）' : ''));
         }
@@ -846,16 +849,14 @@ const MissionBattle = (() => {
       const who=state[side],other=state[side==='player'?'opponent':'player'];if(!who)return false;
       try{for(let number=1;number<=count&&!state.result;number++){
         const id=who.deck.shift(),revealed=cards.get(id);if(!revealed){state.result=side==='player'?'山札切れで敗北':'相手の山札切れ';break;}
-        const over=revealed.cardType==='トリガーユニット'&&revealed.triggerType==='オーバー';
+        const type = revealed.cardType === 'トリガーユニット' ? revealed.triggerType : null;
+        const over = type === 'オーバー';
+        const {canHeal, rezaHeal, losingDamage} = triggerResolution(who, other, type, 'damage');
         async function apply(){
-          let before;
-          if(revealed.cardType==='トリガーユニット'){
-            const type=revealed.triggerType;who.triggerCheckedTurn=state.turnNumber;
-            const { canHeal, rezaHeal, vanguardOnly } = triggerResolution(who, other, type, 'damage');
-            if (vanguardOnly) before = readVanguardStats(who);
+          if(type && !losingDamage){
+            who.triggerCheckedTurn=state.turnNumber;
             const available=Object.keys(who.field).filter(slot=>who.field[slot]&&!who.locked.has(slot));
             const choose=async purpose=>{
-              if(vanguardOnly)return 'vanguard';
               if ((side==='player'||view.twoPlayers)&&chooseTrigger) {
                 const target=await chooseTrigger(revealed,purpose,available,side);
                 if (available.includes(target)) observeHuman('trigger',purpose+'|'+target,side);
@@ -864,7 +865,7 @@ const MissionBattle = (() => {
               return available.includes('vanguard')?'vanguard':available[0];
             };
             const amount=Math.max(0,(over?100000000:10000)-triggerPowerReduction);
-            const targets=type==='フロント'&&!vanguardOnly?available.filter(s=>front.includes(s)):[await choose('パワー＋'+amount.toLocaleString())];
+            const targets=type==='フロント'?available.filter(s=>front.includes(s)):[await choose('パワー＋'+amount.toLocaleString())];
             for(const slot of targets)if(available.includes(slot))who.turnPower[slot]=(who.turnPower[slot]||0)+amount;
             if(type==='クリティカル'){const slot=await choose('クリティカル＋1');if(available.includes(slot))who.critical[slot]=(who.critical[slot]||0)+1;}
             if((type==='ドロー'||over)&&who.deck.length)who.hand.push(who.deck.shift());
@@ -882,13 +883,12 @@ const MissionBattle = (() => {
           }
           return {
             reading: null,
-            damageIndex: over ? undefined : who.damage.length,
-            vanguardStats: before && { before, after: readVanguardStats(who) }
+            damageIndex: over ? undefined : who.damage.length
           };
         }
-        if(view.reveal)await view.reveal({id,label:'ダメージチェック',side,number,total:count,hasMore:number<count},apply);else await apply();
-        if(over){who.removed.push(id);view.refreshPiles?.();}else{who.damage.push(id);view.refreshPiles?.();await view.damagePlaced?.({side,id,index:who.damage.length-1});await view.skill?.('damagePlaced',{side,damageId:id});}
-        if(who.damage.length>=6)state.result=side==='player'?'6ダメージで敗北':'ミッションクリア！';
+        if(view.reveal)await view.reveal({id,label:'ダメージチェック',side,number,total:count,hasMore:number<count&&!losingDamage,
+          ...(type && losingDamage && {skipTrigger:true})},apply);else await apply();
+        if(over){who.removed.push(id);view.refreshPiles?.();}else await placeCheckedDamage(who,id,view);
         if(!state.result&&!who.deck.length)state.result=side==='player'?'山札切れで敗北':'相手の山札切れ';
         state.log.push('ダメージチェック：'+revealed.name);
       }}finally{await view.checksFinished?.();}return true;
@@ -942,7 +942,7 @@ const MissionBattle = (() => {
         return sequence;
       } finally { [player, opponent] = [opponent, player]; }
     }
-    return { skills, state, chargeEnergy, chargeTurnEnergy, standForTurn, drawForTurn, canSetOrder, setOrder, canCall, dressOptions, call, rearMoveTarget, moveRear, canRide, hasRideOption, ride, drawForPersona, incomingAttack, guardOptions,validGuardSelection, enemyAttack,effectDamage, featherTargets, resolveFeather, attackers, booster, attack, power, shield };
+    return { skills, state, chargeEnergy, chargeTurnEnergy, standForTurn, drawForTurn, canSetOrder, setOrder, canCall, dressOptions, call, rearMoveTarget, moveRear, canRide, hasRideOption, ride, drawForPersona, incomingAttack, guardOptions,validGuardSelection, enemyAttack,effectDamage,checkDamageLimit, featherTargets, resolveFeather, attackers, booster, attack, power, shield };
   }
   return { start };
 })();

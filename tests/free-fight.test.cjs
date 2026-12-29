@@ -224,10 +224,19 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
   assert.ok(ended.learning.steps.some(step => step.kind === 'abilityCost'));
   assert.deepEqual((await hidden.request(null, 1)).learning.steps, []);
 
-  const finalAttack = await fixture({}, {damage:entries(...Array(5).fill(starter))});
+  const drawTrigger = raw.find(card=>card.cardType==='トリガーユニット'&&card.triggerType==='ドロー').cardId;
+  const finalAttack = await fixture({}, {damage:entries(...Array(5).fill(starter)),
+    remainingMain:[{cardId:drawTrigger,count:1,positions:[1]},...entries(starter)],
+    order:entries('DZ-BT14/T02'),drop:entries(starter)});
   await finalAttack.request({type:'advance'});
   const victory = await finalAttack.request({type:'attack', from:'vanguard', to:'vanguard'});
   assert.equal(victory.winner, 0);
+  assert.equal(victory.prompt, null);
+  assert.equal(victory.players[1].piles.damage.at(-1).id, drawTrigger);
+  assert.equal(victory.players[1].piles.hand, 0);
+  assert.equal(victory.players[1].piles.deck, 1);
+  assert.equal(victory.players[1].piles.gauge.length, 0);
+  assert.equal(victory.presentation.findLast(cue=>cue.type==='checkResult').skipTrigger, true);
   assert.equal(victory.learning.won, false);
   assert.equal(victory.learning.steps.at(-1).action, 'vanguard|vanguard|false');
   assert.equal((await finalAttack.request(null, 1)).learning.steps[0].mode, 'take');

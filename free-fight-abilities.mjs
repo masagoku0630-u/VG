@@ -426,7 +426,8 @@ export function createOnlineAbilities(engine, catalog) {
         note(data.label + ' ・ ' + cardName(data.id));
         const check = cue('check', data);
         const {reading, damageIndex, vanguardStats} = await apply();
-        cue('checkResult', {check, id:data.id, side:data.side, reading, damageIndex, vanguardStats});
+        cue('checkResult', {check, id:data.id, side:data.side, reading, damageIndex, vanguardStats,
+          ...(data.skipTrigger && {skipTrigger:true})});
       }
     };
 

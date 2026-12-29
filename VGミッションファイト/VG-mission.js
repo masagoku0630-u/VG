@@ -600,7 +600,7 @@
       const unit = fieldUnit(side, slot);
       if (!unit) continue;
       unit.classList.remove('rested');
-      for (const image of unit.querySelectorAll('.unit-face,.soul-under,.unit-under')) standImage(image);
+      for (const image of unit.querySelectorAll('.unit-face,.unit-under')) standImage(image);
     }
     for (const index of orders) {
       const card = orderImage(side, index)?.closest('.order-card');
@@ -906,7 +906,7 @@
     const face = unit.querySelector('.unit-face');
     const previousFace = previous?.querySelector('.unit-face');
     const rested = previous?.classList.contains('rested') ?? false;
-    const under = previousFace?.cloneNode() ?? (retired ? new Image() : null);
+    const under = ride && !start ? null : previousFace?.cloneNode() ?? (retired ? new Image() : null);
     if (under) {
       if (!previousFace) setCardImage(under,cards.get(retired)?.image);
       under.className = 'placement-under';
@@ -1326,8 +1326,32 @@
   const gaugeOrderNames = new Map([
     ['時辰儀・宿命之翼','時刻印ゲージ'], ['SYSTEM CODEX-ceed','自己改修ゲージ']
   ]);
+  const magicLaneOrderNames = new Set(['回復魔法 エクスルーナス','促進魔法 ヴォクストール','強化魔法 スタルキング']);
+  // すでに配置を決めているカードと同名の再録は、新しい振り分けの対象にしない。
+  const existingOrderPositions = new Set([
+    '月の門', ...gaugeOrderNames.keys(), ...magicLaneOrderNames,
+    'リグレイン生命創成研究所', '清逸なる高貴の庭園', '銀河永久監獄 ギャラクトラズ',
+    '超銀河基地"A.E.G.I.S."', '超銀河基地"A.I.A.S."'
+  ]);
+  const isMagicLaneOrder = card => magicLaneOrderNames.has(card?.name) && VGCardMetadata.isMagicOrder(card);
   const orderName = entry => entry.faceDown ? '' : cards.get(entry.cardId)?.name;
-  const gaugeOrderName = orders => orders.map(orderName).find(name => gaugeOrderNames.has(name));
+  function newSetOrderPosition(card) {
+    if (!card || existingOrderPositions.has(card.name) || isMagicBarrier(card)) return null;
+    const {cardType} = VGCardMetadata.normalizeOrderSubtype(card);
+    if (cardType !== 'セットオーダー' && cardType !== 'トークンセットオーダー') return null;
+    const effect = (card.effect || '').normalize('NFKC').replace(/\s+/gu,'');
+    if (/ゲージを持てる|(?:基地にスカウト|監獄に収容|庭園にエンゲージ)(?:する|し)/u.test(effect) ||
+        /(?:ゲージ(?:に|として)|この(?:カード|セットオーダー)の[上下]に|この(?:カード|セットオーダー)に重ねて|オーダーゾーンに[^、。]{1,24}として)[^、。]{0,16}置[くき]/u.test(effect) ||
+        /(?:から[^。]{0,35}(?:枚|カード)[^。]{0,35}(?:選び|選んで)|選んだ(?:カード|残り))[^。]{0,32}オーダーゾーンに[^、。]{0,16}置[くき]/u.test(effect)) return 'gaugeOrder';
+    if (/この(?:カード|セットオーダー)を(?:【レスト】|レスト)(?:させ|し|する)/u.test(effect)) return 'center';
+    return null;
+  }
+  function gaugeOrderName(orders) {
+    const known = orders.map(orderName).find(name => gaugeOrderNames.has(name));
+    if (known) return known;
+    const matching = orders.find(order => !order.faceDown && newSetOrderPosition(cards.get(order.cardId)) === 'gaugeOrder');
+    return matching && orderName(matching);
+  }
   const isMoonUnit = card => card?.name?.includes('幻真獣') && /ユニット/.test(card.cardType);
   function orderPosition(side, [left, top]) {
     return side === 'player' ? [left, top] : [100 - left, 100 - top];
@@ -1355,9 +1379,10 @@
         const r = img.getBoundingClientRect();
         return {x:r.left+r.width/2,y:r.top+r.height/2};
       }
-      if (gaugeOrderNames.has(cards.get(id)?.name)) position = orderPositions.gaugeOrder;
-      else if (isMoonUnit(cards.get(id)) && orders.some(order => orderName(order) === '月の門')) position = orderPositions.moonStack;
-      else position = orderPositions.center;
+      const card = cards.get(id);
+      if (gaugeOrderNames.has(card?.name)) position = orderPositions.gaugeOrder;
+      else if (isMoonUnit(card) && orders.some(order => orderName(order) === '月の門')) position = orderPositions.moonStack;
+      else position = orderPositions[newSetOrderPosition(card) || 'center'];
     }
     if (zone === 'damage') {
       const {left, top} = damagePosition(d,index);
@@ -1409,7 +1434,7 @@
     critical.className = 'critical-badge';
     power.hidden = critical.hidden = true;
     unit.append(image, power, critical);
-    appendUnderCards(unit, dressCards.map(id => cards.get(id)), 'unit-under');
+    appendUnderCards(unit, dressCards.map(id => cards.get(id)));
     fieldUnit(side,slot)?.remove();
     field.append(unit);
     return unit;
@@ -1428,7 +1453,6 @@
     if (positions[slot]) {
       const unit=fieldUnit(side,slot);
       if (unit?.dataset.cardId===id) return unit.querySelector('.unit-face');
-      if (rule.event==='ridden') return unit?.querySelector('.soul-under');
     }
     return null;
   }
@@ -1482,7 +1506,7 @@
     unit.classList.toggle('rested',rested);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const from = rested ? 0 : 90, to = rested ? 90 : 0;
-    await Promise.allSettled([...unit.querySelectorAll('.unit-face,.soul-under,.unit-under')].map(face=>
+    await Promise.allSettled([...unit.querySelectorAll('.unit-face,.unit-under')].map(face=>
       face.animate([{transform:'rotate('+from+'deg)'},{transform:'rotate('+to+'deg)'}],
         {duration:rested?280:380,easing:'ease-out'}).finished));
   }
@@ -1603,7 +1627,6 @@
       .map(motion => [motion, abilityPoint(motion.side,'order',motion.index,motion.id)]));
     const targets = new Map();
     const landed = new Map();
-    const heldUnder = new Set();
     let damagePresentation;
     try {
       for (const side of new Set(placements.map(motion => motion.side))) refreshOrderPiles(side);
@@ -1679,9 +1702,7 @@
           }
           let retireCovered;
           if (coveredFace && replacement.to === 'soul') {
-            coveredUnit?.classList.add('placement-incoming');
-            coveredFace.style.translate = coveredFlight && side === 'opponent' ? '5% -5%' : '-5% 5%';
-            heldUnder.add(coveredFlight || coveredUnit);
+            (coveredFlight || coveredUnit).remove();
           } else if (coveredFace) {
             const rested = coveredUnit?.classList.contains('rested') ?? false;
             retireCovered = moveCoveredRearToDrop(side,replacement.id,coveredFace,{inverted:!!coveredUnit && side==='opponent',rested})
@@ -1740,7 +1761,6 @@
     } finally {
       damagePresentation?.cancel();
       for (const {img} of landed.values()) img.remove();
-      for (const under of heldUnder) under.remove();
       for (const target of targets.values()) target.style.visibility = '';
       board.inert = wasInert;
     }
@@ -1955,7 +1975,7 @@
     const who = battle.state[side], gaugeOrder = zone === 'gauge' && gaugeOrderName(who.order);
     const systemGauge = zone === 'gauge' && (who.order.some(o=>cards.get(o.cardId)?.name?.includes('SYSTEM CODE')) ||
       cards.get(who.field.vanguard)?.name?.includes('インバルディオ'));
-    const gaugeLabel = gaugeOrderNames.get(gaugeOrder) || (systemGauge?'自己改修ゲージ':'時刻印ゲージ');
+    const gaugeLabel = gaugeOrderNames.get(gaugeOrder) || (systemGauge ? '自己改修ゲージ' : gaugeOrder ? 'ゲージ' : '時刻印ゲージ');
     const label = (direction === 1 ? '自分の' : '相手の') + ({damage:'ダメージゾーン',drop:'ドロップゾーン',bind:'バインド',removed:'除外',gauge:gaugeLabel}[zone]||zone);
     const abilitiesAt = index => direction === 1 && !down.has(index) && ['drop','damage'].includes(zone)
       ? mainCardAbilities(zone+':'+index) : [];
@@ -2101,22 +2121,37 @@
       pile.append(target);
     }
 
+    function appendStack(position, visible, group, title, className) {
+      const pile = basePile();
+      if (className) pile.classList.add(className);
+      pile.setAttribute('aria-label',title);
+      placeOrderPile(pile,position);
+      appendOrder(pile,visible,50,group);
+      field.append(pile);
+    }
+
     const magic = [], other = [], barriers = [], moon = [], moonUnits = [], gaugeOrders = [];
+    const restingOrders = [], receivingOrders = [];
     const hasMoon = orders.some(order => orderName(order) === '月の門');
     for (const entry of entries) {
       const {order} = entry;
-      const card = cards.get(order.cardId);
-      const name = orderName(order);
+      const card = !order.faceDown && cards.get(order.cardId);
+      const name = card?.name;
       if (name === '月の門') moon.push(entry);
       else if (gaugeOrderNames.has(name)) gaugeOrders.push(entry);
-      else if (hasMoon && !order.faceDown && isMoonUnit(card)) moonUnits.push(entry);
-      else if (!order.faceDown&&VGCardMetadata.isMagicOrder(card)) {
+      else if (hasMoon && isMoonUnit(card)) moonUnits.push(entry);
+      else if (isMagicLaneOrder(card)) {
         const grade = Number(card.grade);
         const lane = [1,2,3].includes(grade) ? 3-grade : 3;
         magic.push({...entry,lane});
-      } else if (!order.faceDown&&isMagicBarrier(card)) {
+      } else if (isMagicBarrier(card)) {
         barriers.push(entry);
-      } else other.push(entry);
+      } else {
+        const position = newSetOrderPosition(card);
+        if (position === 'center') restingOrders.push(entry);
+        else if (position === 'gaugeOrder') receivingOrders.push(entry);
+        else other.push(entry);
+      }
     }
     magic.sort((a,b)=>a.lane-b.lane);
     let nextLane = 0;
@@ -2125,6 +2160,7 @@
       nextLane = entry.lane+1;
     }
     const laneCount = Math.max(3,nextLane);
+    const centerMagic = !hasMoon && magic.find(entry => entry.lane === 0);
     const generator = board.querySelector('.generator-'+side);
     if (generator) placeEnergyGenerator(generator, battle.state[side]);
     function createLanePile(lane, lanes = laneCount) {
@@ -2137,7 +2173,7 @@
     for (const entry of magic) {
       const pile = createLanePile(entry.lane);
       pile.setAttribute('aria-label','オーダーゾーン '+cards.get(entry.order.cardId).name);
-      appendOrder(pile,entry,50);
+      appendOrder(pile,entry,50,entry === centerMagic ? [entry,...restingOrders] : undefined);
       field.append(pile);
     }
     if (barriers.length) {
@@ -2148,11 +2184,8 @@
       field.append(pile);
     }
     if (moon.length) {
-      const pile = basePile();
-      pile.setAttribute('aria-label','月の門' + (moon.length > 1 ? ' ' + moon.length + '枚' : ''));
-      placeOrderPile(pile, orderPositions.center);
-      appendOrder(pile,moon.at(-1),50,moon);
-      field.append(pile);
+      appendStack(orderPositions.center,moon.at(-1),[...moon,...restingOrders],
+        '月の門' + (moon.length > 1 ? ' ' + moon.length + '枚' : ''));
     }
     if (moonUnits.length) {
       const title = '月の門の幻真獣';
@@ -2166,14 +2199,10 @@
       pile.append(count);
       field.append(pile);
     }
-    if (gaugeOrders.length) {
-      const title = gaugeOrders.map(entry => orderName(entry.order)).join('・');
-      const pile = basePile();
-      pile.classList.add('gauge-order-card');
-      pile.setAttribute('aria-label',title);
-      placeOrderPile(pile,orderPositions.gaugeOrder);
-      appendOrder(pile,gaugeOrders.at(-1),50,gaugeOrders);
-      field.append(pile);
+    if (gaugeOrders.length || receivingOrders.length) {
+      const group = [...gaugeOrders,...receivingOrders];
+      const title = group.map(entry => orderName(entry.order)).join('・');
+      appendStack(orderPositions.gaugeOrder,gaugeOrders.at(-1) || receivingOrders.at(-1),group,title,'gauge-order-card');
     }
     if (other.length) {
       const pile = basePile();
@@ -2182,6 +2211,11 @@
         (moon.length || gaugeOrders.length) ? orderPositions.additional : orderPositions.center);
       other.forEach((entry,i)=>appendOrder(pile,entry,other.length===1?50:30+40*i/(other.length-1)));
       field.append(pile);
+    }
+    if (!hasMoon && !centerMagic && restingOrders.length) {
+      const visible = restingOrders.at(-1);
+      const group = magic.length || gaugeOrders.length ? restingOrders : [...other,...restingOrders];
+      appendStack(orderPositions.center,visible,group,orderName(visible.order),'resting-order-card');
     }
   }
   function createCheckPresentation() {
@@ -2260,16 +2294,16 @@
         arena.inert = wasInert;
       }
     }
-    async function reveal({id,label,side,number,total,hasMore},applyEffect) {
+    async function reveal({id,label,side,number,total,hasMore,skipTrigger},applyEffect) {
       const card = cards.get(id);
       const isTrigger = card.cardType === 'トリガーユニット';
       const caption = total > 1 ? label + ' ' + number + '/' + total : label;
       await showCard({side, card, caption, horizontal:label === 'ダメージチェック'}, async (flyer, direction) => {
-        if(mission?.learn && isTrigger) await LearnFight.coach(mission,card.triggerType+'トリガー');
+        if(mission?.learn && isTrigger && !skipTrigger) await LearnFight.coach(mission,card.triggerType+'トリガー');
         // 通常カードが連続する間は同じ画角を使い、トリガーの効果選択前に盤面全体へ戻す。
         if(isTrigger || !hasMore) await finishZoom();
         const {reading,damageIndex,vanguardStats}=await applyEffect();
-        await displayPower(reading, undefined, {side,vanguardStats});
+        if (!skipTrigger) await displayPower(reading, undefined, {side,vanguardStats});
         if (damageIndex !== undefined) await landCheck(flyer, direction, damageIndex);
       });
     }
@@ -2831,7 +2865,7 @@
     const usesMagicOrders = (!who.locked.has('vanguard') && /ベルクレア|ゼーリス/.test(vanguard?.name || '')) ||
       who.order.some(order => {
         const card = !order.faceDown && cards.get(order.cardId);
-        return VGCardMetadata.isMagicOrder(card) || isMagicBarrier(card);
+        return isMagicLaneOrder(card) || isMagicBarrier(card);
       });
     generator.classList.toggle('generator-by-magic',usesMagicOrders);
     const destination = usesMagicOrders ? field : board;
@@ -2945,11 +2979,11 @@
     }
     return inspect;
   }
-  function appendUnderCards(unit, materials, className) {
+  function appendUnderCards(unit, materials) {
     for (const card of materials) {
       if (!card) continue;
       const under = new Image();
-      under.className = className;
+      under.className = 'unit-under';
       setCardImage(under, card.image);
       under.alt = '';
       unit.append(under);
@@ -3102,9 +3136,7 @@
           power.style.visibility='hidden';
         }
         el.append(img,power,criticalBadge);
-        const soul = slot === 'vanguard' && cards.get(data.soul.at(-1));
-        if (soul) appendUnderCards(el, [soul], 'soul-under');
-        appendUnderCards(el, attached.map(entry => entry.card), 'unit-under');
+        appendUnderCards(el, attached.map(entry => entry.card));
         field.append(el);
       }
       document.querySelector((direction>0?'.player':'.opponent')+'.hud span').textContent =
@@ -3358,14 +3390,11 @@
       const previous = fieldUnit(side,cue.slot);
       for (const source of cue.materials || []) fieldUnit(side, source)?.remove();
       const unit = placePresentationUnit(side,cue.slot,cue.id,cue.dressCards);
-      if (cue.slot === 'vanguard') {
-        appendUnderCards(unit,[cards.get(cue.soulUnder ?? previous?.dataset.cardId)],'soul-under');
-      }
       await animatePlacement(side,cue.slot,start,unit,previous,cue.retired);
     }
 
     async function playCheckResult(cue, side) {
-      await displayPower(onlineReading(cue.reading), undefined, {side,vanguardStats:cue.vanguardStats});
+      if (!cue.skipTrigger) await displayPower(onlineReading(cue.reading), undefined, {side,vanguardStats:cue.vanguardStats});
       if (cue.damageIndex === undefined) return;
       const direction = side === 'player' ? 1 : -1;
       const flyer = document.createElement('div');

@@ -115,27 +115,38 @@ const CardCatalog = {
     }
     return card;
   },
-  async readCardImage(file) {
+  async findProductImage(file) {
+    if (!cardCatalogProductBase) return;
     const index = new URL('VG-card-images.json', cardCatalogProductBase);
     index.searchParams.set('name', file.name);
     const response = await fetch(index, {cache: 'no-store'});
-    if (!response.ok) throw Error('商品別フォルダの画像一覧を読み込めませんでした。');
+    if (!response.ok) return;
     const paths = (await response.json())[file.name];
-    if (!Array.isArray(paths) || !paths.length) throw Error('商品別フォルダにあるWebP画像を選んでください。');
+    if (!Array.isArray(paths) || !paths.length) return;
     const selected = new Uint8Array(await file.arrayBuffer());
     const matches = new Set();
     for (const path of paths) {
       const reference = this.productImageReference(cardCatalogProductPath + path);
       if (!reference) continue;
-      const image = await fetch(new URL(reference, cardCatalogImageBase), {cache: 'no-cache'});
-      if (image.status === 404) continue;
-      if (!image.ok) throw Error('商品別フォルダの画像を確認できませんでした。');
-      const candidate = new Uint8Array(await image.arrayBuffer());
-      if (candidate.length === selected.length && candidate.every((byte, i) => byte === selected[i])) matches.add(reference);
+      try {
+        const image = await fetch(new URL(reference, cardCatalogImageBase), {cache: 'no-cache'});
+        if (!image.ok) continue;
+        const candidate = new Uint8Array(await image.arrayBuffer());
+        if (candidate.length === selected.length && candidate.every((byte, i) => byte === selected[i])) matches.add(reference);
+      } catch { /* 確認できない画像は参照に使わず、他の候補を照合する。 */ }
     }
-    if (matches.size > 1) throw Error('同じ画像が複数のフォルダにあります。PCのEdgeまたはChromeで商品別フォルダから直接選んでください。');
-    if (!matches.size) throw Error('選んだ画像に一致するファイルが商品別フォルダに見つかりませんでした。');
-    return matches.values().next().value;
+    if (matches.size === 1) return matches.values().next().value;
+  },
+  async readCardImage(file) {
+    const reference = await this.findProductImage(file).catch(() => undefined);
+    if (reference) return reference;
+    const source = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+    return this.toWebP(source);
   },
   async toWebP(source) {
     if (/^data:image\/webp[;,]/i.test(source)) return source;

@@ -20,7 +20,12 @@ const MissionSkillEvents = (() => {
   async function dispatch(battle, rule, events, hooks){
     const {state}=battle;
     const {skillEvent, entryAbilities, riddenAbilities, effectDamage}=hooks;
-    for(const damage of events.damage)await effectDamage(damage);
+    const opposingSide = rule.side === 'player' ? 'opponent' : 'player';
+    if(state.result || battle.checkDamageLimit(rule.side) || battle.checkDamageLimit(opposingSide))return;
+    for(const damage of events.damage){
+      await effectDamage(damage);
+      if(state.result)return;
+    }
     if(events.ride){
       const ride=events.ride,enterFrom=ride.method||ride.from||'drop';
       await riddenAbilities(ride.side);
