@@ -1,7 +1,7 @@
 /* プルダウンを残したまま手入力できるようにする登録画面専用UI。 */
 (() => {
   const isVG = document.getElementById("rarity") !== null;
-  const selects = isVG ? document.querySelectorAll("select") : document.querySelectorAll("#rarityA");
+  const selects = isVG ? document.querySelectorAll("select:not([data-fixed-options])") : document.querySelectorAll("#rarityA");
   selects.forEach(select => {
     const input = document.createElement("input");
     input.type = "text"; input.className = "registration-manual-input";

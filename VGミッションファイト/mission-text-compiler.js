@@ -232,6 +232,8 @@ const MissionTextCompiler = (() => {
       if (take(/^そのターン中、あなたは『あなたは、オーダーを2回プレイでき、このターンにあなたがプレイしたオーダーと同名のオーダーはプレイできない。』を得る。/u, () => ({ op: 'orderPlayLimit', count: 2, distinctNames: true }))) continue;
       if (take(/^あなたの山札を上から(\d+)枚見て、(\d+)枚(まで)?選び、(?:捨て|ドロップに置き)、山札をシャッフルする。/u, m => ({ op: 'lookTopDiscard', look: +m[1], count: +m[2], optional: !!m[3] }))) continue;
       if (take(/^あなたの山札を上から、?あなたの〈([^〉]+)〉のユニットと同じ枚数見て、1枚選び、手札に加え、〈([^〉]+)〉かノーマルオーダーを1枚まで選び、ドロップに置き、山札をシャッフルする。/u, m => ({ op: 'lookRaceHandAndDrop', countRace: m[1], dropRace: m[2] }))) continue;
+      if (take(/^(龍樹マーカーのない)?あなたの\(R\)を1つ選び、龍樹マーカーを1つ置(?:く。|き、)/u,
+        m => ({op:'placeRyujuMarker', unmarked:!!m[1]}))) continue;
       const top=/^あなたの山札を上から(\d+)枚見て、(?:(.*?)を)?(\d+)枚(まで)?選び、(公開して手札に加え|\(R\)にコールし|捨て|ドロップに置き)、?山札をシャッフルする。/u.exec(rest);
       if(top){const filter=cardFilter(top[2]||'');if(filter){
         const step={op:'selectCards',sources:['deck'],look:+top[1],filter,count:+top[3],optional:!!top[4],to:({'公開して手札に加え':'hand','(R)にコールし':'call','捨て':'drop','ドロップに置き':'drop'})[top[5]],shuffle:true,reveal:top[5]==='公開して手札に加え'};
@@ -811,6 +813,11 @@ const MissionTextCompiler = (() => {
     if(has('このターンにあなたが魔合成しているなら、あなたの前列のユニットすべてのパワー+10000'))return [rule('continuous',['V'],'maskFusionAura')];
     if(has('このユニットと別名の「ゾルガ」を含むカードを1枚除外する')&&has('ユニットカードなら(R)にコールし、ノーマルオーダーなら手札に加える'))return [rule('main',['V'],'maskRecover',{once:true})];
     if(has('龍樹マーカーのないあなたの(R)を1つ選び、龍樹マーカーを1つ置く')&&has('「マスク・オブ・ヒュドラグルム」を1枚まで探し'))return [action('enter',['R'],'depthMarker',[cost('damage',1),cost('soul',1)])];
+    if (body.startsWith('【起】【(R)】:【コスト】[【カウンターブラスト】(1),このユニットをバインドする]')
+      && has('龍樹マーカーを1つ置く。あなたの山札を上から7枚見て、「マスクス」か「グリフォギィラ」を含む')
+      && has('あなたのバインドゾーンにこのカードと同名のカードが1枚以下なら、7枚ではなくすべて見る')) {
+      return [action('main',['R'],'trikeSearch',[cost('damage',1),{op:'selfCost',to:'bind'},{op:'placeRyujuMarker',unmarked:true}])];
+    }
     if(has('それと同名のカードがあなたのドロップにないなら、公開されたカードを捨てる'))return [rule('enter',['R'],'shadowSearch',{enterFrom:'hand',forced:true})];
     if(has('あなたがオーダーをプレイした時')&&has('魔合成したなら、あなたの他のリアガードを1枚選び、手札に戻してよい'))return [action('orderUsed',['R'],'shadowPower',[cost('soul',1)])];
     if(has('あなたの(V)の「戯弄の降霊術師 ゾルガ・マスクス」がアタックした時')&&has('このカードを龍樹マーカーのある(R)にコールする'))return [action('unitAttack',['drop'],'dragonBoneCall',[cost('damage',1)],{condition:{kind:'noSameRear'},attackTarget:{ownVanguard:true,name:'ゾルガ・マスクス',minGrade:3}})];

@@ -67,3 +67,29 @@ test('既存の国家未指定カードだけを種類別に整理し、クラ�
   assert.deepEqual(metadata.migrateExistingNation({cardType:'トークン', nation:[]}).nation, ['無国家']);
   assert.deepEqual(metadata.migrateExistingNation({cardType:'その他'}).nation, ['なし']);
 });
+
+test('イマジナリーギフトの種類は明示値を優先し、旧ギフトやVユニットも区別する', () => {
+  for (const imaginaryGift of ['フォース', 'アクセル', 'プロテクト']) {
+    const registered = metadata.normalize({cardType:'イマジナリーギフト', name:'動作確認', imaginaryGift});
+    assert.equal(metadata.markerGift(registered), imaginaryGift);
+  }
+  assert.equal(metadata.markerGift({cardType:'イマジナリーギフト', name:'フォース', imaginaryGift:'プロテクト'}), 'プロテクト');
+  assert.equal(metadata.markerGift({cardType:'イマジナリーギフト（アクセル）'}), 'アクセル');
+  const unit = {cardType:'ノーマルユニット', name:'動作確認', imaginaryGift:'フォース'};
+  assert.equal(metadata.markerGift(unit), '');
+  assert.equal(metadata.gift(unit), 'フォース');
+});
+
+test('外部カードの候補にはマーカー系とトークン系、デッキに入れられないカードが含まれる', () => {
+  for (const cardType of ['マーカー', 'マーカー（龍樹）', 'トークン', 'トークンユニット', 'トークンセットオーダー', 'イマジナリーギフト（フォース）']) {
+    assert.ok(metadata.isAbilityExternalCard({cardType}), cardType);
+  }
+  for (const effect of ['このカードはデッキに入れられない。', '（これは例示用のカードであり、デッキには入れられない）',
+    'このカードを デッキに入れることはできません。']) {
+    assert.ok(metadata.isAbilityExternalCard({cardType:'その他', effect}), effect);
+  }
+  for (const effect of ['Gユニットはメインデッキに入れることができない。', 'このカードはデッキに1枚だけ入れられる。',
+    '選んだカードはこのターン中、デッキには入れられない。']) {
+    assert.equal(metadata.isAbilityExternalCard({cardType:'ノーマルユニット', effect}), false, effect);
+  }
+});

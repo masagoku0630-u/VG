@@ -8,6 +8,7 @@ const registrationRelations = (() => {
   const nations={KS:'ケテルサンクチュアリ',DS:'ダークステイツ',DE:'ドラゴンエンパイア',BG:'ブラントゲート',SK:'ストイケイア',LM:'リリカルモナステリオ'};
   const labels={rideLine:'ライドライン',recommended:'おすすめカード'};
   const relationKeys=[...Object.keys(labels),'externalCards'];
+  const ryujuUses={other:'マスクス/グリフォギィラ用',zephirogila:'ゼフィロギィラ用'};
   const currentId=Symbol('入力中のカード');
   const selectionId=card=>card.current?currentId:card.cardId;
   let detail={},persist=false,active,collection=[],request=0;
@@ -22,6 +23,10 @@ const registrationRelations = (() => {
       const next = {...section};
       for (const key of relationKeys) {
         if (Array.isArray(section[key])) next[key] = section[key].map(mapId);
+      }
+      if (section.ryujuMarkerArt) {
+        next.ryujuMarkerArt = Object.fromEntries(Object.entries(section.ryujuMarkerArt)
+          .map(([use,id]) => [use,mapId(id)]));
       }
       return next;
     };
@@ -41,9 +46,9 @@ const registrationRelations = (() => {
   function renderGroups() {
     groups.replaceChildren();
     const external=document.createElement('button');external.type='button';
-    external.textContent='能力で使用する外部カードを選択（'+(detail.externalCards||[]).length+'種類）';
+    external.textContent='能力で使用する外部カードを選択（'+externalCount(detail)+'件）';
     external.onclick=()=>open(detail,'externalCards','能力で使用する外部カード','');groups.append(external);
-    const note=document.createElement('p');note.textContent='トークン・マーカー等の画像を選びます。同じ名前・種類は1つのイラストを保存します。出す場所・枚数・タイミングは能力処理に従います。';groups.append(note);
+    const note=document.createElement('p');note.textContent='トークン・マーカーなどの画像を選びます。龍樹マーカーは編集中のカードの収録弾に合わせて、用途ごとに1枚ずつ登録できます。';groups.append(note);
     const scopes=Object.keys(nations).filter(key=>detail[key]);
     for(const scope of scopes.length?scopes:['']){
       const section=scope?detail[scope]:detail;
@@ -55,6 +60,35 @@ const registrationRelations = (() => {
         edit.onclick=()=>open(section,key,label,scope);
         groups.append(edit);
       }
+    }
+  }
+  function externalCount(section) {
+    return (section.externalCards || []).filter(Boolean).length + Object.keys(section.ryujuMarkerArt || {}).length;
+  }
+  function renderRyujuCard(item, card) {
+    const section=active.section, id=selectionId(card), lookup=value=>active.bySelection.get(value);
+    const source={name:active.draft?.name,relatedCards:section};
+    for (const [use,label] of Object.entries(ryujuUses)) {
+      const selected=VGCardMetadata.ryujuMarkerId(source,use,lookup);
+      const choice=document.createElement('button');
+      choice.type='button';
+      choice.textContent=label;
+      choice.setAttribute('aria-label',card.name+' '+card.cardId+' '+label);
+      choice.setAttribute('aria-pressed',String(selected===id));
+      choice.onclick=()=>{
+        const art={...section.ryujuMarkerArt};
+        const legacyUse=VGCardMetadata.ryujuMarkerUse(source);
+        const legacy=VGCardMetadata.ryujuMarkerId(source,legacyUse,lookup);
+        if (legacy) art[legacyUse]=legacy;
+        const remaining=(section.externalCards || []).filter(value=>!VGCardMetadata.isRyujuMarker(lookup(value)));
+        if (remaining.length) section.externalCards=remaining;else delete section.externalCards;
+        if (selected===id) delete art[use];else art[use]=id;
+        if (Object.keys(art).length) section.ryujuMarkerArt=art;else delete section.ryujuMarkerArt;
+        persist=true;
+        renderGroups();
+        renderCards();
+      };
+      item.append(choice);
     }
   }
   function rideSlots(selected) {
@@ -98,6 +132,7 @@ const registrationRelations = (() => {
   }
   function renderCards(){
     const selected=active.section[active.key] || [];
+    const isExternal=active.key==='externalCards';
     const query=search.value.normalize('NFKC').trim().toLowerCase();
     const isRide = active.key === 'rideLine';
     const slots = isRide ? rideSlots(selected) : [];
@@ -114,30 +149,37 @@ const registrationRelations = (() => {
     });
     const fragment = document.createDocumentFragment();
     for(const card of matches){
-      const item=document.createElement('button'),img=new Image();
+      const ryuju=isExternal && VGCardMetadata.isRyujuMarker(card);
+      const item=document.createElement(ryuju?'div':'button'),img=new Image();
       const id=selectionId(card);
-      item.type='button';item.setAttribute('aria-pressed',String(selected.includes(id)));
       img.loading='lazy';img.decoding='async';img.alt='';
       if(card.image)img.src=card.image;
       const name=[card.name,card.cardNumber || card.cardId].filter(Boolean).join(' ');
       item.append(img,document.createTextNode(card.current?'入力中のカード '+name:name));
+      fragment.append(item);
+      if (ryuju) {
+        item.className='relation-ryuju-card';
+        renderRyujuCard(item,card);
+        continue;
+      }
+      item.type='button';item.setAttribute('aria-pressed',String(selected.includes(id)));
       item.onclick=()=>{
         const ids=(active.section[active.key] || []).filter(Boolean);
         const add=!ids.includes(id);
         const identity=c=>String(c?.name||'').normalize('NFKC').replace(/\s/g,'')+'|'+(c?.cardType||'');
-        const retained=active.key==='externalCards'?ids.filter(value=>identity(collection.find(c=>selectionId(c)===value))!==identity(card)):ids;
+        const retained=isExternal?ids.filter(value=>identity(active.bySelection.get(value))!==identity(card)):ids;
         const next=isRide ? assignRideCard(ids,id,card,slots) : add?[...retained,id]:ids.filter(value=>value!==id);
         if(next.length)active.section[active.key]=next;else delete active.section[active.key];
         persist=true;
         item.setAttribute('aria-pressed',String(add));
         status.textContent='選択中 '+next.length+'枚';
         renderGroups();
-        if(isRide || active.key==='externalCards')renderCards();
+        if(isRide || isExternal)renderCards();
       };
-      fragment.append(item);
     }
     grid.replaceChildren(fragment);
-    status.textContent=matches.length?'選択中 '+selected.filter(Boolean).length+'枚':'該当するカードがありません。';
+    const count=isExternal ? externalCount(active.section) : selected.filter(Boolean).length;
+    status.textContent=matches.length?'選択中 '+count+(isExternal?'件':'枚'):'該当するカードがありません。';
   }
   async function open(section,key,label,scope){
     clearPreview();
@@ -157,8 +199,9 @@ const registrationRelations = (() => {
       const all=[...(published.value || []),...(local.value || [])];
       const byId=new Map(all.map(c=>[c.cardId,c]));
       const draft=cfg.draft?.();
+      active.draft=draft;
       const eligible=card=>{
-        if(key==='externalCards')return ['トークン','マーカー','トークンセットオーダー','イマジナリーギフト'].includes(card.cardType);
+        if(key==='externalCards')return VGCardMetadata.isAbilityExternalCard(card);
         if(key === 'rideLine') return /^[0-3]$/.test(String(card.grade)) || VGDeckRules.isOverTrigger(card);
         return matchesAffiliation(card, targets);
       };

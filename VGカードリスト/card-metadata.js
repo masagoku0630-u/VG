@@ -56,7 +56,9 @@ const VGCardMetadata = (() => {
   const number = card => card.cardNumber || card.cardId || '';
   const isDNumber = value => /^D(?:Z)?(?:[-/]|$)/i.test(String(value).trim());
   const isVNumber = value => /^V/i.test(String(value).trim());
+  const gift = card => giftTypes.includes(card.imaginaryGift) ? card.imaginaryGift : '';
   const markerGift = card => {
+    if (card.cardType === 'イマジナリーギフト' && giftTypes.includes(card.imaginaryGift)) return card.imaginaryGift;
     for (const value of [card.cardType, card.name]) {
       const match = /イマジナリーギフト[\s:：・(（【]*(フォース|アクセル|プロテクト)/.exec(String(value || ''));
       if (match) return match[1];
@@ -66,6 +68,26 @@ const VGCardMetadata = (() => {
     }
     return '';
   };
+  function isAbilityExternalCard(card) {
+    const type = String(card.cardType ?? '').trim();
+    if (/^(?:マーカー|トークン|イマジナリーギフト)/.test(type)) return true;
+    const effect = String(card.effect ?? '').normalize('NFKC').replace(/[^\S\r\n]+/g, '');
+    // メインデッキだけの制限や、別のカードを対象にした効果は候補に含めない。
+    return /(?:^|[。\r\n(※])(?:(?:このカード[はを][、,]?|これは[^。\r\n]*?[、,]))?デッキ[にへ]は?(?:入れ(?:られない|られません|ない|ません)|入れる(?:こと|事)[がは](?:できない|できません|出来ない|出来ません))(?=$|[。.!！)\r\n])/.test(effect);
+  }
+  function isRyujuMarker(card) {
+    return /^マーカー/.test(String(card?.cardType ?? '').trim())
+      && (/^龍樹(?:マーカー)?$/.test(searchText(card.name)) || String(card.effect ?? '').includes('龍樹マーカーを表す'));
+  }
+  const ryujuMarkerUse = card => searchText(card?.name ?? '').includes('ゼフィロギィラ') ? 'zephirogila' : 'other';
+  function ryujuMarkerId(source, use, lookup) {
+    const related = source?.relatedCards;
+    const configured = related?.ryujuMarkerArt?.[use];
+    if (configured && isRyujuMarker(lookup(configured))) return configured;
+    if (use === ryujuMarkerUse(source)) {
+      return related?.externalCards?.find(id => isRyujuMarker(lookup(id)));
+    }
+  }
   function regulations(card) {
     if (Array.isArray(card.regulations)) return ['D', 'V', 'P'].filter(key => key === 'P' || card.regulations.includes(key));
     const v = card.vStandard === true || (isVNumber(number(card)) && card.cardType !== 'Gユニット');
@@ -74,7 +96,6 @@ const VGCardMetadata = (() => {
   const allowsPersonaIcon = card => card.cardType === 'ノーマルユニット' && [3, 10].includes(Number(card.grade));
   const defaultPersonaIcon = card => allowsPersonaIcon(card) && isDNumber(number(card));
   const personaIcon = card => allowsPersonaIcon(card) && (card.personaRideIcon ?? defaultPersonaIcon(card));
-  const gift = card => giftTypes.includes(card.imaginaryGift) ? card.imaginaryGift : '';
   const array = value => Array.isArray(value) ? value : [value];
   const hasAffiliation = value => array(value).some(item => item != null && !['', 'なし', '無国家'].includes(String(item).trim()));
   function migrateExistingNation(card) {
@@ -143,7 +164,7 @@ const VGCardMetadata = (() => {
       card.clan,card.race,normalizeOrderSubtype(card).orderSubtype,card.rarity,card.cardType,card.triggerType);
     return searchText(fields.flat().join(' ')).includes(keyword);
   }
-  return { number, isDNumber, isVNumber, markerGift, regulations, allowsPersonaIcon, defaultPersonaIcon, personaIcon, gift, migrateExistingNation, normalize, hidesTrigger, isOrderCardType, orderSubtypes, normalizeOrderSubtype, isMagicOrder, isKakugetsuOrder, fillOrderSubtypes,
+  return { number, isDNumber, isVNumber, markerGift, isAbilityExternalCard, isRyujuMarker, ryujuMarkerUse, ryujuMarkerId, regulations, allowsPersonaIcon, defaultPersonaIcon, personaIcon, gift, migrateExistingNation, normalize, hidesTrigger, isOrderCardType, orderSubtypes, normalizeOrderSubtype, isMagicOrder, isKakugetsuOrder, fillOrderSubtypes,
     listNations, listClans, usesClan, searchText, gradeAllowsFilter, matchesListFilters };
 })();
 if (typeof module !== 'undefined') module.exports = VGCardMetadata;

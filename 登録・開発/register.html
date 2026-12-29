@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ヴァンガード カード登録</title>
   <link rel="stylesheet" href="../assets/reset.css">
-  <link rel="stylesheet" href="register.css?v=persona-toggle">
+  <link rel="stylesheet" href="register.css?v=ryuju-marker-art">
   <meta name="robots" content="noindex,nofollow">
   <script src="../assets/card-catalog.js?v=nation-migration" data-card-folder="../VGカードリスト/"></script>
   <script src="../assets/json-publisher.js?v=verify-card-save" data-game="VG"></script>
@@ -195,6 +195,15 @@
 
     </select>
 
+    <div id="imaginaryGiftTypeField" hidden>
+      <label for="imaginaryGiftType">イマジナリーギフトの種類</label>
+      <select id="imaginaryGiftType" data-fixed-options disabled>
+        <option value="">選択してください</option>
+        <option>フォース</option>
+        <option>アクセル</option>
+        <option>プロテクト</option>
+      </select>
+    </div>
 
     <div id="orderSubtypeField" hidden>
       <label for="orderSubtype">オーダーの種類</label>
@@ -523,7 +532,7 @@
         <label><input type="checkbox" checked disabled> Pスタンダード</label>
       </fieldset>
       <label id="imaginaryGiftField" hidden>イマジナリーギフト
-        <select id="imaginaryGift">
+        <select id="imaginaryGift" disabled>
           <option value="">なし</option>
           <option>フォース</option>
           <option>アクセル</option>
@@ -557,6 +566,7 @@
       </label>
 
       <input type="text" id="race" placeholder="例：ヒューマン">
+      <button id="enableRace" type="button" hidden>種族/種類を入力する</button>
 
       <p class="disabled-message">
         クリックすると有効になります
@@ -767,14 +777,14 @@
     JavaScript
   ======================================== -->
 
-  <script src="card-metadata.js?v=nation-migration"></script>
-  <script src="register.js?v=nation-migration"></script>
+  <script src="card-metadata.js?v=ryuju-marker-registration"></script>
+  <script src="register.js?v=gift-registration"></script>
 
 
-  <script src="../assets/registration-inputs.js"></script>
+  <script src="../assets/registration-inputs.js?v=gift-registration"></script>
   <script src="card-sort.js"></script>
   <script src="../VGデッキ作成/VG-Deck-rules.js"></script>
-  <script src="register-relations.js?v=shared-card-catalog"></script>
+  <script src="register-relations.js?v=ryuju-marker-registration"></script>
   <script src="register-copy.js?v=shared-card-catalog"></script>
 
 </body>

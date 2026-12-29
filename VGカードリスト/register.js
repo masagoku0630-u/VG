@@ -2,7 +2,11 @@
 const vStandardButton = document.getElementById("vStandardButton");
 const personaRideButton = document.getElementById("personaRideIcon");
 const dStandardCheckbox = document.getElementById("dStandard");
+const cardTypeSelect = document.getElementById("cardType");
 const imaginaryGiftSelect = document.getElementById("imaginaryGift");
+const imaginaryGiftField = document.getElementById("imaginaryGiftField");
+const giftTypeSelect = document.getElementById("imaginaryGiftType");
+const giftTypeField = document.getElementById("imaginaryGiftTypeField");
 const metadataEdited = new Set();
 function setMetadataButton(button, enabled) {
   button.setAttribute("aria-pressed", String(enabled));
@@ -10,8 +14,19 @@ function setMetadataButton(button, enabled) {
 }
 function setVStandard(enabled) {
   setMetadataButton(vStandardButton, enabled);
-  document.getElementById("imaginaryGiftField").hidden = !enabled;
-  imaginaryGiftSelect.disabled = !enabled;
+  updateGiftFields();
+}
+function updateGiftFields() {
+  const marker = cardTypeSelect.value === "イマジナリーギフト";
+  const rideGift = !marker && vStandardButton.getAttribute("aria-pressed") === "true";
+  giftTypeField.hidden = giftTypeSelect.disabled = !marker;
+  imaginaryGiftField.hidden = imaginaryGiftSelect.disabled = !rideGift;
+}
+function checkCardType(cardType) {
+  if (!cardType) alert("カードの種類を選択してください");
+  else if (cardType === "イマジナリーギフト" && !giftTypeSelect.value) alert("イマジナリーギフトの種類を選択してください");
+  else return true;
+  return false;
 }
 vStandardButton.addEventListener("click", () => {
   metadataEdited.add('V');
@@ -50,6 +65,7 @@ function loadRegistrationMetadata(card) {
   dStandardCheckbox.checked = saved.regulations.includes('D');
   setVStandard(saved.vStandard);
   imaginaryGiftSelect.value = saved.imaginaryGift;
+  giftTypeSelect.value = VGCardMetadata.markerGift(card);
 }
 function resetRegistrationMetadata() {
   metadataEdited.clear();
@@ -57,6 +73,7 @@ function resetRegistrationMetadata() {
   setMetadataButton(personaRideButton, false);
   dStandardCheckbox.checked = false;
   imaginaryGiftSelect.value = '';
+  giftTypeSelect.value = '';
   setVStandard(false);
 }
 function registrationMetadata() {
@@ -65,7 +82,7 @@ function registrationMetadata() {
     vStandard,
     personaRideIcon: !personaRideButton.disabled && personaRideButton.getAttribute('aria-pressed') === 'true',
     regulations: [...(dStandardCheckbox.checked ? ['D'] : []), ...(vStandard ? ['V'] : []), 'P'],
-    imaginaryGift: vStandard ? imaginaryGiftSelect.value : ''
+    imaginaryGift: cardTypeSelect.value === "イマジナリーギフト" ? giftTypeSelect.value : vStandard ? imaginaryGiftSelect.value : ''
   };
 }
 
@@ -861,6 +878,11 @@ const DISABLE_FIELDS_CARD_TYPES = [
   "エネルギー",
   "その他"
 ];
+const raceOptInTypes = new Set([
+  "トークン", "トークンユニット", "トークンセットオーダー", "マーカー", "ライドデッキクレスト", "クレスト",
+  "エネルギー", "イマジナリーギフト"
+]);
+const enableRaceButton = document.getElementById("enableRace");
 
 
 // ========================================
@@ -988,6 +1010,7 @@ function enableField(
 
   fieldEnabled[fieldName] =
     true;
+  if (fieldName === "race") enableRaceButton.hidden = true;
 
 
   // ========================================
@@ -1052,6 +1075,7 @@ function disableField(
 
   fieldEnabled[fieldName] =
     false;
+  if (fieldName === "race") enableRaceButton.hidden = !raceOptInTypes.has(cardTypeSelect.value);
 
 
   // ========================================
@@ -1098,23 +1122,18 @@ function disableField(
 
 
 // ========================================
-// 5項目すべてを有効化
+// カード種類ごとの入力初期状態
 // ========================================
 
-function enableAllOptionalFields() {
-
-  Object.keys(
-    optionalFields
-  ).forEach(
-    function (fieldName) {
-
-      enableField(
-        fieldName
-      );
-
-    }
-  );
-
+function applyOptionalFieldDefaults() {
+  const type = cardTypeSelect.value;
+  const allOptional = DISABLE_FIELDS_CARD_TYPES.includes(type);
+  const raceOptIn = raceOptInTypes.has(type);
+  optionalFields.race.container.classList.toggle("race-opt-in", raceOptIn);
+  for (const fieldName of Object.keys(optionalFields)) {
+    if (allOptional || (fieldName === "race" && raceOptIn)) disableField(fieldName);
+    else enableField(fieldName);
+  }
 }
 
 
@@ -1122,10 +1141,6 @@ function enableAllOptionalFields() {
 // カード種類変更時の処理
 // ========================================
 
-const cardTypeSelect =
-  document.getElementById(
-    "cardType"
-  );
 const orderSubtypeSelect = document.getElementById("orderSubtype");
 for (const subtype of VGCardMetadata.orderSubtypes) {
   orderSubtypeSelect.add(new Option(subtype, subtype));
@@ -1138,6 +1153,12 @@ function updateOrderSubtype(card) {
   else if (card) orderSubtypeSelect.value = card.orderSubtype ?? "";
 }
 
+function updateCardTypeFields(card) {
+  updateOrderSubtype(card);
+  updateGiftFields();
+  applyOptionalFieldDefaults();
+}
+
 
 cardTypeSelect.addEventListener(
   "change",
@@ -1145,7 +1166,7 @@ cardTypeSelect.addEventListener(
 
     const cardType =
       cardTypeSelect.value;
-    updateOrderSubtype();
+    updateCardTypeFields();
 
 
     // ========================================
@@ -1159,43 +1180,6 @@ cardTypeSelect.addEventListener(
       }
     }
 
-
-    // ========================================
-    // 対象カード種類の場合
-    // ========================================
-
-    if (
-      DISABLE_FIELDS_CARD_TYPES.includes(
-        cardType
-      )
-    ) {
-
-      // 5項目をすべて無効化
-
-      Object.keys(
-        optionalFields
-      ).forEach(
-        function (fieldName) {
-
-          disableField(
-            fieldName
-          );
-
-        }
-      );
-
-    }
-
-
-    // ========================================
-    // 通常のカード種類の場合
-    // ========================================
-
-    else {
-
-      enableAllOptionalFields();
-
-    }
 
   }
 );
@@ -1222,12 +1206,13 @@ Object.keys(
 
     field.container.addEventListener(
       "click",
-      function () {
+      function (event) {
 
         // 無効状態の場合だけ有効化
 
         if (
-          !fieldEnabled[fieldName]
+          !fieldEnabled[fieldName] &&
+          (fieldName !== "race" || !raceOptInTypes.has(cardTypeSelect.value) || event.target === enableRaceButton)
         ) {
 
           enableField(
@@ -1312,41 +1297,10 @@ function loadCardToForm(card, forCopy = false) {
   // カードの種類
   // ========================================
 
-  const loadedCardType = [...cardTypeSelect.options].find(option => option.value === card.cardType)?.value || "";
+  const loadedCardType = [...cardTypeSelect.options].find(option => option.value === card.cardType)?.value ??
+    (card.cardType?.startsWith("イマジナリーギフト") ? "イマジナリーギフト" : "");
   cardTypeSelect.value = loadedCardType;
-  updateOrderSubtype(card);
-
-
-  // ========================================
-  // カード種類に合わせて
-  // 無効化状態を設定
-  // ========================================
-
-  if (
-    DISABLE_FIELDS_CARD_TYPES.includes(
-      loadedCardType
-    )
-  ) {
-
-    Object.keys(
-      optionalFields
-    ).forEach(
-      function (fieldName) {
-
-        disableField(
-          fieldName
-        );
-
-      }
-    );
-
-  }
-
-  else {
-
-    enableAllOptionalFields();
-
-  }
+  updateCardTypeFields(card);
 
 
   // ========================================
@@ -1737,17 +1691,7 @@ if (
       }
 
 
-      if (
-        cardType === ""
-      ) {
-
-        alert(
-          "カードの種類を選択してください"
-        );
-
-        return;
-
-      }
+      if (!checkCardType(cardType)) return;
 
 
       // ========================================
@@ -1848,6 +1792,7 @@ if (
 
       if (
         fieldEnabled.race &&
+        !raceOptInTypes.has(cardType) &&
         race === ""
       ) {
 
@@ -1901,6 +1846,7 @@ if (
       const imageFile = cardImageFile();
       const imageReference = pickedImage?.reference;
       const target = overwriteTargetCard;
+      const keepStoredRace = raceOptInTypes.has(cardType) && target.cardType === cardType;
 
 
       // ========================================
@@ -1963,10 +1909,7 @@ if (
             ? [].concat(CLAN_SEARCH_NATION_MAP[selectedClan])
             : "",
 
-        race:
-          fieldEnabled.race
-            ? race
-            : "",
+        race: fieldEnabled.race ? race : (keepStoredRace ? target.race ?? "" : ""),
 
         rarity:
           rarity,
@@ -2104,7 +2047,7 @@ if (
           document
             .getElementById("cardType")
             .value = "";
-          updateOrderSubtype();
+          updateCardTypeFields();
 
 
           document
@@ -2187,13 +2130,6 @@ if (
 
             }
           );
-
-
-          // ========================================
-          // 5項目を通常状態に戻す
-          // ========================================
-
-          enableAllOptionalFields();
 
 
         };
@@ -2361,15 +2297,7 @@ registerButton.addEventListener(
     }
 
 
-    if (cardType === "") {
-
-      alert(
-        "カードの種類を選択してください"
-      );
-
-      return;
-
-    }
+    if (!checkCardType(cardType)) return;
 
 
     // ========================================
@@ -2470,6 +2398,7 @@ registerButton.addEventListener(
 
     if (
       fieldEnabled.race &&
+      !raceOptInTypes.has(cardType) &&
       race === ""
     ) {
 
@@ -2669,7 +2598,7 @@ registerButton.addEventListener(
         document
           .getElementById("cardType")
           .value = "";
-        updateOrderSubtype();
+        updateCardTypeFields();
 
 
         document
@@ -2748,13 +2677,6 @@ registerButton.addEventListener(
 
           }
         );
-
-
-        // ========================================
-        // 5項目を通常状態に戻す
-        // ========================================
-
-        enableAllOptionalFields();
 
 
       };

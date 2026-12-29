@@ -13,9 +13,9 @@ const focusedCoverage=new Set();
 test.after(()=>{
   if(process.env.RECIPE_TEST_COVERAGE_FOCUSED)fs.writeFileSync(process.env.RECIPE_TEST_COVERAGE_FOCUSED,JSON.stringify([...focusedCoverage]));
 });
-function fixture(p={},q={},phase='battle'){
+function fixture(p={},q={},phase='battle',cardPool=cards){
  const base={field:{vanguard:I.rez},remainingMain:[e(I.orca,24)],damage:[e(I.crit,4)],soul:[e(I.starter,4)],hand:[],drop:[],order:[],energy:9,generator:[e(I.energy)]};
- const battle=B.start({player:{...base,...p},opponent:{...base,...q}},cards,[],blocks);
+ const battle=B.start({player:{...base,...p},opponent:{...base,...q}},cardPool,[],blocks);
  Object.assign(battle.state,{phase,turn:'player',turnNumber:3});const {state,skills}=battle;
  const run=skills.run;
  skills.run=async(rule,choose)=>{
@@ -340,6 +340,42 @@ test('アルティサリア・ヴェルストラ・幻影関連の起動能力�
   f=fixture({damage:entries([ray,I.crit]),remainingMain:[e(I.orca,24)]},{},'main');
   await useCard(f,ray,'main',{slot:'damage:0'},first,'replaceSelfDamage');
   assert.ok(!f.p.damage.includes(ray)&&f.p.drop.includes(ray));assert.equal(f.p.damage.length,2);
+});
+
+test('龍樹マーカーは置いた能力に対応する絵柄をサークルに保存する', async () => {
+  const zephirogila='DZ-SS22/414', zephSecret='DZ-SS22/SEC77';
+  const depth='D-BT10/032', skull='DZ-SS22/101', draco='DZ-SS22/046', trike='DZ-SS22/027';
+  const zephArt='DZ-SS22/T08', otherArt='DZ-SS22/T07';
+  for (const source of [zephirogila,zephSecret,trike,draco,skull]) {
+    assert.deepEqual(cards.get(source).relatedCards.ryujuMarkerArt,{other:otherArt,zephirogila:zephArt});
+  }
+  const custom=new Map(cards);
+  custom.set(zephirogila,{...cards.get(zephirogila), relatedCards:{ryujuMarkerArt:{zephirogila:otherArt,other:zephArt}}});
+  const alternateArt='D-TEST/T01';
+  custom.set(alternateArt,{...cards.get(otherArt),cardId:alternateArt});
+  custom.set(draco,{...cards.get(draco),relatedCards:{ryujuMarkerArt:{other:alternateArt}}});
+  custom.set(depth,{...cards.get(depth),relatedCards:{externalCards:[alternateArt]}});
+  for (const [source,cardPool,expected,op] of [
+    [zephirogila,cards,zephArt,'selectCards'], [zephSecret,cards,zephArt,'selectCards'],
+    [zephirogila,custom,otherArt,'selectCards'], [depth,cards,undefined,'depthMarker'],
+    [depth,custom,alternateArt,'depthMarker'], [skull,cards,otherArt,'depthMarker'],
+    [draco,cards,otherArt,'placeRyujuMarker'], [draco,custom,alternateArt,'placeRyujuMarker']
+  ]) {
+    const onVanguard=op==='selectCards', slot=onVanguard?'vanguard':'backLeft';
+    const f=fixture({field:{vanguard:zephirogila,[slot]:source}}, {}, 'main', cardPool);
+    await useCard(f,source,onVanguard?'main':'enter',{slot},first,op);
+    assert.equal(f.p.ryujuMarkers.has('frontLeft'),true);
+    assert.equal(f.p.ryujuMarkerArt?.frontLeft,expected);
+    if (onVanguard) assert.equal(f.p.energy,6);
+  }
+  for (const alreadyBound of [false,true]) {
+    const f=fixture({field:{vanguard:I.rez,backLeft:trike},bind:alreadyBound?[e(trike)]:[]}, {}, 'main');
+    f.p.deck=[...Array(7).fill(I.orca),zephirogila];
+    await useCard(f,trike,'main',{slot:'backLeft'},first,'trikeSearch');
+    assert.equal(f.p.ryujuMarkerArt.frontLeft,otherArt);
+    assert.equal(f.p.bind.filter(id=>id===trike).length,alreadyBound?2:1);
+    assert.equal(f.p.hand.includes(zephirogila),!alreadyBound);
+  }
 });
 
 test('ゾルガ・月の門・魔法の特殊な発動場所を確認する',async()=>{

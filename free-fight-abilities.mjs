@@ -150,7 +150,8 @@ export function createOnlineAbilities(engine, catalog) {
         })) : [];
       }
       return {energy:who.energy, piles, markers:who.markers, infiniteMarkers:who.infiniteMarkers, gifts:who.gifts,
-        ryujuMarkers:[...(who.ryujuMarkers || [])], fusedUnits:who.fusedUnits, dressUnits:who.dressUnits};
+        ryujuMarkers:[...(who.ryujuMarkers || [])], ryujuMarkerArt:who.ryujuMarkerArt,
+        fusedUnits:who.fusedUnits, dressUnits:who.dressUnits};
     });
     const active = state.activeAttacker;
     const defender = active && opposing(active.side);

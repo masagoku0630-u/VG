@@ -141,6 +141,19 @@ const MissionTextRuntime = (() => {
     const ridden = state.ridden?.side === side ? state.ridden : null;
     let riddenSoulIndex = ridden?.soulIndex;
     let moved = 0, guardianBonus = 0, effectiveSlot=rule.slot,pendingRide=null;
+    async function placeRyujuMarker(unmarked) {
+      const choices = rear.filter(slot => !unmarked || !own.ryujuMarkers?.has(slot))
+        .map(slot => ({slot,side,label:slot}));
+      const chosen = await pick('龍樹マーカーを置くサークル', choices);
+      if (!chosen) return !choices.length;
+      const {slot} = chosen;
+      if (own.ryujuMarkers?.has(slot)) return true;
+      (own.ryujuMarkers ??= new Set()).add(slot);
+      const source = card(rule.id), use = metadata.ryujuMarkerUse(source);
+      const marker = metadata.ryujuMarkerId(source, use, card);
+      if (marker) (own.ryujuMarkerArt ??= {})[slot] = marker;
+      return true;
+    }
     function takeFrom(zone, index) {
       if (zone === 'soul' && Number.isInteger(riddenSoulIndex)) {
         if (index === riddenSoulIndex) riddenSoulIndex = null;
@@ -375,8 +388,14 @@ const MissionTextRuntime = (() => {
           const chosen=await pick('除外する別名のゾルガ',['hand','soul','drop'].flatMap(zone=>zoneOptions(zone,id=>name(id)!==name(rule.id)&&name(id).includes('ゾルガ'))));if(!chosen)return false;moveCard(chosen.zone,chosen,'removed');const target=await pick('ドロップから選ぶカード',zoneOptions('drop',id=>unit(id)||card(id).cardType==='ノーマルオーダー'));if(target){if(unit(target.id))return callCard('drop',target.index);moveCard('drop',target,'hand');}return true;
         }
         case 'depthMarker':{
-          const chosen=await pick('龍樹マーカーを置くサークル',rear.filter(slot=>!own.ryujuMarkers?.has(slot)).map(slot=>({slot,side,label:slot})));if(chosen)(own.ryujuMarkers??=new Set()).add(chosen.slot);
+          if (!await placeRyujuMarker(true)) return false;
           const mask=await pick('山札から探すマスク・オブ・ヒュドラグルム',zoneOptions('deck',id=>name(id)==='マスク・オブ・ヒュドラグルム'),true);if(mask)moveCard('deck',mask,'hand',true);shuffleDeck();return true;
+        }
+        case 'trikeSearch':{
+          const sameName = own.bind.filter((id,index) => !own.bindDown?.has(index) && name(id) === name(rule.id)).length;
+          const look = sameName <= 1 ? own.deck.length : 7;
+          await topSearch(id => ctx.names(id,'山札').some(candidate => /マスクス|グリフォギィラ/u.test(candidate)),look);
+          return true;
         }
         case 'shadowSearch':{
           const chosen=await pick('公開するオーダーカード',zoneOptions('deck',id=>metadata.isOrderCardType(card(id).cardType)),true);if(chosen){if(!own.drop.some(id=>name(id)===name(chosen.id)))moveCard('deck',chosen,'drop',true);else motions.push({side,id:chosen.id,from:'deck',to:'deck',reveal:true});}shuffleDeck();return true;
@@ -1247,6 +1266,10 @@ const MissionTextRuntime = (() => {
     }
     async function steps(list) {
       for (const s of list) {
+        if (s.op === 'placeRyujuMarker') {
+          if (!await placeRyujuMarker(s.unmarked)) return false;
+          continue;
+        }
         if (s.op === 'if') {
           if (meets(s.condition, conditionContext)) {
             if (['cost','chooseCost','selfCost','bindCost'].includes(s.steps[0]?.op)) { if(!canPayOpeningCosts(s.steps,own,cards,{canBind:ctx.canBind,phantom:!!rule.program.phantom}))continue;const yes = await pick('条件を満たしています。追加コストを支払いますか？', [{ label: '支払う', action: true }, { label: '支払わない', action: false }], true); if (!yes?.action) continue; }

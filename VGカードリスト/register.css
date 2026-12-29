@@ -313,6 +313,31 @@ button#registerButton:active {
   display: block;
 }
 
+#raceField.race-opt-in.disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+#raceField.race-opt-in.disabled input {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+#enableRace:not([hidden]) {
+  margin-top: .4rem;
+  padding: .45rem .75rem;
+  border: 1px solid #cbd5e0;
+  border-radius: 6px;
+  background: #f7fafc;
+  color: #24374e;
+  font: inherit;
+  cursor: pointer;
+}
+
+#enableRace:not([hidden]) + .disabled-message {
+  display: none;
+}
+
 /* ========================================
    クランボタン
 ======================================== */
@@ -607,3 +632,5 @@ button#registerButton:active {
 .relation-grid button{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;min-width:0;background:white;color:#162541;border:2px solid transparent;padding:4px;font-size:.8rem;overflow-wrap:anywhere}
 .relation-grid button[aria-pressed=true]{border-color:#205da3;background:#deedff}
 .relation-grid img{flex:none;width:100%;aspect-ratio:2/3;object-fit:contain;display:block}
+.relation-ryuju-card{display:flex;flex-direction:column;gap:4px;padding:4px;font-size:.8rem;overflow-wrap:anywhere}
+.relation-ryuju-card button{border-color:#bac9dd}

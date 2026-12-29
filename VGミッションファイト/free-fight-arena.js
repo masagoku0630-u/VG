@@ -33,7 +33,8 @@ const FreeFightArena = (() => {
       gaugeDown:down('gauge'),
       order:(piles.order || []).map(card => ({cardId:card.id || hidden, rested:card.rest, faceDown:card.down})),
       markers:player.markers, infiniteMarkers:player.infiniteMarkers, gifts:player.gifts || [],
-      ryujuMarkers:new Set(player.ryujuMarkers || []), fusedUnits:player.fusedUnits, dressUnits:player.dressUnits
+      ryujuMarkers:new Set(player.ryujuMarkers || []), ryujuMarkerArt:player.ryujuMarkerArt,
+      fusedUnits:player.fusedUnits, dressUnits:player.dressUnits
     };
   }
 

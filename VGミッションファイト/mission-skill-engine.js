@@ -21,8 +21,8 @@ const MissionSkillEngine = (() => {
       if (!enabled() || (vanguard && who.vanguardSilenced)) return out;
       if (vanguard && who.copiedVanguardId) out.push(name(who.copiedVanguardId));
       for (const line of (card(id).effect || '').split(/\r?\n/)) {
-        const alias = /^【永】(?:【([^】]+)】)?:この(?:ユニット|カード)は「([^」]+)」としても扱う/u.exec(line);
-        if (alias && (!alias[1] || alias[1].split('/').includes('(' + zone + ')'))) out.push(norm(alias[2]));
+        const alias = /^【永】(?:【([^】]+)】)?:この(?:ユニット|カード)は「([^」]+)」としても扱(?:う|い、)/u.exec(line);
+        if (alias && (!alias[1] || alias[1].split('/').some(scope => scope === zone || scope === '(' + zone + ')'))) out.push(norm(alias[2]));
       }
       return out;
     }
@@ -600,7 +600,7 @@ const MissionSkillEngine = (() => {
       if (rule.kind === 'program') {
         function draftStat(read){const previous=state[side],previousEnemy=state[other(side)];state[side]=own;state[other(side)]=enemy;try{return read();}finally{state[side]=previous;state[other(side)]=previousEnemy;}}
         const result = await runtime.execute(rule, {
-          own, enemy, side, state, cards, pick, option, retire, stand, entries, resetSlot, grade, names:id=>names(id,'V',own), hasRace, motions, canRestOrder, protectedRear, canBind,
+          own, enemy, side, state, cards, pick, option, retire, stand, entries, resetSlot, grade, names:(id,zone)=>names(id,zone,own), hasRace, motions, canRestOrder, protectedRear, canBind,
           power: slot => getPower?.(original, slot) ?? Number(card(original.field[slot]).power || 0),enemyPower:slot=>getPower?.(state[other(side)],slot)??Number(card(enemy.field[slot]).power||0),draftPower:slot=>draftStat(()=>getPower?.(own,slot)??Number(card(own.field[slot]).power||0)),draftCritical:slot=>draftStat(()=>critical(own,slot)), calledByVanguard, rezVanguard, hasMoon, isSentinel,uniqueRow,canMoveBound,programs,suppressesCalledAuto,swapRear,critical,isUnitized,allowsRide,allowsCall
         });
         if (!result) return false;

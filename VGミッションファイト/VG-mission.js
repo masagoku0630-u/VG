@@ -2944,7 +2944,9 @@
       const card = cards.get(id);
       return card ? [{card, label:VGCardMetadata.isKakugetsuOrder(card) ? '赫月マーカー' : card.name}] : [];
     });
-    if (who.ryujuMarkers?.has(slot)) markers.push({label:'龍樹マーカー'});
+    if (who.ryujuMarkers?.has(slot)) {
+      markers.push({card:cards.get(who.ryujuMarkerArt?.[slot]),label:'龍樹マーカー'});
+    }
     const ownCount = who.infiniteMarkers?.own?.[slot] || 0, enemyCount = enemy.infiniteMarkers?.enemy?.[slot] || 0;
     if (ownCount) markers.push({label:'無限鱗粉マーカー', context:(side === 'player' ? '自分' : '相手') + 'が配置 ×' + ownCount});
     if (enemyCount) markers.push({label:'無限鱗粉マーカー', context:(side === 'player' ? '相手' : '自分') + 'が配置 ×' + enemyCount});
