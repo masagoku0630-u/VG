@@ -94,6 +94,8 @@ const VGDeckRules = (() => {
   const starterOrderSubtypes = new Map([["グリフォシィド", "災厄"], ["ゼフィロシィド", "福音"]]);
   const total = entries => Object.values(entries || {}).reduce((n, q) => n + q, 0);
   const nations = card => Array.isArray(card.nation) ? card.nation : [card.nation];
+  const supportsD = card => Array.isArray(card.regulations) ? card.regulations.includes("D")
+    : /^D(?:Z)?(?:[-/]|$)/i.test(String(card.cardNumber || card.cardId || "").trim());
   function allowedNation(card, nation) {
     const list = nations(card).filter(Boolean);
     // クレイエレメンタルは検索用国家の付与設定にかかわらず、全国家で使用可能。
@@ -155,9 +157,7 @@ const VGDeckRules = (() => {
   function isUnaffiliatedDOrder(card) {
     const hasAffiliation = values => [values].flat().some(name => name && name !== "なし");
     // 「なし」で登録されたD対応の無国家オーダーを、トライアル登録と作成の両方で扱う。
-    const isDCard = Array.isArray(card.regulations) ? card.regulations.includes("D")
-      : /^D(?:Z)?(?:[-/]|$)/i.test(String(card.cardNumber || card.cardId || "").trim());
-    return isDCard && config.mainCardTypes.includes(card.cardType)
+    return supportsD(card) && config.mainCardTypes.includes(card.cardType)
       && card.cardType.endsWith("オーダー") && !hasAffiliation(card.nation) && !hasAffiliation(card.clan);
   }
   function allowedInDeck(card, deck, byId, matchesProduct) {
@@ -180,10 +180,11 @@ const VGDeckRules = (() => {
       const correspondingNations = nationsForClan(deck.clan);
       // 検索用国家だけを付与した別クランのカードは混ぜない。
       // クレイエレメンタルの全国家対応は、そのカードを各デッキに入れられるという意味。
+      const hasClan = cardClans.some(clan => clan && clan !== "なし");
       return cardClans.includes(deck.clan)
         || (regulation(deck) === "Pスタンダード" && (
           blasterDark || cardClans.includes("クレイエレメンタル")
-          || nations(card).includes("無国家") || isUnaffiliatedDOrder(card)
+          || (nations(card).includes("無国家") && (!hasClan || supportsD(card))) || isUnaffiliatedDOrder(card)
           || correspondingNations.some(value => nations(card).includes(value))
         ));
     }

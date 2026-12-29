@@ -736,21 +736,24 @@ test('敗北する6点目はトリガーとダメージ配置時の能力を解�
   }
 });
 
-test('能力でダメージが6枚になった場合も次の効果を解決しない',async()=>{
+test('効果ダメージで敗北した場合は残りの効果を解決しない',async()=>{
   const Events = require(path('mission-events.js'));
-  const alphard = id('穿雷竜 アルファルド "幻影"');
-  const brajed = id('雷鱗の拳闘士 ブラジェド');
-  const f = fixture({field:{vanguard:alphard},soul:entries([brajed]),damage:[e(I.starter,5)]});
-  f.state.ridden = {side:'player',id:brajed,toId:alphard,soulIndex:0};
-  const rule = await useCard(f,brajed,'ridden',{slot:'vanguard'},first,'brajedDamage');
+  const f = fixture({}, {damage:[e(I.starter,5)]});
   const events = Events.consume(f.state,true);
-  events.damage.push({side:'opponent'});
-  await Events.dispatch(f.battle,rule,events,{
-    effectDamage:()=>assert.fail('敗北確定後にダメージ効果が処理された'),
+  events.damage.push({side:'opponent',count:2},{side:'player'});
+  events.entries.push({side:'player',slot:'vanguard',id:I.rez});
+  const damageSides = [];
+  await Events.dispatch(f.battle,{side:'player'},events,{
+    async effectDamage(damage) {
+      damageSides.push(damage.side);
+      await f.battle.effectDamage(damage);
+    },
+    entryAbilities:()=>assert.fail('敗北確定後に登場時の効果が処理された'),
     skillEvent:()=>assert.fail('敗北確定後に誘発能力が処理された')
   });
-  assert.equal(f.state.result,'6ダメージで敗北');
-  assert.ok(f.p.damageDown.has(5));
+  assert.equal(f.state.result,'ミッションクリア！');
+  assert.deepEqual(damageSides,['opponent']);
+  assert.equal(f.q.damage.length,6);
 });
 
 test('全エネルギージェネレーターのライド時とターン開始時のチャージを確認する',()=>{

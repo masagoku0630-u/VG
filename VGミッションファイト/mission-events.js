@@ -19,9 +19,8 @@ const MissionSkillEvents = (() => {
 
   async function dispatch(battle, rule, events, hooks){
     const {state}=battle;
+    if(state.result)return;
     const {skillEvent, entryAbilities, riddenAbilities, effectDamage}=hooks;
-    const opposingSide = rule.side === 'player' ? 'opponent' : 'player';
-    if(state.result || battle.checkDamageLimit(rule.side) || battle.checkDamageLimit(opposingSide))return;
     for(const damage of events.damage){
       await effectDamage(damage);
       if(state.result)return;

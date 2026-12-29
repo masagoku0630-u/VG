@@ -2,7 +2,7 @@
 const BrowserData = {
   request(database, storeName, operation, {write = false, keyPath} = {}) {
     return new Promise((resolve, reject) => {
-      const open = indexedDB.open(database, 1);
+      const open = indexedDB.open(database);
       open.onerror = () => reject(open.error);
       open.onupgradeneeded = () => open.result.createObjectStore(storeName, keyPath ? {keyPath} : undefined);
       open.onsuccess = () => {
@@ -231,10 +231,7 @@ const CardCatalog = {
       for (const card of await this.preferPublishedImages(local, published)) {
         if (card.catalogDeleted === true) byId.delete(card.cardId);
         else {
-          let normalized = card;
-          if (metadata) {
-            normalized = metadata.normalizeNation(this.mergeVanguardOrderSubtype(card, byId.get(card.cardId)));
-          }
+          const normalized = metadata ? this.mergeVanguardOrderSubtype(card, byId.get(card.cardId)) : card;
           byId.set(card.cardId, this.resolveImages(normalized));
         }
       }

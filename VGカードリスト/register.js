@@ -256,9 +256,15 @@ document.addEventListener("submit", normalizeEffectInputs, true);
 let db;
 const DB_NAME = "VanguardCardDB";
 const STORE_NAME = "cards";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 const request = indexedDB.open(DB_NAME, DB_VERSION);
+let migrationBlocked = false;
+
+request.onblocked = function () {
+  migrationBlocked = true;
+  document.getElementById("cardPublicationStatus").textContent = "別のカード登録タブを閉じると、登録済みカードの国家の整理を続けます。";
+};
 
 request.onerror = function (event) {
   console.error("データベースを開けませんでした:", event.target.error);
@@ -267,6 +273,8 @@ request.onerror = function (event) {
 
 request.onsuccess = function (event) {
   db = event.target.result;
+  db.onversionchange = () => db.close();
+  if (migrationBlocked) document.getElementById("cardPublicationStatus").textContent = "登録済みカードの国家を整理しました。";
   console.log("データベースの準備ができました！");
 };
 
@@ -274,7 +282,18 @@ request.onupgradeneeded = function (event) {
   const database = event.target.result;
   if (!database.objectStoreNames.contains(STORE_NAME)) {
     database.createObjectStore(STORE_NAME, { keyPath: "cardId" });
+    return;
   }
+  // 既存のブラウザ保存分を一度だけ整理し、新規登録時の明示的な選択は維持する。
+  const records = event.target.transaction.objectStore(STORE_NAME).openCursor();
+  records.onsuccess = () => {
+    const cursor = records.result;
+    if (!cursor) return;
+    const previous = cursor.value;
+    const card = VGCardMetadata.migrateExistingNation(previous);
+    if (card !== previous) cursor.update(card);
+    cursor.continue();
+  };
 };
 
 const deleteCardForm = document.getElementById("deleteCardForm");
@@ -517,33 +536,20 @@ const nationButtons =
 // ========================================
 // 国家ボタンの処理
 // ========================================
-function normalizedFormNation(nation) {
-  return VGCardMetadata.normalizeNation({
-    nation,
-    cardType: document.getElementById("cardType").value,
-    regulations: dStandardCheckbox.checked ? ["D"] : []
-  }).nation;
-}
-
 function paintNationSelection() {
   const onlyNone = selectedNations.includes("なし");
   for (const button of nationButtons) {
-    button.classList.toggle("selected", selectedNations.includes(button.dataset.value));
-    const disabled = onlyNone && button.dataset.value !== "なし";
+    const value = button.dataset.value;
+    button.classList.toggle("selected", selectedNations.includes(value));
+    const disabled = onlyNone && value !== "なし" && value !== "無国家";
     button.disabled = disabled;
     button.classList.toggle("disabled-by-none", disabled);
   }
 }
 
-function refreshNationSelection() {
-  selectedNations = normalizedFormNation(selectedNations);
-  paintNationSelection();
-  updateSearchNationOption();
-}
-
 for (const button of nationButtons) {
   button.addEventListener("click", () => {
-    const value = normalizedFormNation(button.dataset.value);
+    const value = button.dataset.value;
     if (selectedNations.includes(value)) {
       selectedNations = selectedNations.filter(nation => nation !== value);
     } else if (value === "なし" || value === "無国家") {
@@ -555,9 +561,6 @@ for (const button of nationButtons) {
     updateSearchNationOption();
   });
 }
-document.getElementById("cardId").addEventListener("input", refreshNationSelection);
-document.getElementById("cardType").addEventListener("change", refreshNationSelection);
-dStandardCheckbox.addEventListener("change", refreshNationSelection);
 
 
 
@@ -1380,7 +1383,7 @@ function loadCardToForm(card, forCopy = false) {
   // 国家
   // ========================================
 
-  const { nation } = VGCardMetadata.normalizeNation(card);
+  const { nation } = card;
   selectedNations = Array.isArray(nation) ? [...nation] : nation ? [nation] : [];
   paintNationSelection();
 
@@ -1941,7 +1944,7 @@ if (
             : "",
 
         nation:
-          normalizedFormNation(selectedNations),
+          [...selectedNations],
 
         clan:
           fieldEnabled.clan
@@ -2563,7 +2566,7 @@ registerButton.addEventListener(
           : "",
 
       nation:
-        normalizedFormNation(selectedNations),
+        [...selectedNations],
 
       clan:
         fieldEnabled.clan
@@ -2803,7 +2806,7 @@ window.registrationCopyOptions = {
    }).catch(error => { registrationCatalog = undefined; throw error; });
    return registrationCatalog;
  },
- async local() { if (!db) return []; return new Promise((resolve,reject)=>{ const r=db.transaction(STORE_NAME,'readonly').objectStore(STORE_NAME).getAll();r.onsuccess=()=>resolve(r.result.map(card=>CardCatalog.resolveImages(VGCardMetadata.normalizeNation(card))));r.onerror=()=>reject(r.error); }); },
+ async local() { if (!db) return []; return new Promise((resolve,reject)=>{ const r=db.transaction(STORE_NAME,'readonly').objectStore(STORE_NAME).getAll();r.onsuccess=()=>resolve(r.result.map(card=>CardCatalog.resolveImages(card)));r.onerror=()=>reject(r.error); }); },
  apply(card) {
    loadCardToForm(card, true);
    if (addSearchNationCheckbox) addSearchNationCheckbox.checked = Array.isArray(card.searchNation) && card.searchNation.length > 0;

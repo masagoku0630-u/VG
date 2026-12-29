@@ -75,24 +75,21 @@ const VGCardMetadata = (() => {
   const defaultPersonaIcon = card => allowsPersonaIcon(card) && isDNumber(number(card));
   const personaIcon = card => allowsPersonaIcon(card) && (card.personaRideIcon ?? defaultPersonaIcon(card));
   const gift = card => giftTypes.includes(card.imaginaryGift) ? card.imaginaryGift : '';
-  function normalizeNation(card, supported = regulations(card)) {
-    if (!supported.includes('D')) return card;
-    const type = String(card.cardType || '');
-    const target = /オーダー/.test(type) ? 'なし' : /ユニット$/.test(type) ? '無国家' : '';
-    if (!target) return card;
-    const replace = value => value === 'なし' || value === '無国家' ? target : value;
-    const previous = card.nation;
-    if (Array.isArray(previous)) {
-      if (!previous.some(value => replace(value) !== value)) return card;
-      return { ...card, nation: [...new Set(previous.map(replace))] };
-    }
-    const nation = replace(previous);
-    return nation === previous ? card : { ...card, nation };
+  const array = value => Array.isArray(value) ? value : [value];
+  const hasAffiliation = value => array(value).some(item => item != null && !['', 'なし', '無国家'].includes(String(item).trim()));
+  function migrateExistingNation(card) {
+    const type = String(card?.cardType ?? '').trim();
+    if (!type || card.catalogDeleted === true || hasAffiliation(card.nation)) return card;
+    // 旧データではトークンユニットも「トークン」として登録されている。
+    const nation = (type.endsWith('ユニット') || type === 'トークン') ? '無国家' : 'なし';
+    const previous = array(card.nation);
+    if (previous.length === 1 && previous[0] === nation) return card;
+    return { ...card, nation: Array.isArray(card.nation) || card.nation == null ? [nation] : nation };
   }
   function normalize(card) {
     const supported = regulations(card);
     return {
-      ...normalizeNation(card, supported), regulations: supported, vStandard: supported.includes('V'),
+      ...card, regulations: supported, vStandard: supported.includes('V'),
       personaRideIcon: personaIcon(card), imaginaryGift: gift(card)
     };
   }
@@ -104,7 +101,6 @@ const VGCardMetadata = (() => {
     'ディメンジョンポリス', 'リンクジョーカー', 'スパイクブラザーズ', 'ダークイレギュラーズ', 'ペイルムーン',
     'ギアクロニクル', 'グランブルー', 'バミューダ△', 'アクアフォース', 'メガコロニー', 'グレートネイチャー', 'ネオネクタール', 'クレイエレメンタル'];
   const legacyNations = ['ユナイテッドサンクチュアリ', 'ドラゴンエンパイア（Pスタンダード）', 'ダークゾーン', 'ズー', 'メガラニカ', 'スターゲート'];
-  const array = value => Array.isArray(value) ? value : [value];
   const usesClan = format => format === 'V' || format === 'legacy';
   const searchText = value => String(value ?? '').normalize('NFKC').toLowerCase();
   function matchesListRegulation(card, format) {
@@ -113,10 +109,9 @@ const VGCardMetadata = (() => {
     if (format === 'D' || format === 'V') return formats.includes(format);
     if (format !== 'legacy') return true;
     const nations = array(card.nation);
-    const registered = value => array(value).some(item => item && !['', 'なし'].includes(String(item).trim()));
     return !formats.includes('D') && !formats.includes('V') &&
-      !nations.some(nation => listNations.includes(nation) || nation === '無国家') &&
-      (nations.some(nation => legacyNations.includes(nation)) || (registered(card.clan) && !registered(card.nation)));
+      !nations.some(nation => listNations.includes(nation)) &&
+      (nations.some(nation => legacyNations.includes(nation)) || (hasAffiliation(card.clan) && !hasAffiliation(card.nation)));
   }
   function gradeAllowsFilter(grades, kind, value) {
     const selected = Array.from(grades,String);
@@ -139,7 +134,7 @@ const VGCardMetadata = (() => {
       const nations = array(card.nation);
       const searchNations = Array.isArray(card.searchNation) ? card.searchNation : [];
       const values = clans ? array(card.clan) : [...nations,...searchNations];
-      const nationless = !clans && nations.includes('無国家');
+      const nationless = !clans && nations.includes('無国家') && (regulations(card).includes('D') || !hasAffiliation(card.clan));
       if (!nationless && !values.some(value=>affiliations.includes(value))) return false;
     }
     if (!keyword) return true;
@@ -148,7 +143,7 @@ const VGCardMetadata = (() => {
       card.clan,card.race,normalizeOrderSubtype(card).orderSubtype,card.rarity,card.cardType,card.triggerType);
     return searchText(fields.flat().join(' ')).includes(keyword);
   }
-  return { number, isDNumber, isVNumber, markerGift, regulations, allowsPersonaIcon, defaultPersonaIcon, personaIcon, gift, normalizeNation, normalize, hidesTrigger, isOrderCardType, orderSubtypes, normalizeOrderSubtype, isMagicOrder, isKakugetsuOrder, fillOrderSubtypes,
+  return { number, isDNumber, isVNumber, markerGift, regulations, allowsPersonaIcon, defaultPersonaIcon, personaIcon, gift, migrateExistingNation, normalize, hidesTrigger, isOrderCardType, orderSubtypes, normalizeOrderSubtype, isMagicOrder, isKakugetsuOrder, fillOrderSubtypes,
     listNations, listClans, usesClan, searchText, gradeAllowsFilter, matchesListFilters };
 })();
 if (typeof module !== 'undefined') module.exports = VGCardMetadata;

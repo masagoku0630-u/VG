@@ -3,6 +3,8 @@ const {readFileSync} = require('node:fs');
 const {resolve} = require('node:path');
 const test = require('node:test');
 const {runInNewContext} = require('node:vm');
+const metadata = require('../VGカードリスト/card-metadata.js');
+const deckRules = require('../VGデッキ作成/VG-Deck-rules.js');
 
 const source = readFileSync(resolve(__dirname, '../assets/card-catalog.js'), 'utf8');
 const image = new File([Buffer.from('RIFF-test-image')], 'card.webp', {type:'image/webp'});
@@ -33,4 +35,35 @@ test('カード登録では未掲載の画像や参照を特定できない画�
   const duplicates = catalog(url => url.pathname.endsWith('/VG-card-images.json') ?
     Response.json({'card.webp':['商品A/card.webp', '商品B/card.webp']}) : new Response(image));
   for (const api of [unindexed, unavailable, duplicates]) assert.equal(await api.readCardImage(image), embedded);
+});
+
+test('カードの読み込みとJSON保存で「なし」と「無国家」を書き換えない', () => {
+  for (const cardType of ['ノーマルユニット', 'トリガーユニット', 'ノーマルオーダー', 'マーカー']) {
+    for (const nation of ['なし', '無国家', ['ケテルサンクチュアリ', 'ストイケイア']]) {
+      const card = {cardId:'D-TEST/001', cardType, nation, regulations:['D', 'P']};
+      assert.deepEqual(metadata.normalize(card).nation, nation);
+    }
+  }
+  const legacy = {cardId:'V-TEST/001', cardType:'ノーマルユニット', nation:['なし'], clan:'ロイヤルパラディン'};
+  assert.deepEqual(metadata.normalize(legacy).nation, ['なし']);
+});
+
+test('既存の国家未指定カードだけを種類別に整理し、クランの使用条件を保つ', () => {
+  const oldUnit = {cardId:'G-TEST/001', cardType:'Gユニット', nation:['なし'], clan:'ロイヤルパラディン'};
+  const unit = metadata.migrateExistingNation(oldUnit);
+  assert.deepEqual(unit, {...oldUnit, nation:['無国家']});
+  assert.equal(metadata.migrateExistingNation(unit), unit);
+  assert.ok(metadata.matchesListFilters(unit, {format:'legacy', affiliations:['ロイヤルパラディン']}));
+  assert.equal(metadata.matchesListFilters(unit, {affiliations:['ダークステイツ']}), false);
+  const premium = clan => deckRules.allowedInDeck(unit, {regulation:'Pスタンダード', clan});
+  assert.equal(premium('ロイヤルパラディン'), true);
+  assert.equal(premium('シャドウパラディン'), false);
+
+  const affiliated = {...oldUnit, nation:['ストイケイア', 'ブラントゲート']};
+  assert.equal(metadata.migrateExistingNation(affiliated), affiliated);
+  for (const type of ['ノーマルオーダー', 'トークンセットオーダー', 'マーカー', 'クレスト']) {
+    assert.deepEqual(metadata.migrateExistingNation({cardType:type, nation:['無国家']}).nation, ['なし']);
+  }
+  assert.deepEqual(metadata.migrateExistingNation({cardType:'トークン', nation:[]}).nation, ['無国家']);
+  assert.deepEqual(metadata.migrateExistingNation({cardType:'その他'}).nation, ['なし']);
 });

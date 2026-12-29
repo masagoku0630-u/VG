@@ -155,15 +155,11 @@ const MissionBattle = (() => {
       const losingDamage = sixthDamage && type !== 'オーバー' && !(type === 'ヒール' && canHeal) && !rezaHeal;
       return { canHeal, rezaHeal, losingDamage };
     }
-    function checkDamageLimit(side) {
-      if (state[side].damage.length < 6) return false;
-      state.result ||= side === 'player' ? '6ダメージで敗北' : 'ミッションクリア！';
-      return true;
-    }
     async function placeCheckedDamage(who, id, view) {
       const side = who === state.player ? 'player' : 'opponent';
       const index = who.damage.push(id) - 1;
-      const lost = checkDamageLimit(side);
+      const lost = who.damage.length >= 6;
+      if (lost) state.result = side === 'player' ? '6ダメージで敗北' : 'ミッションクリア！';
       view.refreshPiles?.();
       if (lost) return;
       await view.damagePlaced?.({side,id,index});
@@ -942,7 +938,7 @@ const MissionBattle = (() => {
         return sequence;
       } finally { [player, opponent] = [opponent, player]; }
     }
-    return { skills, state, chargeEnergy, chargeTurnEnergy, standForTurn, drawForTurn, canSetOrder, setOrder, canCall, dressOptions, call, rearMoveTarget, moveRear, canRide, hasRideOption, ride, drawForPersona, incomingAttack, guardOptions,validGuardSelection, enemyAttack,effectDamage,checkDamageLimit, featherTargets, resolveFeather, attackers, booster, attack, power, shield };
+    return { skills, state, chargeEnergy, chargeTurnEnergy, standForTurn, drawForTurn, canSetOrder, setOrder, canCall, dressOptions, call, rearMoveTarget, moveRear, canRide, hasRideOption, ride, drawForPersona, incomingAttack, guardOptions,validGuardSelection, enemyAttack,effectDamage, featherTargets, resolveFeather, attackers, booster, attack, power, shield };
   }
   return { start };
 })();
