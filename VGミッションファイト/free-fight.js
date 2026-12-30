@@ -20,7 +20,6 @@
   $('online-options').hidden = !online;
   $('npc-deck').disabled = online;
   name.required = online;
-  $('npc-note').hidden = online;
   $('online-note').hidden = !online;
   $('setup-back').hidden = !online;
   if (hosted) {
@@ -33,14 +32,15 @@
   for (const side of ['own', 'npc']) {
     const category = $(side + '-category');
     for (const [key, label] of Object.entries(FreeFightDecks.categories)) category.add(new Option(label, key));
+    category.value = 'trial';
     category.onchange = update;
     $(side + '-deck').onchange = check;
   }
-  format.onchange = update;
+  format.onchange = updateFormat;
 
   function choices(side) {
     const category = $(side + '-category').value;
-    return decks.filter(deck => deck.category === category && deck.format === format.value && (online || !deck.g.length));
+    return decks.filter(deck => deck.category === category && deck.format === format.value);
   }
 
   function selected(side) {
@@ -50,11 +50,13 @@
   function check() {
     if (form.hidden) return;
     const own = selected('own');
-    const ready = available && !working && !!own && (online || !!selected('npc'));
+    const npc = online ? null : selected('npc');
+    const ready = available && !working && !!own && (online || !!npc);
     start.disabled = !ready;
+    $('g-deck-note').hidden = ![own,npc].some(deck=>deck?.board.gDeck?.length);
     if (deckError) return;
     if (!available) status.textContent = 'オンライン対戦サーバーに接続できません。この機能に対応したサイトから開いてください。';
-    else if (!own || !online && !selected('npc')) status.textContent = 'この種類・レギュレーションで使えるデッキがありません。';
+    else if (!own || !online && !npc) status.textContent = 'この種類・レギュレーションで使えるデッキがありません。';
     else status.textContent = '';
     if (unavailable.length) status.textContent += (status.textContent ? ' ' : '') + unavailable.join('・') + 'を読み込めませんでした。';
   }
@@ -77,7 +79,7 @@
     if (regulation) format.value = regulation;
     start.textContent = operation === 'join' ? 'ルームに参加' : 'ルームを作る';
     $('online-note').textContent = operation === 'join' ? 'パスコード ' + target : 'ルームを作ると、相手に渡すパスコードが表示されます。';
-    update();
+    updateFormat();
     name.focus();
   }
 
@@ -99,8 +101,16 @@
       if (list.some(deck => deck.id === previous)) input.value = previous;
     }
     $('local-decks').hidden = $('own-category').value !== 'own';
-    $('npc-note').hidden = online || format.value !== 'P';
     check();
+  }
+
+  function updateFormat() {
+    for (const side of online ? ['own'] : ['own','npc']) {
+      if (choices(side).length) continue;
+      const category = Object.keys(FreeFightDecks.categories).find(key=>decks.some(deck=>deck.category===key && deck.format===format.value));
+      if (category) $(side+'-category').value=category;
+    }
+    update();
   }
 
   function openArena({code, token}) {
@@ -200,7 +210,7 @@
     }
     if (!online) {
       form.hidden = false;
-      update();
+      updateFormat();
       return;
     }
     if (!available || !initialCode) { showEntry(); return; }

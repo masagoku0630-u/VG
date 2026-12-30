@@ -6,7 +6,7 @@ const MissionAbilityPreview = (() => {
     vanguard: 'ヴァンガード', frontLeft: '左前列', frontRight: '右前列',
     backLeft: '左後列', backCenter: '中央後列', backRight: '右後列', guardian: 'ガーディアン',
     deck: '山札', hand: '手札', drop: 'ドロップ', soul: 'ソウル', damage: 'ダメージ',
-    order: 'オーダーゾーン', bind: 'バインド', removed: '除外', gauge: '時刻印ゲージ', external: '外部カード', crest: 'クレストゾーン', rideDeck: 'ライドデッキ'
+    order: 'オーダーゾーン', bind: 'バインド', removed: '除外', gauge: '時刻印ゲージ', external: '外部カード', crest: 'クレストゾーン', rideDeck: 'ライドデッキ', prison:'監獄', arms:'装備', scout:'スカウト'
   };
   const actions = {
     main: 'メインフェイズで能力を使う', enter: 'ユニットを登場させる',
@@ -19,6 +19,9 @@ const MissionAbilityPreview = (() => {
     mainStart: 'メインフェイズを開始する', turnEndOther: '相手のターンを終了する', unitBoost: 'ユニットでブーストする', unitEntered: 'ユニットを登場させる', vanguardEntered: 'ヴァンガードを登場させる',
     deckDiscard: '山札からドロップに置く', otherDiscard: 'カードを捨てる', bound: 'バインドする', gaugePlaced: '時刻印ゲージに置く', soulPlaced: 'ソウルに置く', soulCharged: 'ソウルチャージする',
     rearBound: 'リアガードをバインドする', rearRetired: 'リアガードを退却させる', replaced: 'リアガードを置き換える', retired: '退却させる', unitStood: 'ユニットをスタンドする', powerRaised: 'パワーを増やす',
+    rearLeft:'リアガードがサークルを離れる',rearReturned:'リアガードが手札に戻る',returnedToHand:'手札に戻る',revealedToHand:'山札から公開され手札に加わる',
+    soulBlasted:'ソウルブラストのコストを支払う',soulBlastedCard:'ソウルブラストされる',enemyUnitEntered:'相手のリアガードが登場する',prisonReleased:'監獄からユニットをコールする',
+    orderPlaced:'オーダーゾーンにカードを置く',orderDiscard:'オーダーゾーンからドロップに置く',equipped:'ヴァンガードに装備する',dressSource:'ドレス元になる',
     orderUsed: 'オーダーの能力を使う', fused: '魔合成する', anchor: '抜錨させる', operate: 'プロダクトを稼働させる', algrSelected: 'アルグリーヴラの能力で選ぶ', deckRule: 'デッキ構築条件を確認する', restriction: 'カードの制限を確認する'
   };
   const back = 'mission-card-back.webp';

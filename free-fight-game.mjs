@@ -104,7 +104,7 @@ function view(room, seatIndex) {
         starterId:room.turnNumber > 0 ? piles?.vanguard?.[0]?.id : undefined,
         markers:current.markers, infiniteMarkers:current.infiniteMarkers, gifts:current.gifts,
         ryujuMarkers:current.ryujuMarkers, ryujuMarkerArt:current.ryujuMarkerArt,
-        fusedUnits:current.fusedUnits, dressUnits:current.dressUnits,
+        fusedUnits:current.fusedUnits, dressUnits:current.dressUnits,prison:current.prison,arms:current.arms,scout:current.scout,heart:current.heart,ahshaCrest:current.ahshaCrest,
         piles:Object.fromEntries(Object.entries(current.piles).map(([zone, pile]) => {
           if (zone === 'deck' || (zone === 'hand' && index !== seatIndex)) return [zone, Array.isArray(pile) ? pile.length : pile];
           // 先攻決定・引き直し中はファーストヴァンガードを公開しない。
@@ -128,7 +128,7 @@ function presentationForSeat(event, seatIndex) {
     return {...visible, count:returned.length};
   }
   if (!event.motions) return event;
-  const privateZones = ['deck', 'rideDeck', 'hand'];
+  const privateZones = ['deck', 'rideDeck', 'hand', 'gDeck'];
   return {...event, motions:event.motions.map(motion => {
     if (motion.deckPosition) return {side:motion.side, deckPosition:motion.deckPosition};
     if (motion.side === own) return motion;

@@ -443,6 +443,7 @@
       if (battle.setOrder(index)) {
         await moveToZone(id, hand.children[index], 'player', 'order');
         render();
+        await skillEvent('orderPlaced',{side:'player',slot:'order:'+(state.player.order.length-1)});
         await skillEvent('orderUsed',{side:'player',orderUse:{id,event:'setOrder'}});
         if (state.result) await finish();
       }
@@ -653,6 +654,11 @@
       if (mission.learn) await LearnFight.coach(mission,'first');
       return phase('end');
     }
+    if(next==='main'&&state.phase==='ride'){
+      await skillEvent('strideStep',{side:state.turn});
+      if(state.result)return finish();
+    }
+    if(next==='end')battle.skills?.endStride(state.turn);
     callIndex=null;state.phase=next;if(next==='ride')battle.chargeTurnEnergy(state.turn);render();await announce(phaseNames[next]);
     if(next==='ride')await skillEvent('rideStart',{side:state.turn});
     if(next==='main')await skillEvent('mainStart',{side:state.turn});
@@ -683,7 +689,7 @@
         const candidates=[];
         const sources = mission?.learnRules ? [mission.learnRules.useRideDeck] : [true, false];
         for(const fromDeck of sources) (fromDeck?who.rideDeck:who.hand).forEach((id,index)=>{
-          if(!battle.canRide(id,fromDeck))return;
+        if(!battle.canRide(id,fromDeck,index))return;
           const card=cards.get(id), vg=cards.get(who.field.vanguard);
           const upgrade=Number(card.grade)>Number(vg.grade);
           const persona=mission?.learnRules?.personaRide!==false && Number(card.grade)===3 && battle.skills.persona(who.field.vanguard,id,who);
@@ -715,6 +721,7 @@
           if(!battle.setOrder(orderIndex)) break;
           await moveToZone(orderId,handCard('opponent',orderIndex),'opponent','order');
           render();
+          await skillEvent('orderPlaced',{side:'opponent',slot:'order:'+(who.order.length-1)});
           await skillEvent('orderUsed',{side:'opponent',orderUse:{id:orderId,event:'setOrder'}});
           await skillEvent('main',{side:'opponent',slot:'order:'+(who.order.length-1)});
         } while (who.hand.some((_,index)=>battle.canSetOrder(index)||battle.skills.normalOrderRule(index)));
@@ -809,7 +816,7 @@
     const choices=[];
     for(const fromDeck of deckOnly?[true]:[true,false]){
       (fromDeck?who.rideDeck:who.hand).forEach((id,index)=>{
-        if(!battle.canRide(id,fromDeck)) return;
+        if(!battle.canRide(id,fromDeck,index)) return;
         choices.push(chooseCard(id,()=>{
           if(!fromDeck){dialog.close();showPlacementTargets(index,true);return;}
           const free=battle.skills.rideDiscardFree(who,id);
@@ -833,6 +840,7 @@
     const rideFrom = ride ? battle.state[side].field.vanguard : undefined;
     const overwritten=!ride && !dress?.sources.includes(slot) ? battle.state[side].field[slot] : null;
     const overwrittenIndex=battle.state[side].drop.length;
+    const rearLeavePower=overwritten?battle.skills?.rearLeavePower(battle.state[side],slot):null;
     const enterFrom = dress?.type || (fromDeck ? 'rideDeck' : 'hand');
     const source = fromDeck
       ? field.querySelector('.hidden-pile[data-side="'+side+'"][data-zone="rideDeck"] img')
@@ -858,11 +866,15 @@
         finally{if(battle.state.rideDiscard===discardEvent)battle.state.rideDiscard=null;}
       }
       if (ride) await riddenAbilities(side);
-      if(overwritten){const transition={side,id:overwritten,index:overwrittenIndex,from:slot,to:'drop',reason:'rule'};await skillEvent('retired',{side,transition});for(const owner of ['player','opponent'])await skillEvent('rearRetired',{side:owner,transition});}
+      if(overwritten){const transition={side,id:overwritten,index:overwrittenIndex,from:slot,to:'drop',reason:'rule',rearLeavePower};if(rearLeavePower?.length)await skillEvent('rearLeft',{side,transition});await skillEvent('retired',{side,transition});for(const owner of ['player','opponent'])await skillEvent('rearRetired',{side:owner,transition});}
       await entryAbilities(slot);
       await skillEvent('enter',{side,slot,rideFrom,enterFrom});
       await skillEvent('unitEntered',{side,enteredSlot:slot,enteredId:battle.state[side].field[slot]});
       if(ride)await skillEvent('vanguardEntered',{side,rideFrom,enterFrom:fromDeck?'rideDeck':'hand'});
+      else {
+        await MissionSkillEvents.newDressSources(battle,side,slot,skillEvent);
+        await skillEvent('enemyUnitEntered',{side:side==='player'?'opponent':'player',enteredSlot:slot,enteredId:battle.state[side].field[slot],enterFrom});
+      }
       return true;
     }
     if (fromDeck && battle.state.rideDiscard) {
@@ -1370,6 +1382,10 @@
   }
   function abilityPoint(side,zone,index,id) {
     const rect=field.getBoundingClientRect(),d=side==='player'?1:-1;
+    if(zone==='arms'){
+      const {left,top}=armPosition(side,index);
+      return {x:rect.left+rect.width*left/100,y:rect.top+rect.height*top/100};
+    }
     if(zone==='hand'){const card=handCard(side,index??0);if(card){const r=card.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};}return {x:rect.left+rect.width/2,y:rect.top+rect.height*(side==='player'?.99:.01)};}
     const orders = battle.state[side].order;
     let position;
@@ -1389,14 +1405,38 @@
       return {x:rect.left+rect.width*left/100,y:rect.top+rect.height*top/100};
     }
     if (zone === 'gauge' && gaugeOrderName(orders)) position = orderPositions.gaugeStack;
+    if(zone==='prison')return abilityPoint(side,'order',orders.findIndex(order=>orderName(order)==='銀河永久監獄 ギャラクトラズ'));
+    if(zone==='scout')return abilityPoint(side,'order',orders.findIndex(order=>{
+      const card=cards.get(order.cardId);
+      return card&&VGCardMetadata.normalizeOrderSubtype(card).orderSubtype?.split('/').includes('基地');
+    }));
     if (position) {
       const [left, top] = orderPosition(side, position);
       return {x:rect.left+rect.width*left/100,y:rect.top+rect.height*top/100};
     }
     if(zone==='soul')zone='vanguard';
     if(positions[zone]){const [x,y]=positions[zone];return {x:rect.left+rect.width*(680+d*(x-480))/1360,y:rect.top+rect.height*(481+d*(y-45))/962};}
-    const offsets={deck:[30.9,19.1],rideDeck:[40.85,19.1],drop:[30.9,37.5],gauge:[20,37.5],bind:[40.85,37.5],removed:[50.8,19.1],guardian:[0,-4]};
+    const offsets={deck:[30.9,19.1],rideDeck:[40.85,19.1],gDeck:[47,19.1],drop:[30.9,37.5],gauge:[20,37.5],bind:[40.85,37.5],removed:[50.8,19.1],guardian:[0,-4]};
     const [x,y]=offsets[zone]||offsets.drop;return {x:rect.left+rect.width*(.5+d*x/100),y:rect.top+rect.height*(.5+d*y/100)};
+  }
+  function armPosition(side,armSide){
+    const center=circleCenter(side,'vanguard'),direction=side==='player'?1:-1;
+    return {left:parseFloat(center.left)+direction*(armSide==='left'?-7.1:7.1),top:parseFloat(center.top)};
+  }
+  function renderArms(side,arms){
+    for(const [armSide,{id}] of Object.entries(arms||{})){
+      const card=cards.get(id);
+      if(!card)continue;
+      const position=armPosition(side,armSide);
+      const pile=document.createElement('div');
+      pile.className='board-pile hidden-pile';
+      pile.style.left=position.left+'%';pile.style.top=position.top+'%';
+      pile.style.setProperty('--facing',side==='player'?'0deg':'180deg');
+      const control=button('',()=>details(card));
+      control.setAttribute('aria-label',card.name);
+      const image=new Image();setCardImage(image,card.image);image.alt=card.name;
+      control.append(image);pile.append(control);field.append(pile);
+    }
   }
   function fieldUnit(side, slot) {
     return field.querySelector('[data-unit-side="'+side+'"][data-unit-slot="'+slot+'"]');
@@ -1442,6 +1482,7 @@
   function skillSourceImage(rule) {
     const {side,slot,id,sourceZone,sourceIndex,normalIndex,orderIndex}=rule;
     if (slot==='crest') return board.querySelector('.generator-'+side+' img');
+    if(slot==='heart')return fieldUnit(side,'vanguard')?.querySelector('.unit-face');
     if (orderIndex!=null) return orderImage(side,orderIndex);
     if (sourceZone==='hand') {
       const handSource=handCard(side,normalIndex??sourceIndex);
@@ -1674,9 +1715,9 @@
         const sourceRect = landedSource?.getBoundingClientRect() || source?.querySelector('.unit-face')?.getBoundingClientRect();
         const a = motion.sourcePoint || (sourceRect
           ? {x:sourceRect.left+sourceRect.width/2, y:sourceRect.top+sourceRect.height/2}
-          : orderOrigins.get(motion) || abilityPoint(side,from,motion.index,id));
+          : orderOrigins.get(motion) || abilityPoint(from==='prison'?(motion.prisonSide||side):side,from,from==='arms'?motion.armSide:motion.index,id));
         const b = destination ? {x:destination.left+width/2,y:destination.top+height/2} :
-          abilityPoint(side,to,to === 'damage' ? pileIndex : undefined,id);
+          abilityPoint(to==='prison'?(motion.prisonSide||side):side,to,to==='damage'?pileIndex:to==='arms'?motion.armSide:undefined,id);
         const facing = side==='player'?0:180;
         const damageAngle = facing - 90;
         const originAngle = from === 'damage' || to === 'damage' ? damageAngle : facing + (source?.classList.contains('rested') ? 90 : 0);
@@ -1774,6 +1815,7 @@
   let skillBusy=false;
   async function skillChoice(side,title,options,optional,finishLabel,context){
     if(!options.length)return null;
+    if(side==='opponent'&&optional&&title.startsWith('超越のコストで捨てる手札'))return null;
     if(side==='opponent')options=options.filter(o=>!o.disabled);
     if(!options.length)return null;
     if(side==='opponent'&&options.some(o=>o.preferred))return options.find(o=>o.preferred);
@@ -1832,6 +1874,12 @@
     ]);
   }
   async function skillEvent(event,ctx,include=()=>true){
+    if(event==='strideStep'&&ctx.side==='player'){
+      return MissionSkillEvents.resolve(battle,event,ctx,candidates=>pickAbilityOption('超越するGユニットを選択','',candidates.map(value=>{
+        const card=cards.get(value.id);
+        return {card,label:card.name,value};
+      }),'超越しない'),rule=>executeSkill(rule),include);
+    }
     return MissionSkillEvents.resolve(battle,event,ctx,async candidates=>{
       let rule=candidates[0];
       if((event==='guardianEnter'||event==='attack'&&candidates.some(candidate=>candidate.program?.steps.at(-1)?.op==='angboldUnlock'))&&candidates.length>1){
@@ -1931,33 +1979,38 @@
   }
   const positions = {frontLeft:[290,220],vanguard:[480,220],frontRight:[670,220],backLeft:[290,420],backCenter:[480,420],backRight:[670,420]};
   const backImage = 'mission-card-back.webp';
-  function showRideDeck() {
-    const ids = battle.state.player.rideDeck;
-    const heading = '自分のライドデッキ（' + ids.length + '枚）';
-    const choices = ids.flatMap(id => {
+  function showRideDeck(side='player') {
+    const owner=battle.state[side];
+    const ids = owner.rideDeck;
+    const heading = (side==='player'?'自分のライドデッキ':'相手のライドデッキの表向きのカード')+'（'+(side==='player'?ids.length:owner.rideDeckFaceUp?.size||0)+'枚）';
+    const choices = ids.flatMap((id,index) => {
+      const faceUp=owner.rideDeckFaceUp?.has(index);
+      if(side==='opponent'&&!faceUp)return [];
       const card = cards.get(id);
       if (!card) return [];
-      return [cardChoice(card, card.name, () => details(card, [button('ライドデッキ一覧に戻る', showRideDeck)]), card.name)];
+      return [cardChoice(card, card.name, () => details(card, [button('ライドデッキ一覧に戻る', () => showRideDeck(side))]), faceUp?'表向き':card.name)];
     });
     if (choices.length) showCardChoices(heading, choices);
     else show(heading, ids.length ? 'カード情報を読み込めません。' : '残っているカードはありません。', null);
   }
-  function hiddenPile(ids, direction, ride) {
+  function hiddenPile(ids, direction, ride, faceUp) {
     if (!ids.length) return;
-    const inspectable = ride && direction === 1;
-    const pile = inspectable ? button('', showRideDeck) : document.createElement('div');
+    const side=direction===1?'player':'opponent';
+    const inspectable = ride && (direction === 1 || faceUp?.size);
+    const pile = inspectable ? button('', () => showRideDeck(side)) : document.createElement('div');
     pile.className = 'board-pile hidden-pile';
     pile.dataset.side=direction===1?'player':'opponent';pile.dataset.zone=ride?'rideDeck':'deck';
     if (inspectable) {
       pile.title = 'ライドデッキを見る';
-      pile.setAttribute('aria-label', '自分のライドデッキを見る（' + ids.length + '枚）');
+      pile.setAttribute('aria-label', direction === 1 ? '自分のライドデッキを見る（' + ids.length + '枚）' : '相手のライドデッキの表向きのカードを見る');
       pile.setAttribute('aria-haspopup', 'dialog');
     }
     pile.style.left = (50 + direction * (ride ? 40.85 : 30.9)) + '%';
     pile.style.top = (50 + direction * 19.1) + '%';
     pile.style.setProperty('--facing',direction === 1 ? '0deg' : '180deg');
     const image = new Image();
-    setCardImage(image, backImage);
+    const publicTop=ride&&faceUp?.size?cards.get(ids[[...faceUp].at(-1)]):null;
+    setCardImage(image, publicTop?.image||backImage);
     image.alt = (direction === 1 ? '自分の' : '相手の') + (ride ? 'ライドデッキ' : '山札');
     const count = document.createElement('span'); count.textContent = ids.length + '枚';
     pile.append(image,count); field.append(pile);
@@ -2068,8 +2121,23 @@
 
   function renderOrders(orders,direction) {
     const side = direction === 1 ? 'player' : 'opponent';
-    const abilitiesAt = index => side === 'player' && !orders[index].faceDown ? mainCardAbilities('order:'+index) : [];
+    const abilitySlot=index=>(side==='player'?'order:':'enemyOrder:')+index;
+    const abilitiesAt = index => orders[index].faceDown?[]:mainCardAbilities(abilitySlot(index));
     const orderCard = id => id !== onlineFight?.hidden ? cards.get(id) : undefined;
+    function showPrison(){
+      const contents=battle.state[side].prison||[];
+      showCardChoices('監獄に収容されたカード（'+contents.length+'枚）',contents.map(({id})=>{
+        const card=cards.get(id);
+        return cardChoice(card,card.name,()=>details(card,[button('監獄へ戻る',showPrison)]));
+      }));
+    }
+    function showScouts(){
+      const contents=battle.state[side].scout||[];
+      showCardChoices('スカウトされたカード（'+contents.length+'枚）',contents.map(id=>{
+        const card=cards.get(id);
+        return cardChoice(card,card.name,()=>details(card,[button('スカウト一覧へ戻る',showScouts)]));
+      }));
+    }
     const showHidden = () => show('裏向きのカード','裏向きで置かれています。',null,[button('閉じる',()=>dialog.close())]);
     function showOrders(entries, title) {
       showCardChoices(title,entries.map(({order:{cardId,rested,faceDown}, index}) => {
@@ -2081,7 +2149,7 @@
         }
         const rules = abilitiesAt(index);
         const item = cardChoice(card,card.name + (rested ? '（レスト）' : '（スタンド）'),
-          () => rules.length ? activateMainCard(card,'order:'+index,rules) : details(card),
+          () => rules.length ? activateMainCard(card,abilitySlot(index),rules) : details(card),
           rules.length ? '能力を使用可能' : '');
         item.classList.toggle('rested-card-option',rested);
         return item;
@@ -2099,14 +2167,19 @@
       const {cardId,rested,faceDown} = order;
       const card = orderCard(cardId);
       const openGroup = group?.length > 1 ? () => showOrders(group, 'オーダーゾーン') : undefined;
+      const prison=card?.name==='銀河永久監獄 ギャラクトラズ'&&battle.state[side].prison?.length;
+      const scouts=card&&VGCardMetadata.normalizeOrderSubtype(card).orderSubtype?.split('/').includes('基地')&&battle.state[side].scout?.length;
       const target = button('', () => {
         if (faceDown) {
           if (openGroup) return openGroup();
           return card ? details(card) : showHidden();
         }
         const rules = abilitiesAt(index);
-        if (rules.length) return activateMainCard(card, 'order:'+index, rules, openGroup, '重ねたカードを確認');
-        details(card, openGroup ? [button('重ねたカードを確認', openGroup)] : []);
+        if(rules.length)return activateMainCard(card,abilitySlot(index),rules,prison?showPrison:scouts?showScouts:openGroup,
+          prison?'収容されたカードを確認':scouts?'スカウトされたカードを確認':'重ねたカードを確認');
+        details(card,[...(openGroup?[button('重ねたカードを確認',openGroup)]:[]),
+          ...(prison?[button('収容されたカードを確認（'+prison+'枚）',showPrison)]:[]),
+          ...(scouts?[button('スカウトされたカードを確認（'+scouts+'枚）',showScouts)]:[])]);
       });
       target.className = 'order-card';
       target.classList.toggle('rested',rested && !upright);
@@ -2884,6 +2957,8 @@
     });
     energyRenderBattle = battle;
     for (const side of ['player','opponent']) {
+      const who = battle?.state[side];
+      if (who?.gospelRideStarter && !who.generatorActive) continue;
       const deck = source?.[side];
       const ids = [battle?.state[side]?.generator, deck?.editorDeck?.ride?.crest, ...(deck?.ride || []).map(e => e.cardId)];
       const generator = ids.map(id => cards.get(id)).find(card => card?.name === 'エネルギージェネレーター');
@@ -3047,9 +3122,42 @@
         giftButton.hidden = !data.gifts.length;
         giftButton.textContent = 'ギフト ' + data.gifts.length + '枚';
       }
+      const gCount = data.gDeck?.length || 0;
+      let gButton = hud.querySelector('.g-deck-button');
+      if (gCount && !gButton) {
+        gButton = button('', () => {
+          const owner=battle.state[side],ids=owner.gDeck,faceUp=owner.gFaceUp||new Set();
+          const title = (side==='player' ? '自分の' : '相手の') + 'Gゾーン';
+          const choices = ids.flatMap((id,index)=>{
+            if(side!=='player'&&!faceUp.has(index))return [];
+            const card = cards.get(id);
+            return card ? [cardChoice(card,card.name,()=>details(card),faceUp.has(index)?'表向き':'裏向き')] : [];
+          });
+          if (choices.length) showCardChoices(title,choices,[button('閉じる',()=>dialog.close())]);
+          else show(title,'裏向き ' + ids.length + '枚',null);
+        });
+        gButton.className = 'g-deck-button';
+        hud.append(gButton);
+      }
+      if (gButton) {
+        gButton.hidden = !gCount;
+        gButton.textContent = 'Gゾーン ' + gCount + '枚'+(data.gFaceUp?.size?'（表 '+data.gFaceUp.size+'枚）':'');
+      }
+      let crestButton=hud.querySelector('.ahsha-crest-button');
+      if(data.ahshaCrest&&!crestButton){
+        crestButton=button('アーシャのクレスト',()=>{
+          const crest=cards.get(battle.state[side].ahshaCrest);
+          const rules=side==='player'?mainCardAbilities('ahshaCrest'):[];
+          if(crest)rules.length?activateMainCard(crest,'ahshaCrest',rules):details(crest);
+        });
+        crestButton.className='ahsha-crest-button';
+        hud.append(crestButton);
+      }
+      if(crestButton)crestButton.hidden=!data.ahshaCrest;
       renderOrders(data.order,direction);
+      renderArms(direction===1?'player':'opponent',data.arms);
       hiddenPile(data.deck,direction,false);
-      if (mission?.learnRules?.useRideDeck !== false) hiddenPile(data.rideDeck,direction,true);
+      if (mission?.learnRules?.useRideDeck !== false) hiddenPile(data.rideDeck,direction,true,data.rideDeckFaceUp);
       renderPile(data.damage,'damage',direction,data.damageDown);
       renderPile(dropPreview?.side === side ? data.drop.slice(0,dropPreview.count) : data.drop,'drop',direction);
       renderPile(data.bind||[],'bind',direction,data.bindDown);renderPile(data.removed||[],'removed',direction);
@@ -3060,13 +3168,14 @@
         const center = circleCenter(side,slot);
         const attachmentGroups = [
           [data.fusedUnits?.[slot], '魔獣合成'],
-          [data.dressUnits?.[slot]?.cards, 'ドレス元']
+          [data.dressUnits?.[slot]?.cards, 'ドレス元'],
+          [slot==='vanguard'&&data.heart?[data.heart.id]:[], 'ハーツ']
         ];
         const attached = data.locked.has(slot) ? [] : attachmentGroups.flatMap(([ids,context]) => (ids || []).flatMap(id => {
           const material = cards.get(id);
           return material ? [{card:material, label:material.name, context}] : [];
         }));
-        const openStack = slot === 'vanguard' ? undefined : renderCircleStack(side, slot, center, attached, !!card && !data.locked.has(slot));
+        const openStack = slot==='vanguard'&&!data.heart?undefined:renderCircleStack(side, slot, center, attached, !!card && !data.locked.has(slot));
         if (!card) continue;
         const locked = data.locked.has(slot);
         const faceDownStarter = slot === 'vanguard' && openingStage === 'faceDown';
@@ -3514,7 +3623,7 @@
             case 'skill':
               await presentSkillActivation({...cue, side});
               if (cue.motions?.length) {
-                await animateSkillMotions(cue.motions.map(motion => ({...motion, side:onlineSide(motion.side),
+                await animateSkillMotions(cue.motions.map(motion => ({...motion, side:onlineSide(motion.side), prisonSide:motion.prisonSide?onlineSide(motion.prisonSide):undefined,
                   ...(motion.lock && {sourceSide:onlineSide(motion.sourceSide)})})));
               }
               break;
@@ -4050,7 +4159,8 @@
         format.useRideDeck ? null : hideRideDeckZone()
       ]);
       cards=new Map(catalog.map(card=>[card.cardId,card]));
-      mission=await LearnFight.choose(decks,cards,format);
+      const trials=await FreeFightDecks.loadTrials(cards).catch(error=>{console.warn(error.message);return [];});
+      mission=await LearnFight.choose(decks,cards,format,trials);
       missionStories[mission.id]=mission.story;
       setOpponentHud(mission.character, mission.face);
       document.querySelector('.phase small').textContent=format.label;

@@ -264,7 +264,7 @@ const VGDeckRules = (() => {
   }
   function usageErrors(deck, cardEntries, lookup, animeRecipe = false) {
     const errors = [], counts = new Map();
-    let crimsonMoonCount = 0, sentinelCount = 0;
+    let crimsonMoonCount = 0, sentinelCount = 0, regalisCount = 0;
     for (const [id, q] of cardEntries) {
       const card = lookup(id);
       if (!card) continue;
@@ -275,6 +275,7 @@ const VGDeckRules = (() => {
       counts.set(key, group);
       if ([card.race, card.cardType].some(value => String(value || "").includes("赫月"))) crimsonMoonCount += q;
       if (/(?:^|\n)[ \t]*【永】[ \t]*[:：]?[ \t]*守護者(?:[（(。\s]|$)/u.test(card.effect || '')) sentinelCount += q;
+      if(/^\s*【レガリスピース】/u.test(card.effect||''))regalisCount+=q;
     }
     const restricted = !animeRecipe && isD(deck);
     const restrictions = new Map((restricted ? Object.entries(config.copyLimits) : []).map(([name, limit]) => [compactName(name), limit]));
@@ -284,6 +285,7 @@ const VGDeckRules = (() => {
     }
     if (restricted && crimsonMoonCount > 4) errors.push(`「赫月」のカードはデッキ全体で合計4枚までです（現在${crimsonMoonCount}枚）。`);
     if(sentinelCount>4)errors.push(`守護者を持つカードはデッキ全体で合計4枚までです（現在${sentinelCount}枚）。`);
+    if(regalisCount>1)errors.push(`レガリスピースはデッキ全体で合計1枚までです（現在${regalisCount}枚）。`);
     if (restricted) for (const [a, b] of config.forbiddenPairs) {
       if (counts.has(compactName(a)) && counts.has(compactName(b))) errors.push(`${a}と${b}は同時に入れられません。`);
     }

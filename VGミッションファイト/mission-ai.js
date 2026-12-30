@@ -108,7 +108,7 @@ const MissionAI = (() => {
         if (!enemy.field[target] || enemy.locked.has(target)) continue;
         const rules = attackRules(battle,slot,target), defense = battle.power(enemy,target);
         const effectPower = attackPowerBonus(rules);
-        const drive = slot==='vanguard' || own.rearDrive;
+        const drive = battle.driveChecks(own,slot)>0;
         const canCall = rules.some(rule=>hasCallTargets(rule,own,battle,cards));
         for (const boost of support ? [true,false] : [false]) {
           const strength = power+effectPower+(boost?battle.power(own,support):0);

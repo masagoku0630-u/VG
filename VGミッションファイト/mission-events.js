@@ -16,6 +16,19 @@ const MissionSkillEvents = (() => {
     state.skillRide = null;
     return events;
   }
+  async function resolveDressSource(state,side,slot,index,id,skillEvent){
+    const owner=state[side],dress=owner.dressUnits?.[slot];
+    if(dress?.cards[index]===id&&!owner.locked.has(slot)){
+      await skillEvent('dressSource',{side,slot:'dress:'+slot+':'+index});
+    }
+  }
+  async function newDressSources(battle,side,slot,skillEvent){
+    const dress=battle.state[side].dressUnits?.[slot];
+    if(!dress?.newMaterials)return;
+    const materials=dress.newMaterials;
+    delete dress.newMaterials;
+    for(const item of materials)await resolveDressSource(battle.state,side,slot,item.index,item.id,skillEvent);
+  }
 
   async function dispatch(battle, rule, events, hooks){
     const {state}=battle;
@@ -39,21 +52,68 @@ const MissionSkillEvents = (() => {
         await skillEvent('enter',entry);
       }
       if(entry.replacedId)await skillEvent('replaced',{...entry,enteredId:entry.id});
-      await skillEvent('unitEntered',{side:entry.side,enteredId:entry.id,enteredSlot:entry.slot});
+      await skillEvent('unitEntered',{...entry,slot:undefined,enteredId:entry.id,enteredSlot:entry.slot});
+      await newDressSources(battle,entry.side,entry.slot,skillEvent);
+      const opposing=entry.side==='player'?'opponent':'player';
+      if(rear.includes(entry.slot)){
+        const context={side:opposing,enteredId:entry.id,enteredSlot:entry.slot,enterFrom:entry.enterFrom};
+        await skillEvent('enemyUnitEntered',context);
+        if(entry.enterFrom==='prison')await skillEvent('prisonReleased',context);
+      }
     }
     for(const event of events.powers)if(state[event.side].field[event.slot]===event.id)await skillEvent('powerRaised',event);
     for(const event of events.selections)if(state[event.side].field[event.slot]===event.id)await skillEvent(event.event||'algrSelected',event);
     for(const orderUse of events.orders)await skillEvent('orderUsed',{side:rule.side,orderUse});
     for(const transition of events.transitions){
+      if(transition.stride){
+        const {side}=transition;
+        await skillEvent('strided',{side});
+        await entryAbilities('vanguard');
+        await skillEvent('enter',{side,slot:'vanguard',enterFrom:'gDeck'});
+        await skillEvent('vanguardEntered',{side,enterFrom:'gDeck'});
+        continue;
+      }
+      if(transition.operate){
+        const index=transition.orderIndex;
+        if(state[transition.side].order[index]?.cardId===transition.id){
+          await skillEvent('operate',{side:transition.side,slot:'order:'+index,transition});
+        }
+        continue;
+      }
+      if(transition.soulBlastCount){
+        await skillEvent('soulBlasted',{side:transition.side,transition:{...transition,count:transition.soulBlastCount}});
+      }
+      if(transition.dressMaterial&&Number.isInteger(transition.dressIndex)){
+        await resolveDressSource(state,transition.side,transition.to,transition.dressIndex,transition.id,skillEvent);
+        continue;
+      }
+      if(transition.to==='arms'){
+        await skillEvent('equipped',{side:transition.side,armSide:transition.armSide,equippedId:transition.id});
+        continue;
+      }
       if(transition.stand){
         await skillEvent('unitStood',{side:transition.side,transition});
+        continue;
+      }
+      if(transition.rearLeavePower?.length)await skillEvent('rearLeft',{side:transition.side,transition});
+      if(transition.to==='order'&&state[transition.side].order[transition.orderIndex]?.cardId===transition.id){
+        await skillEvent('orderPlaced',{side:transition.side,slot:'order:'+transition.orderIndex});
         continue;
       }
       const pile=state[transition.side][transition.to];
       if(!Array.isArray(pile))continue;
       const index=pile[transition.index]===transition.id?transition.index:pile.lastIndexOf(transition.id);
+      if(transition.soulBlast){
+        if(index>=0)await skillEvent('soulBlastedCard',{side:transition.side,transition:{...transition,index}});
+        continue;
+      }
       if(index>=0&&transition.to==='drop')await skillEvent('retired',{side:transition.side,transition:{...transition,index}});
       if(index>=0&&transition.to==='soul')await skillEvent('soulPlaced',{side:transition.side,transition:{...transition,index}});
+      if(transition.to==='hand'&&rear.includes(transition.from)){
+        if(index>=0)await skillEvent('returnedToHand',{side:transition.side,transition:{...transition,index}});
+        await skillEvent('rearReturned',{side:transition.side,transition});
+      }
+      if(index>=0&&transition.to==='hand'&&transition.from==='deck'&&transition.reveal)await skillEvent('revealedToHand',{side:transition.side,transition:{...transition,index}});
       if(index>=0&&transition.to==='bind'){
         await skillEvent('bound',{side:transition.side,transition:{...transition,index}});
         if(rear.includes(transition.from))await skillEvent('rearBound',{side:transition.side,transition:{...transition,index}});
@@ -64,11 +124,15 @@ const MissionSkillEvents = (() => {
     }
     for(const discard of events.discards){
       const side=discard.side||rule.side,drop=state[side].drop;
-      const index=drop[discard.index]===discard.id?discard.index:drop.lastIndexOf(discard.id);
-      if(index>=0)await skillEvent(discard.from==='deck'?'deckDiscard':'handDiscard',{side,discard:{id:discard.id,index},slot:'drop:'+index});
+      let index=drop[discard.index]===discard.id?discard.index:drop.lastIndexOf(discard.id);
+      if(index>=0&&discard.strideDiscard){
+        await skillEvent('strideDiscard',{side,discard:{id:discard.id,index},slot:'drop:'+index});
+        index=drop[index]===discard.id?index:drop.lastIndexOf(discard.id);
+      }
+      if(index>=0)await skillEvent(discard.from==='deck'?'deckDiscard':discard.from==='order'?'orderDiscard':'handDiscard',{side,discard:{id:discard.id,index},slot:'drop:'+index});
       const currentDrop=state[side].drop;
       const remaining=currentDrop[index]===discard.id?index:currentDrop.lastIndexOf(discard.id);
-      if(remaining>=0&&discard.from!=='deck'&&side===state.turn)await skillEvent('otherDiscard',{side,discard:{id:discard.id,index:remaining}});
+      if(remaining>=0&&discard.from==='hand'&&side===state.turn)await skillEvent('otherDiscard',{side,discard:{id:discard.id,index:remaining}});
     }
   }
 
@@ -81,10 +145,10 @@ const MissionSkillEvents = (() => {
       const rule=await choose(candidates,event,ctx);
       if(!rule)break;
       const changed=await execute(rule);
-      if(!changed||['handDiscard','deckDiscard','retired','soulPlaced','bound','gaugePlaced'].includes(event)||!['drop','damage','soul','gauge'].includes(rule.sourceZone))seen.add(rule.slot+'|'+rule.kind+'|'+rule.text);
+      if(!changed||['handDiscard','deckDiscard','orderDiscard','strideDiscard','retired','soulPlaced','soulBlastedCard','bound','gaugePlaced'].includes(event)||!['drop','damage','soul','gauge'].includes(rule.sourceZone))seen.add(rule.slot+'|'+rule.kind+'|'+rule.text);
     }
     if(event==='battleEnd')battle.state[ctx.side].rasPending=false;
   }
-  return {consume,dispatch,resolve};
+  return {consume,dispatch,resolve,newDressSources};
 })();
 if(typeof module!=='undefined')module.exports=MissionSkillEvents;

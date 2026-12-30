@@ -177,6 +177,7 @@ const LearnFight = (() => {
   const entries = list => (list || []).map(e => ({ cardId: e.cardNumber, count: e.quantity ?? 1 }));
   function prepare(recipe, cards, format = LearnFormats.get('D')) {
     const ride = entries(recipe.rideDeck), main = entries(recipe.mainDeck);
+    const gDeck = entries(recipe.gDeck);
     const mainCount = main.reduce((total, entry) => total + entry.count, 0);
     if (format.useRideDeck) {
       const starter = ride.find(e => isStarter(cards.get(e.cardId)));
@@ -186,12 +187,12 @@ const LearnFight = (() => {
         const slots = VGDeckRules.rideLineSlots(cards.get(starter.cardId), recipe.nation);
         if (mainCount !== VGDeckRules.mainTarget(null, false) || rideCount !== slots.length) return null;
       }
-      return { field: { vanguard: starter.cardId }, remainingMain: main, remainingRide: ride.filter(e => e !== starter), ride };
+      return { field: { vanguard: starter.cardId }, remainingMain: main, remainingRide: ride.filter(e => e !== starter), ride, gDeck };
     }
     const starter = main.find(e => isStarter(cards.get(e.cardId)));
     if (!starter || mainCount < 8 || main.some(e => !cards.has(e.cardId))) return null;
     starter.count--;
-    return { field: { vanguard: starter.cardId }, remainingMain: main.filter(e => e.count > 0), remainingRide: [] };
+    return { field: { vanguard: starter.cardId }, remainingMain: main.filter(e => e.count > 0), remainingRide: [], gDeck };
   }
   function isStarter(card) {
     return String(card?.grade) === '0' && card.cardType === 'ノーマルユニット';
@@ -296,7 +297,7 @@ const LearnFight = (() => {
     }));
     list.scrollTop = 0;
   }
-  async function choose(decks, cards, format = LearnFormats.get('D')) {
+  async function choose(decks, cards, format = LearnFormats.get('D'), trials = []) {
     const setup = document.querySelector('#learn-setup'), player = document.querySelector('#learn-player'),
       enemy = document.querySelector('#learn-enemy');
     const ownStep = setup.querySelector('#learn-player-step'), opponentStep = setup.querySelector('#learn-opponent-step');
@@ -308,11 +309,12 @@ const LearnFight = (() => {
     const prepared = recipes.filter(r => LearnFormats.forRecipe(r) === format.label)
       .map(recipe => ({ recipe, board: prepare(recipe, cards, format) }))
       .filter(deck => deck.board);
-    const opponents = prepared;
-    if (customDecks) {
-      document.querySelector('#learn-player-label').textContent = '自分のデッキ';
-      document.querySelector('#learn-enemy-label').textContent = '相手のデッキ';
+    for (const trial of trials.filter(deck=>LearnFormats.get(deck.format).label===format.label)) {
+      prepared.push({recipe:{recipeId:trial.id,title:trial.name,character:trial.character || '構築済みデッキ',trial:true},board:trial.board});
     }
+    const opponents = prepared;
+    document.querySelector('#learn-player-label').textContent = '自分のデッキ';
+    document.querySelector('#learn-enemy-label').textContent = '相手のデッキ';
     const checkedDeck = list => list.querySelector('input:checked')?.value;
     function updateStep() {
       const pickingOpponent = !opponentStep.hidden;
@@ -323,8 +325,8 @@ const LearnFight = (() => {
       if (pickingOpponent ? checkedDeck(enemy) : checkedDeck(player)) status.textContent = '';
       else if (customDecks) status.textContent = `${format.label}で使える練習用デッキがありません。グレード0のノーマルユニットを含むデッキを登録してください。`;
       else status.textContent = pickingOpponent
-        ? '対戦相手に設定できる再現デッキがありません。'
-        : `${format.label}で使える再現デッキがありません。`;
+        ? '対戦相手に設定できるデッキがありません。'
+        : `${format.label}で使えるデッキがありません。`;
     }
     function showStep(pickingOpponent) {
       ownStep.hidden = pickingOpponent;
@@ -337,9 +339,10 @@ const LearnFight = (() => {
     }
     next.onclick = () => showStep(true);
     back.onclick = () => showStep(false);
-    showDeckChoices(player, prepared, recipe => customDecks ? recipe.title : recipe.character + ' ／ ' + recipe.title);
+    const trialLabel = recipe => '構築済み ／ ' + recipe.title;
+    showDeckChoices(player, prepared, recipe => recipe.trial ? trialLabel(recipe) : customDecks ? recipe.title : recipe.character + ' ／ ' + recipe.title);
     showOpponents(setup, opponentGroups(opponents, format), decks => {
-      showDeckChoices(enemy, decks, recipe => customDecks ? recipe.character + ' ／ ' + recipe.title : recipe.title);
+      showDeckChoices(enemy, decks, recipe => recipe.trial ? trialLabel(recipe) : customDecks ? recipe.character + ' ／ ' + recipe.title : recipe.title);
     });
     showStep(false);
     await new Promise(resolve => setup.addEventListener('close', resolve, { once: true }));

@@ -10,16 +10,17 @@ const asEntries = ids => ids.map(cardId => ({cardId, count:1}));
 
 function presentationMotions(motions) {
   const batches = new Map();
-  return motions.map(({side, id, from, to, index, pileIndex, orderIndex, stand, slot, summon, shuffle, reveal, faceDown, batch, deckPosition, reason}) => {
+  return motions.map(({side, id, from, to, index, pileIndex, orderIndex, stand, slot, summon, shuffle, reveal, faceDown, batch, deckPosition, reason,prisonSide,armSide,lock,sourceSide}) => {
     if (deckPosition) return {side, deckPosition};
     if (batch && !batches.has(batch)) batches.set(batch, batches.size + 1);
-    return {side, id, from, to, index, pileIndex, orderIndex, stand, slot, summon, shuffle, reveal, faceDown, batch:batches.get(batch),
+    return {side, id, from, to, index, pileIndex, orderIndex, stand, slot, summon, shuffle, reveal, faceDown, prisonSide,armSide,lock,sourceSide,batch:batches.get(batch),
       ...(reason === 'rule' && {reason})};
   });
 }
 
 // 能力の途中で待っても、部屋を処理するインスタンスに依存しない。
-const saveBattle = state => JSON.stringify(state, (_, value) => value instanceof Set ? {$set:[...value]} : value);
+const saveBattle = state => JSON.stringify(state, (_, value) =>
+  Object.prototype.toString.call(value)==='[object Set]' ? {$set:[...value]} : value);
 const restoreBattle = json => JSON.parse(json, (_, value) => value?.$set ? new Set(value.$set) : value);
 
 class BattleInput extends Error {
@@ -62,7 +63,9 @@ export function createOnlineAbilities(engine, catalog) {
       const {piles} = room.seats[index];
       battle.state[side].deck = piles.deck.map(card => card.id);
       battle.state[side].gDeck = piles.g.map(card => card.id);
-      battle.state[side].crest = piles.ride.find(card => cards.get(card.id)?.cardType === 'ライドデッキクレスト')?.id;
+      if (!battle.state[side].gospelRideStarter) {
+        battle.state[side].crest = piles.ride.find(card => cards.get(card.id)?.cardType === 'ライドデッキクレスト')?.id;
+      }
     }
     return saveBattle(battle.state);
   }
@@ -99,7 +102,7 @@ export function createOnlineAbilities(engine, catalog) {
     if (state.phase === 'ride') {
       for (const [zone, ids] of [['hand', hand], ['ride', who.rideDeck]]) {
         ids.forEach((id, index) => {
-          if (battle.canRide(id, zone === 'ride')) menu.cards.push({zone, index, type:'ride'});
+          if (battle.canRide(id, zone === 'ride',index)) menu.cards.push({zone, index, type:'ride'});
         });
       }
     } else if (state.phase === 'main') {
@@ -133,8 +136,8 @@ export function createOnlineAbilities(engine, catalog) {
     const players = battleSides.map(side => {
       const who = state[side];
       const piles = {
-        deck:who.deck.length, hand:pack('hand', who.hand), ride:pack('ride', who.rideDeck, () => ({down:true})),
-        g:pack('g', who.gDeck || [], () => ({down:true})), crest:pack('crest', who.crest ? [who.crest] : []),
+        deck:who.deck.length, hand:pack('hand', who.hand), ride:pack('ride', who.rideDeck, index => ({down:!who.rideDeckFaceUp?.has(index)})),
+      g:pack('g',who.gDeck||[],index=>({down:!who.gFaceUp?.has(index)})),crest:pack('crest',[who.crest,who.ahshaCrest].filter(Boolean)),
         guardian:pack('guardian', state.guarding?.side === side ? state.guarding.cards.map(card => card.id) : []),
         damage:pack('damage', who.damage, index => ({down:who.damageDown.has(index)})),
         drop:pack('drop', who.drop), bind:pack('bind', who.bind, index => ({down:who.bindDown.has(index)})),
@@ -151,9 +154,10 @@ export function createOnlineAbilities(engine, catalog) {
           friend:!who.locked.has(slot) && skills.isFriend(who, slot)
         })) : [];
       }
-      return {energy:who.energy, piles, markers:who.markers, infiniteMarkers:who.infiniteMarkers, gifts:who.gifts,
+      return {energy:who.energy, piles, markers:who.markers, infiniteMarkers:who.infiniteMarkers, gifts:who.gifts,prison:(who.prison||[]).map(({id})=>({id})),scout:who.scout,
+        arms:Object.fromEntries(Object.entries(who.arms||{}).map(([side,{id}])=>[side,{id}])),heart:who.heart?{id:who.heart.id}:null,ahshaCrest:who.ahshaCrest,
         ryujuMarkers:[...(who.ryujuMarkers || [])], ryujuMarkerArt:who.ryujuMarkerArt,
-        fusedUnits:who.fusedUnits, dressUnits:who.dressUnits};
+        fusedUnits:who.fusedUnits, dressUnits:Object.fromEntries(Object.entries(who.dressUnits||{}).map(([slot,{type,cards}])=>[slot,{type,cards}]))};
     });
     const active = state.activeAttacker;
     const defender = active && opposing(active.side);
@@ -286,12 +290,16 @@ export function createOnlineAbilities(engine, catalog) {
 
     async function skillEvent(event, ctx) {
       return Events.resolve(battle, event, ctx, async candidates => {
+        if(event==='strideStep'){
+          return (await choose(ctx.side,'超越するGユニットを選択',candidates.map(rule=>({id:rule.id,rule})),
+            {optional:true,skipLabel:'超越しない'}))?.rule;
+        }
         if (candidates.length === 1 || !(event === 'attack' || event === 'guardianEnter')) return candidates[0];
         return (await choose(ctx.side, '解決する能力を選択', candidates.map(rule => ({
           id:rule.id, label:rule.title, rule
         }))))?.rule;
       }, async rule => {
-        if (rule.optional) {
+        if (rule.optional && event !== 'strideStep') {
           const used = await choose(rule.side, cardName(rule.id) + 'の能力を使いますか？',
             [{id:rule.id, label:rule.title || '能力を使う'}], {optional:true, skipLabel:'使わない'});
           observe(rule.side, 'ability', Learning.abilityKey(rule, !!used));
@@ -439,6 +447,11 @@ export function createOnlineAbilities(engine, catalog) {
     }
 
     async function nextPhase(phase) {
+      if(phase==='main'&&state.phase==='ride'){
+        await skillEvent('strideStep',{side:state.turn});
+        if(state.result)return;
+      }
+      if(phase==='end')skills.endStride(state.turn);
       state.phase = phase;
       cue('phase', {phase, side:state.turn, turnNumber:state.turnNumber});
       if (phase === 'ride') {
@@ -499,12 +512,13 @@ export function createOnlineAbilities(engine, catalog) {
         const fromDeck = ride && zone === 'ride';
         const id = (fromDeck ? who.rideDeck : who.hand)[cardIndex];
         const target = ride ? 'vanguard' : slot;
-        requireValid(id && (ride ? ['ride', 'hand'].includes(zone) && battle.canRide(id, fromDeck) :
+        requireValid(id && (ride ? ['ride', 'hand'].includes(zone) && battle.canRide(id, fromDeck,cardIndex) :
           rearCircles.includes(target) && !who.locked.has(target) && battle.canCall(cardIndex)), 'このカードは配置できません。');
         const discard = fromDeck && !skills.rideDiscardFree(who, id) ? await choose(side, 'ライドコストとして捨てる手札',
           who.hand.map((id, index) => ({id, index, zone:'hand'})), {optional:true, skipLabel:'ライドをやめる'}) : null;
         if (fromDeck && !discard && !skills.rideDiscardFree(who, id)) return;
         const previous = who.field[target], dropIndex = who.drop.length;
+        const rearLeavePower = !ride && previous ? skills.rearLeavePower(who, target) : [];
         requireValid(ride ? battle.ride(cardIndex, fromDeck, discard?.index) : battle.call(cardIndex, target, dress), 'このカードは配置できません。');
         const dressed = !ride && dress !== undefined ? who.dressUnits[target] : null;
         const replaced = !ride && previous && !(dressed && dress.includes(target)) ? previous : null;
@@ -527,7 +541,8 @@ export function createOnlineAbilities(engine, catalog) {
           }
           await riddenAbilities(side);
         } else if (replaced) {
-          const transition = {side, id:replaced, index:dropIndex, from:target, to:'drop', reason:'rule'};
+          const transition = {side, id:replaced, index:dropIndex, from:target, to:'drop', reason:'rule',rearLeavePower};
+          if(rearLeavePower.length)await skillEvent('rearLeft',{side,transition});
           await skillEvent('retired', {side, transition});
           for (const owner of battleSides) await skillEvent('rearRetired', {side:owner, transition});
         }
@@ -535,6 +550,10 @@ export function createOnlineAbilities(engine, catalog) {
         await entryAbilities(target);
         await skillEvent('enter', ctx);
         await skillEvent('unitEntered', {...ctx, enteredId:who.field[target], enteredSlot:target});
+        if(!ride){
+          await Events.newDressSources(battle,side,target,skillEvent);
+          await skillEvent('enemyUnitEntered',{...ctx,side:opposing(side),enteredId:who.field[target],enteredSlot:target});
+        }
         if (ride) {
           await skillEvent('vanguardEntered', ctx);
           if (!state.result) await nextPhase('main');
@@ -548,6 +567,7 @@ export function createOnlineAbilities(engine, catalog) {
         requireValid(battle.setOrder(cardIndex), 'このオーダーはプレイできません。');
         if (extendedPresentation) cue('setOrder', {side, id, index:cardIndex, orderIndex:who.order.length - 1});
         note(cardName(id) + 'をプレイ');
+        await skillEvent('orderPlaced',{side,slot:'order:'+(who.order.length-1)});
         return skillEvent('orderUsed', {side, orderUse:{id, event:'setOrder'}});
       }
       if (type === 'ability') {

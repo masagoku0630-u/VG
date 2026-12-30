@@ -4,7 +4,6 @@ const FreeFightDecks = (() => {
   const sessionKey = 'vg.freeFight.npc.v2';
   const counted = cards => Object.entries(cards || {}).map(([cardNumber, quantity]) => ({cardNumber, quantity}));
   const entries = cards => Object.values(cards || {}).filter(Boolean).map(cardNumber => ({cardNumber, quantity:1}));
-  const expand = cards => cards.flatMap(({cardNumber, quantity = 1}) => Array(quantity).fill(cardNumber));
 
   function normalize(row, category, cards) {
     const editor = row.editorDeck || row;
@@ -25,26 +24,29 @@ const FreeFightDecks = (() => {
     if (!board) return null;
     return {
       id: category + ':' + (row.recipeId || row.id), category, format, board,
-      name: row.title || row.name, character: row.character,
-      g: expand(recipe.gDeck)
+      name: row.title || row.name, character: row.character
     };
   }
 
+  async function loadTrials(cards) {
+    const rows = await VGTemplateStore.load('trial');
+    return rows.filter(VGTemplateStore.isListedTrial).map(row=>normalize(row,'trial',cards)).filter(Boolean);
+  }
+
   async function load() {
-    const catalog = MissionData.cards();
+    const catalog = MissionData.cards().then(rows=>new Map(rows.map(card=>[card.cardId,card])));
     const sources = Promise.allSettled([
       VGRecipeStore.load(),
-      VGTemplateStore.load('trial').then(rows => rows.filter(VGTemplateStore.isListedTrial)),
+      catalog.then(loadTrials),
       VGDeckStore.load()
     ]);
-    const [rows, results] = await Promise.all([catalog, sources]);
-    const cards = new Map(rows.map(card => [card.cardId, card]));
+    const [cards, results] = await Promise.all([catalog, sources]);
     const decks = [], unavailable = [];
     Object.keys(categories).forEach((category, index) => {
       const result = results[index];
       if (result.status === 'rejected') unavailable.push(categories[category]);
       else for (const row of result.value) {
-        const deck = normalize(row, category, cards);
+        const deck = category==='trial' ? row : normalize(row, category, cards);
         if (deck) decks.push(deck);
       }
     });
@@ -55,9 +57,9 @@ const FreeFightDecks = (() => {
     const expandBoard = rows => rows.flatMap(row => Array(row.count).fill(row.cardId));
     return {
       name: deck.name, format: deck.format, starter: deck.board.field.vanguard,
-      main: expandBoard(deck.board.remainingMain), ride: expandBoard(deck.board.remainingRide), g: deck.g
+      main: expandBoard(deck.board.remainingMain), ride: expandBoard(deck.board.remainingRide), g: expandBoard(deck.board.gDeck || [])
     };
   }
 
-  return {formats, categories, sessionKey, load, onlineDeck};
+  return {formats, categories, sessionKey, load, loadTrials, onlineDeck};
 })();

@@ -107,7 +107,7 @@ const MissionTextCompiler = (() => {
     return !row || (row === 'backCenter' ? slot === row : slot.startsWith(row));
   }
   function matchesZone(zones, slot) {
-    const boardCircles = { vanguard: 'V', guardian: 'G', order: 'order', hand: 'hand', drop: 'drop', damage: 'damage', soul: 'soul',bind:'bind',gauge:'gauge', crest: 'crest' };
+    const boardCircles = { vanguard: 'V', guardian: 'G', order: 'order', hand: 'hand', drop: 'drop', damage: 'damage', soul: 'soul',bind:'bind',gauge:'gauge', crest: 'crest', dress:'dress', gDeck:'gDeck' };
     const circle = boardCircles[slot] || (/^(?:front|back)/u.test(slot) ? 'R' : null);
     return zones.some(zone => zone.circle === circle && matchesRow(zone.row, slot));
   }
@@ -732,6 +732,51 @@ const MissionTextCompiler = (() => {
     };
   }
   function compileNormalOrder(effect) {
+    const normalized=normalize(effect);
+    const arms=/^([左右])神装備[-–—―]「([^」]+)」/u.exec(normalized);
+    if(arms){
+      const payment=/【コスト】\[【カウンターブラスト】\((\d+)\)\]することでプレイできる/u.exec(normalize(blocks.split(effect)[0]));
+      return {arms:true,placePlayed:true,condition:{kind:'ownExact',name:arms[2]},steps:[
+        ...(payment?[{op:'cost',zone:'damage',count:+payment[1]}]:[]),{op:'equipPlayed'}
+      ]};
+    }
+    const regalis=/^【レガリスピース】\([^)]*\)/u.exec(normalized);
+    if(regalis){
+      const order=String(effect).replace(/^\s*【レガリスピース】[（(][^）)]*[）)]\s*/u,'');
+      if(order===effect)return null;
+      const program=compileNormalOrder(order);
+      return program&&{...program,regalis:true};
+    }
+    const orderText=normalize(blocks.split(effect)[0]);
+    if(orderText.startsWith('グレード3でペルソナライドを持つあなたのヴァンガードがいて')&&orderText.includes('ペルソナライドを発動させる'))return {
+      condition:{kind:'personaWithoutRide'},steps:[{op:'personaOrder'}]
+    };
+    if(orderText==='アタックされているあなたのユニットを1枚選び、そのバトル中、パワー+10000。')return {blitz:true,steps:[{op:'guardTargetPower',amount:10000}]};
+    if(orderText.startsWith('相手のヴァンガードが『トリプルドライブ』を持つなら')&&orderText.includes('ヒットされない。このカードを除外する'))return {
+      blitz:true,placePlayed:true,waiveHandCostOnTripleDrive:true,condition:{kind:'ownGrade',amount:3,compare:'以下'},
+      steps:[{op:'cost',zone:'hand',count:1},{op:'preventHit'},{op:'playedOrderTo',zone:'removed'}]
+    };
+    if(orderText.includes('このカードをバインドし、あなたのドロップからオーダーカードを2枚まで選び、手札に加える'))return {
+      bindPlayed:true,steps:[{op:'cost',zone:'damage',count:1},{op:'bindPlayedOrder'},{op:'selectCards',sources:['drop'],filter:{type:'order'},count:2,optional:true,to:'hand'}]
+    };
+    if(orderText.includes('ドロップとバインドゾーンのオーダーカード合計1種類につき、そのバトル中、パワー+5000'))return {
+      blitz:true,steps:[{op:'cost',zone:'soul',count:1},{op:'draw',count:1},{op:'orderVarietyGuard'}]
+    };
+    if(orderText.includes('パワー+20000。あなたはこのターンにブリッツオーダーを追加で1回プレイできる'))return {
+      blitz:true,steps:[{op:'cost',zone:'energy',count:2},{op:'guardTargetPower',amount:20000},{op:'extraBlitz'}]
+    };
+    if(orderText.startsWith('このカードはドロップからでもプレイでき')&&orderText.includes('公開したカードがあなたのヴァンガードのグレード以下のユニットカードなら')&&orderText.includes('このユニットが(R)から離れた時'))return {
+      fromDrop:true,bindPlayed:true,divineCbWaiver:true,steps:[{op:'cost',zone:'damage',count:1},{op:'bindPlayedOrder'},{op:'draw',count:1},{op:'highFiveCall'}]
+    };
+    if(orderText.startsWith('あなたのヴァンガードが「ナナクリル」を含むならプレイできる')&&orderText.includes('あなたの世界が真宵楽園なら、そのターン中、このユニットのクリティカル+1'))return {
+      condition:{kind:'ownVanguard',name:'ナナクリル',min:0},steps:[{op:'paradiseOrder'}]
+    };
+    if(orderText.includes('グレード1以下のあなたのリアガード1枚につき、そのターン中、パワー+5000'))return {
+      steps:[{op:'smallRearOrder'}]
+    };
+    if(orderText.startsWith('このカードをソウルに置き、1枚引き、あなたの手札から1枚選び')&&orderText.includes('そのコールされたユニットに'))return {
+      placePlayed:true,steps:[{op:'playedOrderTo',zone:'soul'},{op:'draw',count:1},{op:'knightOrderCall'}]
+    };
     if(normalize(effect).includes('あなたのヴァンガードを1枚選び、そのターン中')&&normalize(effect).includes('「幻真獣」を含むあなたのリアガードすべてのパワー+5000し、このターンにあなたのカードの能力で登場した'))return {steps:[{op:'cost',zone:'damage',count:1},{op:'vaizGoldAura'}]};
     if(normalize(effect).includes('相手のリアガードを1枚選び、退却させ')&&normalize(effect).includes('そのユニットが元々持つ【自】能力のコストは【カウンターブラスト】(1)減る'))return {condition:{kind:'ownVanguard',name:'ヴェイズルーグ',min:3},steps:[{op:'removeRear',count:1,to:'drop'},{op:'vaizCostGrant'}]};
     if(normalize(effect).includes('このカードはドロップからでもプレイでき、あなたのヴァンガードが「ヴェイズルーグ」を含み')&&normalize(effect).includes('「幻真獣」を含むあなたのリアガードすべてのパワー+5000'))return {fromDrop:true,bindPlayed:true,condition:{kind:'all',conditions:[{kind:'ownVanguard',name:'ヴェイズルーグ',min:0},{kind:'enemyGrade',min:3}]},steps:[{op:'bindPlayedOrder'},{op:'vaizWingAura'}]};
@@ -750,6 +795,11 @@ const MissionTextCompiler = (() => {
     if(normalize(effect).includes('あなたのヴァンガードが「リシアフェール」を含むなら')&&normalize(effect).includes('【エネルギーチャージ】(2)し、あなたのヴァンガードを1枚選び、そのターン中、『【永】【(V)】:あなたの前列のユニットすべてのパワー+5000。』を与える'))return {condition:{kind:'ownVanguard',name:'リシアフェール',min:0},steps:[{op:'cost',zone:'damage',count:1},{op:'ec',count:2},{op:'grantedFrontPower'}]};
     if(normalize(effect).includes('あなたのヴァンガードが「オールデン」を含み【ディヴァインスキル】を持つならプレイできる!')&&normalize(effect).includes('あなたの手札から1枚まで選び、(R)にコールする。』を与える'))return {condition:{kind:'ownNamedDivine',name:'オールデン'},steps:[{op:'aldenGrant'}]};
     if(normalize(effect).includes('あなたのドロップからそれぞれ別名のグレード2以上のユニットカードを2枚まで選び、(G)にコールし、あなたのユニットを1枚選び、そのバトル中、パワー+10000。'))return {blitz:true,steps:[{op:'meteorGuard'},{op:'unitPower',amount:10000,duration:'battle'}]};
+    if (normalize(effect).startsWith('あなたのヴァンガードが〈ヒュドラグルム〉ならプレイできる!')
+      && normalize(effect).includes('龍樹マーカーのないあなたの(R)を1つ選び、龍樹マーカーを1つ置き、アタックされているあなたのユニットを1枚選び')) {
+      return {blitz:true,condition:{kind:'ownVanguardRace',race:'ヒュドラグルム'},
+        steps:[{op:'placeRyujuMarker',unmarked:true},{op:'ryujuBlitzPower'}]};
+    }
     const first=normalize(blocks.split(effect)[0]);
     if(first.includes('あなたのヴァンガードが〈幻影〉ならプレイできる!')&&first.includes('公開したカードが赫月カードなら、手札に加える'))return {condition:{kind:'ownVanguardRace',race:'幻影'},steps:[{op:'hekkoOrder'}]};
     if(first.includes('「LettiaMateS」を含むなら')&&first.includes('赫月オーダー以外のオーダーをプレイできない'))return {fromDrop:true,fromDropCondition:{kind:'ownVanguard',name:'マグノリア',min:3},condition:{kind:'ownVanguard',name:'LettiaMateS',min:0},bindPlayed:true,steps:[{op:'cost',zone:'soul',count:1},{op:'matesOrder'}]};
@@ -782,6 +832,1098 @@ const MissionTextCompiler = (() => {
     });
     const cost = (zone, count) => ({ op: 'cost', zone, count });
     const action = (event, scope, op, steps = [], options = {}) => rule(event, scope, op, { ...options, steps: [...steps, { op }] });
+    const vg=(name,min=3)=>({kind:'ownVanguard',name,min});
+    const buff=(power,duration='turn')=>({op:'stats',power,duration});
+    const magnoliaOrLianorn={kind:'any',conditions:[vg('マグノリア'),vg('リアノーン')]};
+    const plant=(count=1,optional=false)=>({op:'externalCall',name:'プラント',count,optional});
+    const paradise={kind:'paradise'};
+    const desire={kind:'zoneNameCount',zone:'soul',name:'デザイアデビル',min:3};
+    const prison=min=>({kind:'prisonCount',min});
+    const imprison={op:'imprison',zone:'drop',count:1};
+    const music=min=>({kind:'orderSubtypeCount',name:'楽装',min});
+    const shadow=(count=1,optional=false,row=null)=>({op:'externalCall',name:'夜影兵',count,optional,row});
+    const youth=vg('ユースベルク');
+    const cross={kind:'dress',type:'crossOverDress'};
+    const equip=min=>({kind:'armsCount',min});
+    const bav=vg('バヴサーガラ');
+    const product={kind:'orderSubtypeCount',name:'プロダクト',min:1};
+    const divineVel={kind:'ownNamedDivine',name:'ヴェルストラ'};
+    const base=min=>({kind:'orderSubtypeCount',name:'基地',min});
+    const hero=vg('英勇',0);
+    const unplacedBase={kind:'noBasePlaced'};
+    const ahsha=vg('アーシャ');
+    const ahshaCrest={kind:'ahshaCrest'};
+    const cloneBattle={kind:'all',conditions:[ahsha,{kind:'cloneBattleAllowed'}]};
+    if(has('「春待ちの乙女 オズ」からライドして登場した時')&&has('「ラナンキュラスの花乙女 アーシャ」のクレストを得る'))return [
+      action('enter',['V'],'ahshaCrest',[{op:'draw',count:1}],{rideFrom:'春待ちの乙女 オズ',forced:true})
+    ];
+    if(has('「アーシャ」を含むグレード3にライドされた時、このカードを(R)にコールしてよい')&&has('ソウルチャージ'))return [
+      rule('ridden',['V'],'keraCall',{rideTo:{name:'アーシャ',nameMode:'contains',grade:3,gradeMode:'exact'},steps:[
+        {op:'callRiddenSelf'},{op:'ifMoved',steps:[{op:'sc',count:1}]}
+      ]})
+    ];
+    if(has('次にそのユニットの能力のコストで払う【カウンターブラスト】は(1)減る')&&has('この能力は同名カードを含めて各ターン1回まで'))return [
+      rule('enter',['R'],'keraDiscount',{condition:vg('アーシャ',0),sharedOnce:true,forced:true})
+    ];
+    if(has('このユニットは相手のカードの効果で選べない。さらにあなたの同名のリアガードが2枚以上いるなら、このユニットは『ブースト』を得る'))return [
+      rule('continuous',['R'],'keraProtect')
+    ];
+    if(has('【Gブレイク】(3)')&&has('このユニットがアタックした時、そのバトル中、このユニットのパワー+10000'))return [
+      rule('attack',['R'],'keraGb',{forced:true,condition:{kind:'generationBreak',min:3},steps:[buff(10000,'battle')]})
+    ];
+    if(has('あなたのユニットすべてに')&&has('他のこのユニットと同名のユニットがいるなら、このユニットのパワー+5000'))return [
+      rule('continuous',['V'],'ahshaDuplicate')
+    ];
+    if(has('あなたのGユニットが【超越】した時')&&has('その山札をシャッフルし、そのターン中、この効果でコールされたユニットのパワー+2000'))return [
+      rule('strided',['V'],'ahshaOnStride',{heartSource:true,steps:[cost('damage',1),{op:'cloneFromDeck',count:1,bonus:2000}]})
+    ];
+    if(has('あなたの表のGゾーンが2枚以上で、このバトルフェイズにあなたのリアガードの能力でユニットをコールしていないなら')&&has('このユニットと別名のあなたのリアガードを1枚選び'))return [
+      ...(has('そのバトル中、このユニットのパワー+5000。さらに')?[rule('attack',['R'],'frilledPower',{condition:ahsha,forced:true,steps:[buff(5000,'battle')]})]:[]),
+      rule('battleEnd',['R'],'ahshaRearClone',{condition:cloneBattle,steps:[cost('damage',1),{op:'cloneFromDeck',count:1,otherName:true}]})
+    ];
+    if(body==='【自】:このカードが【超越】のコストを払う際に手札から捨てられた時、1枚引く。')return [
+      rule('strideDiscard',['drop'],'frilledDraw',{forced:true,steps:[{op:'draw',count:1}]})
+    ];
+    if(has('バトルフェイズ以外にこのユニットが(R)に登場した時')&&has('あなたのドロップから〈バイオロイド〉を1枚選び')&&has('【エネルギーブラスト】(3)』でも払える'))return [
+      rule('enter',['R'],'reisaCall',{phaseOnly:'notBattle',condition:ahshaCrest})
+    ];
+    if(has('このターンにこのユニットが山札から登場しているなら、+5000ではなく+10000'))return [
+      rule('attack',['R'],'reisaPower',{condition:ahsha,forced:true})
+    ];
+    if(has('「ラナンキュラスの花乙女 アーシャ」のクレストを持つなら')&&has('【カウンターブラスト】(1)か【ソウルブラスト】(2)'))return [
+      rule('enter',['R'],'gladiolusDraw',{condition:ahshaCrest,steps:[{op:'chooseCost',options:[cost('damage',1),cost('soul',2)]},{op:'draw',count:1}]})
+    ];
+    if(has('このユニットのシールド+5000。さらにあなたの表のGゾーンが2枚以上なら、パワー+5000'))return [
+      rule('continuous',['G'],'gladiolusShield',{condition:ahshaCrest,steps:[{op:'continuousStats',turn:'both',stat:'シールド',amount:5000}]}),
+      rule('continuous',['R'],'gladiolusPower',{condition:{kind:'all',conditions:[ahshaCrest,{kind:'gFaceUp',min:2}]},steps:[{op:'continuousStats',turn:'both',stat:'パワー',amount:5000}]})
+    ];
+    if(has('あなたが【超越】のコストを払う際、このカードをグレード3として捨ててよい'))return [
+      rule('restriction',[],'strideGrade3')
+    ];
+    if(has('あなたが「ラナンキュラスの花乙女 アーシャ」のクレストを持つなら')&&has('あなたの、山札かドロップから「アーシャ」を含むグレード3を1枚まで探し'))return [
+      rule('main',['hand'],'padminiSearch',{condition:ahshaCrest,steps:[{op:'sourceCost',to:'drop'},{op:'selectCards',sources:['deck','drop'],filter:{nameIncludes:'アーシャ',grade:3},count:1,optional:true,to:'hand',reveal:true,shuffle:true}]})
+    ];
+    if(has('あなたが「ラナンキュラスの花乙女 アーシャ」のクレストを持ち、このカードと同名のあなたのリアガードがいないなら'))return [
+      rule('vanguardEntered',['drop'],'pleasantCall',{phaseOnly:'ride',ownTurn:true,condition:{kind:'all',conditions:[{kind:'ownGrade',amount:3,compare:'以上'},ahshaCrest,{kind:'noSameRear'}]},
+        steps:[cost('energy',3),{op:'callRiddenSelf'},buff(2000)]})
+    ];
+    if(has('「ラナンキュラスの花乙女 アーシャ」のクレストを持つなら、このユニットは『インターセプト』を得て、後列からでもインターセプトできる'))return [
+      rule('continuous',['R'],'pleasantIntercept',{condition:ahshaCrest,steps:[{op:'grantKeyword',keyword:'インターセプト',rearIntercept:true,turn:'both'}]}),
+      rule('continuous',['G'],'pleasantShield',{condition:{kind:'all',conditions:[ahshaCrest,{kind:'ownGrade',amount:3,compare:'以上'}]},steps:[{op:'continuousStats',turn:'both',stat:'シールド',amount:5000}]})
+    ];
+    if(has('守護者を持たないノーマルユニットをブーストした時')&&has('ブーストされているユニットと同名を1枚ドロップから山札の下に置く'))return [
+      rule('boost',['R'],'piaBoost',{condition:{kind:'all',conditions:[ahshaCrest,{kind:'normalBoostTarget'}]},steps:[
+        {op:'piaBottom'},buff(5000,'battle'),{op:'atBattleEnd',steps:[{op:'selfCost',to:'soul'},{op:'draw',count:1}]}
+      ]})
+    ];
+    if(body.startsWith('【超越】-ストライドステップ-')&&has('裏のこのカードを(V)に【超越】する'))return [
+      rule('strideStep',['gDeck'],'stride',{steps:[{op:'stride',named:has('「アーシャ」を含むグレード3')?'アーシャ':null}]})
+    ];
+    if(has('【Gブレイク】(2):あなたの同名のリアガードが2枚以上いるなら、あなたの前列のユニットすべてのパワー+5000'))return [
+      rule('continuous',['V'],'ahshaGFront')
+    ];
+    if(has('【Gブレイク】(2):このユニットがアタックした時')&&has('それらと同名をそれぞれ1枚まで探し'))return [
+      rule('attack',['V'],'ahshaGClone',{condition:{kind:'generationBreak',min:2},steps:[cost('damage',1),{op:'cloneFromDeck',count:2}]})
+    ];
+    if(has('Gゾーンから1枚表にする')&&has('それと同名を1枚まで探し、(R)にコールし、そのターン中、パワー+5000'))return [
+      rule('attack',['V'],'arboreaClone',{steps:[cost('damage',1),{op:'flipGCost'},{op:'cloneFromDeck',count:1,bonus:5000}]})
+    ];
+    if(body==='【永】:あなたは【超越】でき、「アーシャ」を含まないグレード3以上にライドできない。')return [
+      rule('restriction',[],'ahshaCrestRide')
+    ];
+    if(body==='【永】:「アーシャ」を含むあなたのグレード3の元々のパワーは13000になる。')return [
+      rule('continuous',['crest'],'ahshaCrestBase')
+    ];
+    if(has('あなたの表のGゾーン1枚につき、あなたの前列のユニットすべてのパワー+5000'))return [
+      rule('continuous',['crest'],'ahshaCrestFront')
+    ];
+    if(has('守護者を持たないノーマルユニットを2枚以上、3枚まで、望む枚数山札の下に望む順で置く')&&has('1枚引く'))return [
+      rule('main',['crest'],'ahshaCrestDraw',{once:true,condition:{kind:'ownGrade',amount:3,compare:'以上'},steps:[{op:'crestBottomCost'},{op:'draw',count:1}]})
+    ];
+    if(body==='【自】:このユニットが(V)に登場した時、あなたの山札から基地カードを1枚まで探し、公開して手札に加え、山札をシャッフルする。')return [
+      rule('enter',['V'],'percySearch',{forced:true,steps:[{op:'selectCards',sources:['deck'],filter:{subtype:'基地'},count:1,optional:true,to:'hand',reveal:true,shuffle:true}]})
+    ];
+    if(has('このユニットが「英勇」を含むユニットをブーストしたバトル中、このユニットのパワー+5000'))return [
+      rule('continuous',['R'],'percyBoost',{condition:{kind:'boostingHero'},steps:[{op:'continuousStats',turn:'both',stat:'パワー',amount:5000}]})
+    ];
+    if(has('ライドデッキから「英勇」を含むグレード3を1枚公開する')&&has('基地カードと「英勇」を含むカードをそれぞれ1枚まで探し'))return [
+      action('main',['V'],'elkisScout',[cost('hand',1),{op:'revealRideCost',nameIncludes:'英勇',grade:3}],{once:true})
+    ];
+    if(has('あなたのソウルにこのユニットと別名の「英勇」を含むグレード3があるなら、このユニットのパワー+5000'))return [
+      rule('continuous',['V'],'clotzPower',{condition:{kind:'heroSoul'},steps:[{op:'continuousStats',turn:'あなた',stat:'パワー',amount:5000}]})
+    ];
+    if(has('「英勇」を含むリアガードを2枚ソウルに置く')&&has('この効果でスカウトされたカードを1枚選び、【レスト】でライドする'))return [
+      action('battleEnd',['V'],'clotzRide',[cost('damage',1),{op:'heroRearSoul'}])
+    ];
+    if(has('あなたの前列の「英勇」を含むリアガードすべてのパワー+5000'))return [
+      rule('continuous',['V'],'dianosAura')
+    ];
+    if(has('あなたのオーダーゾーンに基地があるなら')&&has('このユニットのパワー+15000し、あなたのオーダーゾーンに基地が3枚以上なら'))return [
+      rule('attack',['V'],'dianosAttack',{condition:base(1),steps:[
+        cost('damage',1),buff(15000,'battle'),{op:'if',condition:base(3),steps:[{op:'stats',critical:1,duration:'battle'}]}
+      ]})
+    ];
+    if(body==='【自】:このユニットがオーダーゾーンから、(R)か(G)に登場した時、【コスト】[【ソウルブラスト】(2)]することで、1枚引く。')return [
+      ...[['enter','R'],['guardianEnter','G']].map(([event,circle])=>rule(event,[circle],'niihiaDraw',{enterFrom:'order',steps:[cost('soul',2),{op:'draw',count:1}]}))
+    ];
+    if(has('あなたのオーダーゾーンに基地が2枚以上なら、このユニットのパワー+5000'))return [
+      rule('continuous',['R'],'basePower',{condition:base(2),steps:[{op:'continuousStats',turn:has('あなたのターン中')?'あなた':'both',stat:'パワー',amount:5000,...(has('3枚以上なら、さらに')?{adjustment:{condition:base(3),amount:5000}}:{})}]})
+    ];
+    if(body==='【永】【(G)】:あなたのオーダーゾーンに基地があるなら、このユニットのシールド+5000。')return [
+      rule('continuous',['G'],'niihiaShield',{condition:base(1),steps:[{op:'continuousStats',turn:'both',stat:'シールド',amount:5000}]})
+    ];
+    if(has('手札から「英勇」を含むカードを1枚、あなたの基地にスカウトする')&&has('山札かドロップから基地カードを1枚まで探し'))return [
+      rule('enter',['R'],'levinBase',{condition:{kind:'all',conditions:[hero,base(1),unplacedBase]},steps:[
+        {op:'scoutHandCost'},{op:'placeOrder',sources:['deck','drop'],subtype:'基地',count:1,optional:true}
+      ]})
+    ];
+    if(has('このユニットがグレード3以上にアタックした時、あなたのオーダーゾーンの基地1種類につき'))return [
+      rule('attack',['R'],'levinPower',{forced:true,targetMinGrade:3})
+    ];
+    if(has('「英勇」を含むあなたのヴァンガードがいて、このターンにあなたのオーダーゾーンに基地が置かれていないなら')&&has('山札から基地カードを1枚まで探し'))return [
+      rule('enter',['R'],'amasBase',{condition:{kind:'all',conditions:[hero,unplacedBase]},steps:[
+        cost('soul',1),cost('hand',1),{op:'placeOrder',sources:['deck'],subtype:'基地',count:1,optional:true}
+      ]})
+    ];
+    if(has('オーダーゾーンに基地が3枚以上なら')&&has('このユニットを退却させる]ことで、スカウトされているあなたのカードを1枚選び'))return [
+      rule('battleEnd',['R'],'amasCall',{condition:{kind:'all',conditions:[hero,base(3)]},steps:[cost('damage',1),{op:'selfCost',to:'drop'},{op:'callScout'}]})
+    ];
+    if(has('このユニットがブーストした時、あなたのオーダーゾーンに基地があるなら、そのバトル中、このユニットのパワー+2000'))return [
+      rule('boost',['R'],'bidachBoost',{condition:base(1),forced:true,steps:[buff(2000,'battle'),
+        {op:'atBattleEnd',steps:[{op:'selfCost',to:'soul'},{op:'cc',count:1}]}
+      ]})
+    ];
+    if(has('オーダーゾーンの基地を1枚【レスト】させる')&&has('ヴァンガードのグレード以下の、スカウトされているあなたのカード'))return [
+      rule('main',['R'],'senderCall',{once:true,condition:hero,steps:[cost('energy',3),{op:'restBaseCost'},{op:'callScout',ownGrade:true}]})
+    ];
+    if(has('「英勇」を含むグレード3のあなたのヴァンガードがアタックしたバトル終了時')&&has('それらの位置を入れ替える'))return [
+      action('vanguardBattleEnd',['R'],'forierSwap',[cost('soul',1)],{condition:{kind:'all',conditions:[{kind:'ownVanguard',name:'英勇',min:3},{kind:'ownGrade',amount:3,compare:'exact'},{kind:'centerBack'}]}})
+    ];
+    if(has('山札を上から7枚見て、「英勇」を含むカードを3枚まで選び')&&has('2枚まであなたの基地にスカウトし'))return [
+      rule('orderPlaced',['order'],'aegisScout',{forced:true})
+    ];
+    if(has('このカードを【レスト】させ、手札から1枚捨てる')&&has('ヴァンガードのグレード以下の、スカウトされているあなたのカード'))return [
+      rule('main',['order'],'aegisCall',{steps:[{op:'restOrder'},cost('hand',1),{op:'callScout',ownGrade:true}]})
+    ];
+    if(has('あなたのユニットがアタックされた時')&&has('スカウトされているあなたのカードを1枚選び、(G)にコールする'))return [
+      rule('attacked',['order'],'aegisGuard',{steps:[cost('soul',1),{op:'restOrder'},{op:'callScout',guardian:true}]})
+    ];
+    if(has('このカードを【レスト】させ')&&has('あなたのオーダーゾーンに同名のカードがない「英勇」を含むカードを1枚選び、あなたの基地にスカウト'))return [
+      action('main',['order'],'aiasScout',[{op:'restOrder'}],{once:true})
+    ];
+    if(has('あなたのオーダーゾーンに基地が4枚以上なら')&&has('次にそのユニットの能力のコストで払う【カウンターブラスト】は(1)減る'))return [
+      rule('main',['order'],'aiasRecover',{condition:base(4),steps:[
+        {op:'readyOrderSoulCost'},{op:'selectCards',sources:['drop'],filter:{nameIncludes:'英勇',type:'normal',maxGrade:2},count:1,to:'hand'},
+        {op:'aiasDiscount'}
+      ]})
+    ];
+    if(has('「ブリッツ主任研究員 ユーバ」にライドされた時')&&has('相手のヴァンガードのグレード以下のプロダクトカード'))return [
+      action('ridden',['V'],'strazaSearch',[cost('soul',1)],{rideTo:{name:'ブリッツ主任研究員 ユーバ',nameMode:'exact',grade:null}})
+    ];
+    if(has('あなたのオーダーゾーンからプロダクトを1枚選び、稼働させる')&&has('このユニットがヴァンガードにアタックした時、【コスト】[【エネルギーブラスト】(3)'))return [
+      action('attack',['V'],'operateOne',[cost('energy',3)],{targetV:true,condition:product})
+    ];
+    if(has('「ヴェルストラ」を含み【ディヴァインスキル】を持つユニットにライドされた時')&&has('あなたのオーダーゾーンに同名がない、それぞれ別名のプロダクトカード'))return [
+      rule('ridden',['V'],'yubaSearch',{condition:{kind:'all',conditions:[product,divineVel]},steps:[
+        cost('soul',1),cost('hand',1),{op:'selectCards',sources:['deck'],filter:{subtype:'プロダクト',notInOrder:true},count:2,distinctName:true,optional:true,to:'hand',reveal:true,shuffle:true}
+      ]})
+    ];
+    if(has('【エネルギーブラスト】(2)]することで、あなたのオーダーゾーンからプロダクトを1枚選び、稼働させ、そのバトル中、このユニットのパワー+10000'))return [
+      rule('attack',['V'],'velstraArms',{targetV:true,condition:product,steps:[cost('energy',2),{op:'operateOne'},buff(10000,'battle')]})
+    ];
+    if(body.startsWith('【ディヴァインスキル】-')&&has('それぞれ別名のプロダクトカードを2枚まで選び、オーダーゾーンに置く'))return [
+      rule('main',['V'],'velstraDivine',{divine:true,steps:[
+        cost('damage',1),{op:'placeOrder',sources:['hand'],subtype:'プロダクト',count:2,distinctNames:true,optional:true},{op:'operateIfTwo'}
+      ]})
+    ];
+    if(has('あなたの山札から、あなたのヴァンガードと同名か、プロダクトカードを1枚まで探し')&&has('あなたの手札からプロダクトカードを1枚まで選び、オーダーゾーンに置く'))return [
+      action('enter',['R'],'freiheitFind',[cost('damage',1),cost('hand',1)],{condition:{kind:'hasSetOrder'}})
+    ];
+    if(has('「ヴェルストラ」を含むあなたのヴァンガードがいるなら、【コスト】[【ソウルブラスト】(2)]')&&has('オーダーゾーンからプロダクトを1枚選び、稼働させる'))return [
+      action('attack',['R'],'operateOne',[cost('soul',2)],{targetV:true,condition:{kind:'all',conditions:[vg('ヴェルストラ',0),product]}})
+    ];
+    if(has('プロダクトカードと、このユニットと別名の「ブリッツ」を含むユニットカードをそれぞれ1枚まで選び'))return [
+      action('enter',['R'],'heldenSearch',[cost('damage',1)])
+    ];
+    if(has('あなたのドロップからプロダクトカードを1枚選び、オーダーゾーンに置く')&&has('そのターン中、あなたはオーダーをプレイできない'))return [
+      rule('main',['R'],'heldenPlace',{once:true,condition:{kind:'all',conditions:[divineVel,{kind:'orderPlayed',negate:true}]},steps:[
+        cost('hand',1),{op:'placeOrder',sources:['drop'],subtype:'プロダクト',count:1},{op:'denyOrderTurn'}
+      ]})
+    ];
+    if(has('あなたのヴァンガードが「ブリッツ」を含むなら、あなたのドロップからセットオーダーを1枚まで選び、山札の下かソウルに置く'))return [
+      rule('enter',['R'],'valnestRecycle',{condition:vg('ブリッツ',0),forced:true})
+    ];
+    if(has('「ヴェルストラ」を含み【ディヴァインスキル】を持つあなたのヴァンガードがアタックした時')&&has('このユニットを退却させる]ことで、あなたのオーダーゾーンからプロダクトを1枚選び、稼働させる'))return [
+      action('unitAttack',['R'],'operateOne',[cost('soul',1),{op:'selfCost',to:'drop'}],{attackTarget:{ownVanguard:true,name:'ヴェルストラ',minGrade:0},condition:{kind:'all',conditions:[divineVel,product]}})
+    ];
+    if(has('あなたのヴァンガードが「ブリッツ」を含むなら、このカードをソウルに置いてよい')&&has('【カウンターチャージ】(1)か【エネルギーチャージ】(2)'))return [
+      rule('handDiscard',['drop'],'astilCharge',{ownTurn:true,condition:vg('ブリッツ',0)})
+    ];
+    if(has('あなたの、ライドフェイズかメインフェイズにこのカードが手札から捨てられた時')&&has('「ヴェルストラ」を含むグレード3以上なら、このカードを(R)にコールしてよい'))return [
+      rule('handDiscard',['drop'],'fenrittaCall',{ownTurn:true,condition:{kind:'all',conditions:[vg('ヴェルストラ'),{kind:'rideOrMain'}]},steps:[{op:'callRiddenSelf'}]})
+    ];
+    if(has('相手のヴァンガードのグレード以下のプロダクトを1枚選び、稼働させ')&&has('元々持つ稼働能力のコストは【カウンターブラスト】(1)減る'))return [
+      rule('main',['R'],'fenrittaOperate',{condition:{kind:'all',conditions:[vg('ヴェルストラ'),product]},once:true,steps:[cost('energy',4),{op:'operateOne',enemyGrade:true,discount:true}]})
+    ];
+    if(body==='【永】:このカードはプレイできない。')return [
+      rule('restriction',[],'orderNoPlay')
+    ];
+    if(body.startsWith('稼働')&&has('パワー23000/クリティカル1のノーマルユニットとして'))return [
+      rule('operate',['order'],'maximOperate',{forced:true})
+    ];
+    if(has('このカードがあなたのオーダーゾーンに置かれた時、あなたのヴァンガードが「ヴェルストラ」を含むグレード3以上なら、1枚引き、【エネルギーチャージ】(3)'))return [
+      rule('orderPlaced',['order'],'euryantheCharge',{forced:true,condition:vg('ヴェルストラ'),steps:[{op:'draw',count:1},{op:'ec',count:3}]})
+    ];
+    if(body.startsWith('稼働')&&has('このターンにこのカードがあなたのオーダーゾーンに置かれていないなら')&&has('相手のダメージゾーンが4枚以下なら、1ダメージ'))return [
+      rule('operate',['order'],'euryantheOperate',{phaseOnly:'battle',forced:true})
+    ];
+    if(has('このカードがオーダーゾーンに置かれた時、「ブリッツ」を含むあなたのヴァンガードがいるなら、1枚引き、【ソウルチャージ】(1)'))return [
+      rule('orderPlaced',['order'],'rubezahlDraw',{forced:true,condition:vg('ブリッツ',0),steps:[{op:'draw',count:1},{op:'sc',count:1}]})
+    ];
+    if(body.startsWith('稼働')&&has('あなたのメインフェイズなら、あなたの山札を上から5枚見て')&&has('あなたのバトルフェイズなら、1枚引く'))return [
+      rule('operate',['order'],'rubezahlOperate',{forced:true})
+    ];
+    if(has('このカードが、手札かオーダーゾーンからドロップに置かれた時、このカードをオーダーゾーンかソウルに置く'))return [
+      ...['handDiscard','orderDiscard'].map(event=>rule(event,['drop'],'eingartenRecover',{ownTurn:true,forced:true}))
+    ];
+    if(body.startsWith('稼働')&&has('パワー10000/クリティカル1で『ブースト』を持つノーマルユニットとして'))return [
+      rule('operate',['order'],'eingartenCall',{forced:true})
+    ];
+    if(body==='【永】【(V)】:このユニットは「封焔の巫女 バヴサーガラ」としても扱う。')return [
+      rule('restriction',[],'bavsargraAlias')
+    ];
+    if(has('「封焔竜 アーヒンサ・スウル」からライドして登場した時')&&has('封焔の盾 ボウダナート')&&has('あなたが後攻なら、1つではなくすべてを行う'))return [
+      action('enter',['V'],'namokarSearch',[cost('soul',1),{op:'revealRideCost',name:'調停の封焔 バヴサーガラ・アークシャイア'}],{rideFrom:'封焔竜 アーヒンサ・スウル'})
+    ];
+    if(/あなたの\(V\)に装備が2枚以上なら、このユニットのパワー\+(2000|5000)/u.test(body))return [
+      rule('continuous',['R'],'equipPower',{condition:equip(2),steps:[{op:'continuousStats',stat:'パワー',amount:has('パワー+2000')?2000:5000,turn:has('あなたのターン中')?'あなた':'both'}]})
+    ];
+    if(has('「調停の封焔 バヴサーガラ・アークシャイア」にライドされた時')&&has('それぞれ別名の装備カードを2枚まで探し'))return [
+      action('ridden',['V'],'equipFromDrop',[cost('damage',1),{op:'selectCards',sources:['deck'],filter:{arms:true},count:2,distinctName:true,optional:true,to:'drop',shuffle:true}],
+        {rideTo:{name:'調停の封焔 バヴサーガラ・アークシャイア',nameMode:'exact',grade:null}})
+    ];
+    if(has('このユニットがアタックした時、あなたのヴァンガードが装備しているなら、そのバトル中、このユニットのパワー+5000'))return [
+      rule('attack',['R'],'haribhardaPower',{condition:equip(1),forced:true,steps:[buff(5000,'battle')]})
+    ];
+    if(has('手札から1枚ソウルに置く]ことで、あなたのドロップから装備カードを1枚選び、このユニットに装備する'))return [
+      action('main',['V'],'equipFromDrop',[{...cost('hand',1),to:'soul'}],{once:true})
+    ];
+    if(has('このユニットが2枚以上装備しているなら')&&has('相手の前列のリアガードすべてを退却させ')&&has('1枚も退却させなかったなら、1枚引く'))return [
+      action('main',['V'],'bavClear',[cost('soul',2)],{once:true,condition:equip(2)})
+    ];
+    if(has('このユニットが装備した時、【エネルギーチャージ】(1)')&&has('「トリクムーン」に【オーバードレス】させてよい'))return [
+      action('equipped',['V'],'bavCall',[{op:'ec',count:1}],{once:true,forced:true})
+    ];
+    if(body==='【自】【(V)】:このカードが装備された時、1枚引く。')return [
+      rule('equipped',['V'],'armsDraw',{armsSource:true,forced:true,steps:[{op:'draw',count:1}]})
+    ];
+    if(has('このカードを装備しているユニットがアタックされた時')&&has('+10000ではなく+20000'))return [
+      rule('attacked',['V'],'bowdhanath',{armsSource:true,once:true,targetV:true,steps:[{op:'guardTargetPower',amount:10000},
+        {op:'optionalSteps',steps:[cost('soul',1),{op:'guardTargetPower',amount:10000}]}
+      ]})
+    ];
+    if(has('このカードが装備された時、あなたのヴァンガードを1枚選び')&&has('あなたの前列のユニットすべてのパワー+5000'))return [
+      rule('equipped',['V'],'diyavaPower',{armsSource:true,forced:true,steps:[{op:'stats',effectiveVanguard:true,grantedFrontPower:5000,duration:'turn'}]})
+    ];
+    if(has('このカードを装備しているユニットがグレード3以上にアタックした時')&&has('ドライブ+1してよい'))return [
+      rule('attack',['V'],'diyavaDrive',{armsSource:true,targetMinGrade:3})
+    ];
+    if(has('このカードが装備された時、相手の後列のリアガードを1枚選び、退却させ'))return [
+      rule('equipped',['V'],'suryaPower',{armsSource:true,forced:true,steps:[
+        {op:'removeRear',to:'drop',row:'back',count:1},{op:'stats',effectiveVanguard:true,power:10000,duration:'turn'}
+      ]})
+    ];
+    if(has('あなたのターン終了時、【コスト】[このカードをドロップに置く]')&&has('右神装備能力を持つカードを1枚選び、手札に加える'))return [
+      rule('turnEnd',['V'],'suryaRecover',{armsSource:true,steps:[
+        {op:'unequipSelf'},{op:'selectCards',sources:['drop'],filter:{arms:true,armsSide:'right',otherName:true},count:1,to:'hand'}
+      ]})
+    ];
+    if(/^【オーバードレス】[-–—―]「トリクムーン」/u.test(body))return [
+      rule('restriction',[],'overDressTrickmoon')
+    ];
+    if(body==='【永】【(R)】:このユニットは相手のカードの効果で選べない。')return [
+      rule('continuous',['R'],'unselectableRear')
+    ];
+    if(has('手札かドロップから装備カードを合計2枚まで選び')&&has('装備させ、残りをソウルに置く'))return [
+      action('enter',['R'],'velordEquip',[cost('damage',1)],{enterFrom:'overDress'})
+    ];
+    if(body.startsWith('【ドレスブースト】-')&&has('前列のユニットすべてのパワー+5000'))return [
+      rule('boost',['R'],'velordBoost',{forced:true,condition:{kind:'dress',type:'overDress'}})
+    ];
+    if(has('あなたの(V)に装備があるなら')&&has('装備したら、そのターン中、あなたはヴァンガードに装備できない'))return [
+      action('main',['R'],'samadhiEquip',[{op:'selfCost',to:'drop'}],{condition:equip(1)})
+    ];
+    if(has('このユニットと同じ縦列のあなたの他のリアガードがカードの効果で【スタンド】した時')&&has('「バヴサーガラ」を含むグレード3以上なら'))return [
+      rule('unitStood',['R'],'zamuStand',{forced:true,once:true})
+    ];
+    if(has('このユニットがブーストしたバトル終了時、あなたのヴァンガードが2枚以上装備しているなら'))return [
+      rule('boostEnd',['R'],'zamuDraw',{condition:equip(2),steps:[{op:'selfCost',to:'soul'},{op:'draw',count:1}]})
+    ];
+    if(body==='【自】:このユニットがドロップから中央後列の(R)に登場した時、【カウンターチャージ】(1)。')return [
+      rule('enter',['R'],'trickmoonCharge',{enterFrom:'drop',condition:{kind:'centerBack'},forced:true,steps:[{op:'cc',count:1}]})
+    ];
+    if(body.startsWith('【ドレスブースト】-')&&has('「封焔の巫女 バヴサーガラ」が装備しているカード1枚につき'))return [
+      rule('boost',['R'],'trickmoonBoost',{condition:{kind:'ownExact',name:'封焔の巫女 バヴサーガラ'},forced:true})
+    ];
+    if(has('このユニットが手札から(R)に登場した時、あなたのヴァンガードが「封焔」を含むなら')&&has('手札から装備カードを1枚捨てる'))return [
+      rule('enter',['R'],'yugmaDraw',{enterFrom:'hand',condition:vg('封焔',0),steps:[cost('energy',3),{...cost('hand',1),type:'arms'},{op:'draw',count:2},
+        {op:'if',condition:{kind:'enemyGrade',min:3},steps:[buff(5000)]}
+      ]})
+    ];
+    if(has('「バヴサーガラ」を含むあなたのヴァンガードがアタックしたバトル終了時')&&has('このユニットを【スタンド】させる'))return [
+      rule('vanguardBattleEnd',['R'],'yugmaStand',{once:true,condition:{kind:'all',conditions:[vg('バヴサーガラ',0),{kind:'enemyGrade',min:3}]},steps:[cost('damage',1),{op:'standSelf'}]})
+    ];
+    if(has('【オーバードレス】能力か【ドレスブースト】能力を持つカードか、装備カードを1枚まで選び、捨て'))return [
+      rule('enter',['R'],'aparuraSearch',{enterFrom:'hand',condition:vg('封焔',0),forced:true,steps:[
+        {op:'selectCards',sources:['deck'],look:5,filter:{any:[{overDress:true},{dressBoost:true},{arms:true}]},count:1,optional:true,to:'drop',shuffle:true}
+      ]})
+    ];
+    if(has('あなたのヴァンガードが装備した時、【コスト】[【エネルギーブラスト】(3)]')&&has('このカードを(R)にコールし、そのターン中、パワー+5000'))return [
+      rule('equipped',['drop'],'aparuraCall',{steps:[cost('energy',3),{op:'callRiddenSelf'},buff(5000)]})
+    ];
+    if(has('「バヴサーガラ」を含むあなたのヴァンガードがいるなら')&&has('あなたの、山札かドロップから装備カードを1枚まで探し'))return [
+      rule('enter',['R'],'kanksatiSearch',{condition:vg('バヴサーガラ',0),enterFrom:'hand',steps:[
+        cost('soul',1),cost('hand',1),{op:'selectCards',sources:['deck','drop'],filter:{arms:true},count:1,optional:true,to:'hand',reveal:true,shuffle:true}
+      ]})
+    ];
+    if(has('(V)から装備を1枚ソウルに置く')&&has('1枚引き、そのターン中、このユニットのパワー+5000'))return [
+      rule('main',['R'],'kanksatiDraw',{once:true,condition:equip(1),steps:[cost('damage',1),{op:'armsToSoul'},{op:'draw',count:1},buff(5000)]})
+    ];
+    if(/^【クロスオーバードレス】[-–—―]「トリクスタ」を?[^]*〈プレアドラゴン〉/u.test(body))return [
+      rule('restriction',[],'crossDressRule')
+    ];
+    if(has('あなたのターン中、このユニットと同じ縦列に〈プレアドラゴン〉のあなたのユニットがいるなら'))return [
+      rule('continuous',['R'],'prayerColumn',{condition:{kind:'sameColumnRace',race:'プレアドラゴン'},steps:[{op:'continuousStats',turn:'あなた',stat:'パワー',amount:5000}]})
+    ];
+    if(has('あなたのドロップから、「トリクスタ」と〈プレアドラゴン〉をそれぞれ1枚まで選び、(R)にコールする'))return [
+      action('main',['V'],'jhevaCall',[cost('hand',1)],{once:true})
+    ];
+    if(has('【クロスオーバードレス】状態のあなたのリアガードを1枚選び、【スタンド】させる'))return [
+      action('attack',['V'],'jhevaStand',[cost('damage',1)])
+    ];
+    if(has('「ニルヴァーナ」を含むあなたのヴァンガードすべてに『トリプルドライブ』を与え、パワー+10000')&&has('【前列の(R)】'))return [
+      rule('continuous',['R'],'stravaAura',{condition:{kind:'all',conditions:[cross,{kind:'rearRow',row:'front'}]},steps:[{op:'continuousStats',turn:'あなた',stat:'パワー',amount:10000}]})
+    ];
+    if(has('このユニットがあなたのヴァンガードの能力で【スタンド】した時')&&has('このユニットのドレス元が5枚以上なら'))return [
+      action('unitStood',['R'],'stravaStand',[cost('damage',1)],{condition:{kind:'all',conditions:[cross,{kind:'enemyGrade',min:3},{kind:'stoodByVanguard'}]}})
+    ];
+    if(has('このカードをソウルに置き、あなたの山札から〈タリスマン〉を1枚まで探し、捨て'))return [
+      rule('handDiscard',['drop'],'arsDiscard',{ownTurn:true,forced:true,steps:[
+        {op:'moveSource',to:'soul'},{op:'selectCards',sources:['deck'],filter:{race:'タリスマン'},count:1,optional:true,to:'drop',shuffle:true}
+      ]})
+    ];
+    if(has('この効果でドレス元として置かれたカードの【自】能力は発動しない')&&has('ドロップのカードすべてをこのユニットのドレス元として置く'))return [
+      rule('enter',['R'],'arsCollect',{enterFrom:'crossOverDress',forced:true})
+    ];
+    if(has('ドロップ以外に置かれるなら、このユニットのドレス元すべてをドロップに置く'))return [
+      rule('restriction',[],'allDressToDrop')
+    ];
+    if(has('このユニットのドレス元1枚につき、そのバトル中、このユニットのパワー+1000')&&has('さらにクリティカル+1してよい'))return [
+      rule('attack',['R'],'arsAttack',{condition:cross,forced:true})
+    ];
+    if(has('このユニットが【クロスオーバードレス】状態なら、このユニットのパワー+10000し、相手のヴァンガードがグレード3以上なら'))return [
+      rule('continuous',['R'],'bramAura',{condition:cross,steps:[{op:'continuousStats',turn:'あなた',stat:'パワー',amount:10000,adjustment:{condition:{kind:'enemyGrade',min:3},amount:10000}}]})
+    ];
+    if(has('このユニットのアタックがヴァンガードにヒットした時')&&has('あなたは縦列を1つ選び、その縦列の相手のリアガードすべてを退却させる'))return [
+      action('attackHit',['R'],'bramRetire',[cost('soul',1)],{once:true,targetV:true,condition:cross})
+    ];
+    if(has('このユニットが【クロスオーバードレス】状態なら、【コスト】[【ソウルブラスト】(2)]することで、相手のリアガードを1枚選び、退却させる'))return [
+      rule('main',['R'],'bowalRetire',{condition:cross,steps:[cost('soul',2),{op:'removeRear',count:1,to:'drop'}]})
+    ];
+    if(has('ユニットのいない相手の(R)1つにつき、そのバトル中、このユニットのパワー+2000')&&has('このユニットはドライブチェックを行う'))return [
+      rule('attack',['R'],'bowalAttack',{forced:true,targetV:true,condition:cross,steps:[
+        {op:'bowalPower'},{op:'if',condition:{kind:'unitCount',side:'enemy',rear:true,amount:1,compare:'以下'},steps:[cost('damage',1),{op:'stats',drive:-1,rearDrive:true,duration:'battle'}]}
+      ]})
+    ];
+    if(has('「ヴェルリーナ」を含むカードを2枚まで選び、このユニットのドレス元として置く'))return [
+      rule('enter',['R'],'mirazCollect',{enterFrom:'crossOverDress',forced:true})
+    ];
+    if(has('このユニットの「ヴェルリーナ」を含むドレス元を1枚ドロップに置く')&&has('『1枚引く』か『【カウンターチャージ】(1)』'))return [
+      action('attack',['R'],'mirazChoose',[buff(10000,'battle')],{condition:cross,forced:true})
+    ];
+    if(has('このユニットが山札以外から(R)に登場した時')&&has('あなたの山札から〈プレアドラゴン〉を1枚まで探し'))return [
+      rule('enter',['R'],'aparlajiaCall',{condition:{kind:'fromOtherThanDeck'},steps:[cost('soul',1),cost('hand',1),{op:'selectCards',sources:['deck'],filter:{race:'プレアドラゴン',type:'unit'},count:1,optional:true,to:'call',shuffle:true}]})
+    ];
+    if(has('このカードがドレス元になった時、1枚引き')&&has('相手のカードの効果で選べない'))return [
+      action('dressSource',['dress'],'aparlajiaProtect',[{op:'draw',count:1}],{forced:true})
+    ];
+    if(has('「武装剛壁 ビルズヴェルリーナ」以外の【クロスオーバードレス】能力を持つカードを1枚選び'))return [
+      rule('enter',['R'],'bilsRecover',{enterFrom:'crossOverDress',forced:true,steps:[{op:'selectCards',sources:['drop'],filter:{crossDress:true,otherName:true},count:1,to:'hand'}]})
+    ];
+    if(has('このユニットが【クロスオーバードレス】状態なら、このユニットは相手のカードの効果で選べず、パワー+5000/シールド+10000'))return [
+      rule('continuous',['R','G'],'bilsProtection',{condition:cross,steps:[{op:'continuousStats',turn:'both',stat:'パワー',amount:5000,shield:10000},{op:'crossDressProtection'}]})
+    ];
+    if(has('あなたのターンにこのカードが、(R)に登場した時か手札から捨てられた時')&&has('あなたのドロップから【クロスオーバードレス】能力を持つカードを1枚選び'))return [
+      ...['enter','handDiscard'].map(event=>rule(event,[event==='enter'?'R':'drop'],'algunasRecover',{ownTurn:true,condition:vg('ニルヴァーナ'),steps:[
+        cost('energy',3),{op:'selectCards',sources:['drop'],filter:{crossDress:true},count:1,to:'hand'}
+      ]}))
+    ];
+    if(body==='【自】:このカードがドレス元になった時、【コスト】[【ソウルブラスト】(1)]することで、【カウンターチャージ】(1)。')return [
+      rule('dressSource',['dress'],'algunasCharge',{steps:[cost('soul',1),{op:'cc',count:1}]})
+    ];
+    if(has('「ニルヴァーナ」か「バヴサーガラ」を含む、グレード3以上なら')&&has('【オーバードレス】能力か【クロスオーバードレス】能力を持つカードか、装備カードを1枚選び'))return [
+      rule('main',['R'],'cindyRecover',{condition:{kind:'any',conditions:[vg('ニルヴァーナ'),vg('バヴサーガラ')]},steps:[
+        {op:'selfCost',to:'soul'},{op:'selectCards',sources:['drop'],filter:{any:[{overDress:true},{crossDress:true},{arms:true}]},count:1,to:'hand'}
+      ]})
+    ];
+    if(has('「トリクスタ」か「トリクムーン」を含むユニットがグレード3以上のあなたのヴァンガードの能力で(R)に登場した時')&&has('このカードを(R)にコールしてよい'))return [
+      rule('unitEntered',['drop'],'cindyCall',{phaseOnly:'notBattle',condition:{kind:'all',conditions:[{kind:'noSameRear'},{kind:'cindyEntry'}]},steps:[{op:'callRiddenSelf'}]})
+    ];
+    if(body==='【永】【(R)/山札/ドロップ】:このカードは「トリクスタ」としても扱う。')return [
+      rule('restriction',[],'trickstarAlias')
+    ];
+    if(has('このユニットを「トリクスタ」1枚と〈プレアドラゴン〉1枚の合計2枚分として選んでよい'))return [
+      rule('restriction',[],'suendiDouble')
+    ];
+    if(has('あなたのユニットがアタックされた時、ドレス元のこのカードを(G)に移動させてよい'))return [
+      rule('attacked',['dress'],'suendiGuard')
+    ];
+    if(has('このカードのドレス先が、山札かバインドゾーンに置かれる際、そのユニットのドレス元すべてをドロップに置く'))return [
+      rule('restriction',[],'suendiRelease')
+    ];
+    if(has('「憂いの烈光 ユース」にライドされた時')&&has('「ユースベルク」を含むなら、手札に加え、グレード2以下のユニットカードなら'))return [
+      action('ridden',['V'],'youthEarlySearch',[cost('soul',1)],{rideTo:{name:'憂いの烈光 ユース',nameMode:'exact',grade:null}})
+    ];
+    if(has('【レヴォルドレス】能力を持つユニットにライドされた時')&&has('ドロップからグレード2以上のユニットカード'))return [
+      rule('ridden',['V'],'youthRevolRecover',{steps:[cost('energy',3),{op:'revolRideGate'},
+        {op:'selectCards',sources:['drop'],filter:{minGrade:2,type:'unit'},count:1,to:'hand'}
+      ]})
+    ];
+    if(body.startsWith('【レヴォルドレス】-')&&has('あなたのドロップから「反抗黎騎」を含むカードを1枚選び'))return [
+      rule('battleEnd',['V'],'revolDress',{forced:true})
+    ];
+    if(has('あなたのバトルフェイズにこのユニットがライドされた時')&&has('ドライブを1になるまで増減させる'))return [
+      action('ridden',['V'],'revolDrive',[cost('hand',1)],{phaseOnly:'battle'})
+    ];
+    if(has('「反抗黎騎」を含むグレード3にライドする際、ライドされたユニットはソウルに置かれるかわりにバインドされる'))return [
+      rule('restriction',[],'reforgedBind')
+    ];
+    if(has('【レヴォルドレス】能力で(V)に登場した時')&&has('あなたのバインドゾーンに「反抗黎騎」を含むカードがあるなら、+10000ではなく+20000'))return [
+      rule('enter',['V'],'revolRadiant',{enterFrom:'revolDress',forced:true})
+    ];
+    if(has('あなたのソウルから【レヴォルドレス】能力を持つカードを1枚選び、【レスト】でライドする'))return [
+      rule('turnEnd',['V'],'revolReturn',{forced:true})
+    ];
+    if(has('【レヴォルドレス】能力で(V)に登場した時')&&has('このユニットのパワー+10000/ドライブ+1'))return [
+      rule('enter',['V'],'revolGust',{enterFrom:'revolDress',condition:{kind:'enemyGrade',min:3},steps:[
+        cost('hand',1),{op:'stats',power:10000,drive:1,duration:'turn'}
+      ]})
+    ];
+    if(has('【レヴォルドレス】能力で(V)に登場した時')&&has('山札を上から2枚公開し、その中のいずれかと同じグレードの相手のリアガード'))return [
+      rule('enter',['V'],'revolTempest',{enterFrom:'revolDress',forced:true,steps:[
+        {op:'allUnitPower',amount:5000},{op:'optionalSteps',steps:[cost('damage',1),{op:'revolTempest'}]}
+      ]})
+    ];
+    if(has('あなたのヴァンガードが「ユース」を含むなら')&&has('公開されたカードがこのユニットと別名の、あなたのヴァンガードのグレード以下のユニットカードなら、ユニットのいない'))return [
+      action('enter',['R'],'edinSearch',[cost('damage',1)],{condition:vg('ユース',0)})
+    ];
+    if(has('あなたの、(V)とバインドゾーンの「ユースベルク」を含むカード1枚につき、そのターン中、このユニットのパワー+5000'))return [
+      action('attack',['R'],'edinPower',[cost('soul',1)],{once:true})
+    ];
+    if(body==='【永】:このカードはライドできず、手札から(R)にノーマルコールできない。')return [
+      rule('restriction',[],'waywardRestriction')
+    ];
+    if(has('山札から(R)に登場した時か手札から捨てられた時')&&has('「反抗黎騎」を含むカードを1枚まで探し')&&has('あなたの手札から1枚選び、ソウルに置く'))return [
+      ...['enter','handDiscard'].map(event=>rule(event,[event==='enter'?'R':'drop'],'corlinoSearch',{ownTurn:true,condition:vg('ユース',0),forced:true,
+        ...(event==='enter'?{enterFrom:'deck'}:{}),steps:[{op:'selectCards',sources:['deck','drop'],filter:{nameIncludes:'反抗黎騎'},count:1,optional:true,to:'hand',reveal:true,shuffle:true},{op:'ifMoved',steps:[{op:'selectCards',sources:['hand'],filter:{},count:1,to:'soul'}]}]
+      }))
+    ];
+    if(has('あなたのヴァンガードが【レヴォルドレス】能力で(V)に登場した時、このユニットを【スタンド】させ、そのターン中、このユニットのパワー+10000'))return [
+      rule('vanguardEntered',['R'],'sphiltStand',{enterFrom:'revolDress',condition:{kind:'centerBack'},forced:true,steps:[{op:'standSelf'},buff(10000)]})
+    ];
+    if(has('あなたのライドフェイズに「ユースベルク」を含むグレード3以上のあなたのヴァンガードが登場した時')&&has('リアガードがいないなら、【コスト】[【ソウルブラスト】(1)]'))return [
+      rule('vanguardEntered',['drop'],'besluteinCall',{phaseOnly:'ride',ownTurn:true,condition:{kind:'all',conditions:[youth,{kind:'noSameRear'}]},steps:[cost('soul',1),{op:'callRiddenSelf'}]})
+    ];
+    if(has('グレード3以上なら、このユニットのパワー+5000/シールド+5000')&&has('あなたのバインドゾーンに「ユースベルク」を含むカードがあるなら、さらにパワー+5000'))return [
+      rule('continuous',['R','G'],'besluteinAura',{condition:youth,steps:[
+        {op:'continuousStats',turn:'both',stat:'パワー',amount:5000,shield:5000,adjustment:{condition:{kind:'zoneNameCount',zone:'bind',name:'ユースベルク',min:1},amount:5000}}
+      ]})
+    ];
+    if(has('ライドデッキから「アルティサリア」を含むグレード3を1枚公開する')&&has('山札から楽装カードを1枚まで探し')){
+      const from=/このユニットが「([^」]+)」からライド/u.exec(body)?.[1];
+      if(from)return [rule('enter',['V'],'altisariaSearch',{rideFrom:from,steps:[
+        {op:'revealRideCost',nameIncludes:'アルティサリア',grade:3},
+        {op:'selectCards',sources:['deck'],filter:{subtype:'楽装'},count:1,optional:true,to:'hand',reveal:true,shuffle:true}
+      ]})];
+    }
+    if(body==='【永】【(V)】:あなたのターン中、あなたのオーダーゾーンに楽装が2枚以上なら、このユニットのクリティカル+1。')return [
+      rule('continuous',['V'],'polyphonicCritical',{condition:music(2)})
+    ];
+    if(has('【エネルギーブラスト】(2)]することで、あなたの、手札かドロップから楽装カードを1枚選び、オーダーゾーンに置く'))return [
+      rule('main',['V'],'polyphonicOrder',{once:true,steps:[cost('energy',2),{op:'placeOrder',sources:['hand','drop'],subtype:'楽装',count:1,drawIfHand:1}]})
+    ];
+    if(has('オーダーゾーンの楽装1枚につき、夜影兵・トークンを1枚まで(R)にコールする')&&has('楽装2枚につき'))return [
+      action('attack',['V'],'polyphonicShadow',[cost('damage',1)],{once:true})
+    ];
+    if(has('手札から「アルティサリア」を含むグレード3以上を1枚まで選び、公開する')&&has('そのユニットはアタックできない'))return [
+      rule('enter',['R'],'luminoelCall',{forced:true})
+    ];
+    if(has('夜影兵・トークンを1枚以上、2枚まで退却させる')&&has('このユニットのシールド+10000'))return [
+      rule('guardianEnter',['G'],'luminoelShield',{condition:vg('アルティサリア')})
+    ];
+    if(has('このユニットが(R)から退却した時')&&has('「アルティサリア」を含むグレード3以上なら、夜影兵・トークンを1枚まで後列'))return [
+      rule('retired',['drop'],'ilreeceCall',{condition:vg('アルティサリア'),forced:true,steps:[shadow(1,true,'back')]})
+    ];
+    if(has('このユニットが、(R)に登場した時か(G)に置かれた時、あなたのオーダーゾーンに楽装があるなら')&&has('パワー+5000/シールド+5000'))return [
+      rule('enter',['R'],'ruflePower',{condition:music(1),forced:true,steps:[buff(5000)]}),
+      rule('guardianEnter',['G'],'rufleShield',{condition:music(1),forced:true,steps:[{op:'stats',shield:5000,duration:'battle'}]})
+    ];
+    if(has('このユニットが(R)から、手札に戻された時か退却した時')&&has('ヴァンガードが「アルティサリア」を含むグレード3以上なら'))return [
+      ...['returnedToHand','retired'].map(event=>rule(event,[event==='retired'?'drop':'hand'],'rufleDraw',{ownTurn:true,condition:vg('アルティサリア'),steps:[cost('damage',1),{op:'draw',count:1}]}))
+    ];
+    if(body==='【自】【(R)】:このユニットがトークンユニットをブーストしたバトル終了時、【コスト】[このユニットをソウルに置く]ことで、【カウンターチャージ】(1)。')return [
+      rule('boostEnd',['R'],'navityCharge',{condition:{kind:'boostedToken'},steps:[{op:'selfCost',to:'soul'},{op:'cc',count:1}]})
+    ];
+    if(has('このユニットがブーストした時、あなたのオーダーゾーンに楽装があるなら')&&has('このユニットが(R)から退却した時、このカードを手札に加える'))return [
+      action('boost',['R'],'creschelRecover',[buff(5000,'battle')],{condition:music(1),forced:true})
+    ];
+    if(body==='【永】【(R)】:あなたのターン中、あなたのオーダーゾーンに楽装があるなら、このユニットのパワー+5000。')return [
+      rule('continuous',['R'],'reverbPower',{condition:music(1),steps:[{op:'continuousStats',stat:'パワー',amount:5000,turn:'あなた'}]})
+    ];
+    if(has('ブーストしたバトル終了時、あなたのオーダーゾーンに楽装があるなら')&&has('あなたのリアガードを1枚選び、手札に戻す'))return [
+      rule('boostEnd',['R'],'reverbReturn',{condition:music(1),steps:[{op:'selfCost',to:'soul'},{op:'returnRear'}]})
+    ];
+    if(body==='【永】:このカードは、プレイできず、「アルティサリア」を含むユニットの能力以外であなたのオーダーゾーンに置けない。')return [
+      rule('restriction',[],'altisariaOnlyOrder')
+    ];
+    if(has('このカードがあなたのオーダーゾーンに置かれた時、相手のヴァンガードがグレード3以上なら、相手のリアガードを1枚まで選び、呪縛する'))return [
+      rule('orderPlaced',['order'],'maniaLock',{condition:{kind:'enemyGrade',min:3},forced:true})
+    ];
+    if(has('このカードがあなたのオーダーゾーンに置かれた時、1枚引き、夜影兵・トークンを1枚まで(R)にコールする'))return [
+      rule('orderPlaced',['order'],'shoutDraw',{forced:true,steps:[{op:'draw',count:1},shadow(1,true)]})
+    ];
+    if(has('ライドデッキから「セラス」を含むグレード3を1枚公開する')&&has('山札か手札から「銀河永久監獄 ギャラクトラズ」'))return [
+      rule('enter',['V'],'cobaltOrder',{steps:[{op:'revealRideCost',nameIncludes:'セラス',grade:3},
+        {op:'placeOrder',sources:['deck','hand'],name:'銀河永久監獄 ギャラクトラズ',count:1,optional:true,drawIfHand:1}
+      ]})
+    ];
+    if(has('相手のリアガードを1枚選び、あなたの監獄に収容し、そのターン中、このユニットのパワー+2000'))return [
+      rule('main',['R'],'cobaltCapture',{once:true,steps:[cost('damage',1),{op:'imprison',zone:'rear',count:1},buff(2000)]})
+    ];
+    if(has('あなたのオーダーゾーンに監獄があるなら')&&has('ライドデッキから「セラス」を含むグレード3を1枚公開する')&&has('相手は自分の手札から1枚選び'))return [
+      rule('enter',['V'],'peachCapture',{condition:{kind:'hasPrison'},steps:[cost('soul',1),{op:'revealRideCost',nameIncludes:'セラス',grade:3},{op:'draw',count:1},{op:'imprison',zone:'hand',count:1}]})
+    ];
+    if(has('相手のリアガードを1枚選び、あなたの監獄に収容する。収容しなかったなら、相手は自分のドロップから1枚選び'))return [
+      action('main',['V','R'],'clearlightCapture',[cost('soul',1)],{once:true})
+    ];
+    if(has('あなたの監獄に収容されている相手のカードが3枚以上なら、そのバトル中、このユニットのパワー+10000/ドライブ+1'))return [
+      rule('attack',['V','R'],'clearlightAttack',{condition:prison(3),forced:true,steps:[{op:'stats',power:10000,drive:1,duration:'battle'},{op:'clearlightFinish'}]})
+    ];
+    if(has('このカードがあなたのヴァンガードの能力のコストで【ソウルブラスト】された時')&&has('そのコールではそのユニットの【自】能力は発動しない'))return [
+      rule('soulBlastedCard',['drop'],'clearlightSilence',{condition:{kind:'vanguardSoulSource',fromSoul:true},forced:true})
+    ];
+    if(has('「セラス」を含むグレード3以上のあなたのヴァンガードがいて、このターンにあなたがライドしていないなら')&&has('「セラス」を含むグレード4のユニットカードを1枚まで探し'))return [
+      action('main',['R'],'securityRide',[{op:'selfCost',to:'drop'}],{condition:{kind:'all',conditions:[vg('セラス'),{kind:'noRideThisTurn'}]}})
+    ];
+    if(has('相手はリアガードをノーマルコールできる時に、以下を行える')&&has('収容されている自分のカードを2枚選び、(R)にコールする'))return [
+      rule('continuous',['order'],'prisonRelease')
+    ];
+    if(has('あなたの監獄に収容されている相手のカードが(R)に登場した時、このターンにあなたが【ソウルチャージ】していないなら'))return [
+      rule('prisonReleased',['order'],'galactrazCharge',{condition:{kind:'noSoulCharge'},forced:true,steps:[{op:'optionalSteps',steps:[{op:'sc',count:1}]}]})
+    ];
+    if(body==='【自】【前列の(R)】【ターン1回】:相手のリアガードが手札以外から登場した時、そのユニットを【レスト】させる。')return [
+      rule('enemyUnitEntered',['R'],'taserRest',{condition:{kind:'rearRow',row:'front'},forced:true,once:true})
+    ];
+    if(body==='【自】:このユニットが(R)に登場した時、相手は自分のドロップから1枚選び、あなたの監獄に収容する。')return [
+      rule('enter',['R'],'aquasCapture',{forced:true,steps:[imprison]})
+    ];
+    if(has('あなたの監獄に収容されている相手のカードが2枚以上なら、このユニットのパワー+5000/シールド+10000'))return [
+      rule('continuous',['R','G'],'aquasAura',{condition:prison(2),steps:[{op:'continuousStats',turn:'both',stat:'パワー',amount:5000,shield:10000}]}),
+      rule('continuous',['R'],'aquasGuard')
+    ];
+    if(has('相手は自分の手札から1枚選び、あなたの監獄に収容してよい')&&has('相手は自分のドロップからユニットカードを2枚選び'))return [
+      rule('enter',['R'],'kippurCapture',{steps:[cost('energy',3),{op:'imprison',zone:'hand',count:1,optional:true,ifNone:[{op:'imprison',zone:'drop',count:2,type:'unit'}]}]})
+    ];
+    if(has('あなたの監獄に収容されている相手のカードが2枚以上なら、このユニットのパワー+5000。'))return [
+      rule('continuous',['R'],'prisonAura',{condition:prison(2),steps:[{op:'continuousStats',turn:has('あなたのターン中、')?'あなた':'both',stat:'パワー',amount:5000}]})
+    ];
+    if(has('相手は自分のドロップから1枚選び、あなたの監獄に収容する。収容したなら、【コスト】[【エネルギーブラスト】(3)]'))return [
+      rule('enter',['R'],'citrusCapture',{forced:true,steps:[imprison,{op:'ifMoved',steps:[{op:'optionalSteps',steps:[cost('energy',3),{op:'draw',count:1}]}]}]})
+    ];
+    if(has('「セラス」を含むグレード3以上のあなたのヴァンガードがアタックした時')&&has('5枚以上なら、【コスト】[【カウンターブラスト】(1)]することで、このユニットを【スタンド】'))return [
+      rule('unitAttack',['R'],'citrusStand',{forced:true,attackTarget:{ownVanguard:true,name:'セラス',minGrade:3},condition:prison(3),
+        steps:[buff(10000),{op:'if',condition:prison(5),steps:[cost('damage',1),{op:'standSelf'}]}]})
+    ];
+    if(has('相手は自分のドロップから1枚選び、あなたの監獄に収容する。その後、あなたの監獄に収容されている相手のカードが2枚以上なら'))return [
+      rule('enter',['R'],'lilaCapture',{forced:true,steps:[imprison,{op:'if',condition:prison(2),steps:[cost('damage',1),{op:'draw',count:1}]}]})
+    ];
+    if(has('あなたの監獄に収容されている相手のカードが1枚以上なら、このユニットのシールド+5000')&&has('3枚以上なら、さらにパワー+5000/シールド+5000'))return [
+      rule('continuous',['G'],'lilaShield',{condition:{kind:'all',conditions:[{kind:'ownGrade',amount:3,compare:'以上'},prison(1)]},steps:[
+        {op:'continuousStats',turn:'both',stat:'シールド',amount:5000,adjustment:{condition:prison(3),amount:5000}}
+      ]}),
+      rule('continuous',['R'],'lilaPower',{condition:{kind:'all',conditions:[{kind:'ownGrade',amount:3,compare:'以上'},prison(3)]},steps:[{op:'continuousStats',turn:'both',stat:'パワー',amount:5000}]})
+    ];
+    if(has('このターンに相手のカードがあなたの監獄に収容されているなら')&&has('あなたの山札を上から5枚見て、あなたのヴァンガードのグレード以下のユニットカード'))return [
+      rule('main',['R'],'lawyerCall',{once:true,condition:{kind:'capturedThisTurn'},steps:[cost('damage',1),{op:'imprison',zone:'rear',count:1},{op:'selectCards',sources:['deck'],look:5,filter:{type:'unit',ownGrade:true},count:1,optional:true,to:'call',shuffle:true}]})
+    ];
+    if(has('「セラス」を含むカードを【ソウルブラスト】(1)')&&has('手札とリアガードとソウルからそれぞれ2枚ずつ選び、あなたの監獄に収容'))return [
+      rule('enter',['V'],'purelightCapture',{steps:[cost('damage',1),{...cost('soul',1),nameIncludes:'セラス'},
+        ...['hand','rear','soul'].map(zone=>({op:'imprison',zone,count:2,enemyChooses:true}))
+      ]})
+    ];
+    if(has('あなたの監獄に収容されている相手のカード2枚につき、あなたの前列のユニットすべてのパワー+5000'))return [
+      rule('continuous',['V'],'purelightAura')
+    ];
+    if(has('「デザイアデビル ボーショック」にライドされた時')&&has('ライドデッキから「強欲魔竜 グリードン」を1枚公開する'))return [
+      rule('ridden',['V'],'gomanDraw',{rideTo:{name:'デザイアデビル ボーショック',nameMode:'exact',grade:null},steps:[
+        {op:'revealRideCost',name:'強欲魔竜 グリードン'},{op:'draw',count:1}
+      ]})
+    ];
+    if(has('このユニットがあなたのヴァンガードの能力で(R)からソウルに置かれた時、相手のヴァンガードがグレード3以上なら')&&has('そのターン中、相手は手札から(G)にコールする際、2枚以上同時にコールしない限り'))return [
+      action('soulPlaced',['soul'],'gomanLimit',[cost('damage',1)],{condition:{kind:'all',conditions:[{kind:'vanguardSoulSource'},{kind:'enemyGrade',min:3}]}})
+    ];
+    if(has('「強欲魔竜 グリードン」にライドされた時')&&has('手札から1枚ソウルに置く')&&has('山札からこのカードと同名のカード'))return [
+      rule('ridden',['V'],'boshockSearch',{rideTo:{name:'強欲魔竜 グリードン',nameMode:'exact',grade:null},steps:[
+        {...cost('hand',1),to:'soul'},{op:'boshockSearch'}
+      ]})
+    ];
+    if(has('あなたのダメージゾーンが4枚以上なら、あなたの(V)の「強欲魔竜 グリードン」のパワー+5000'))return [
+      rule('continuous',['soul'],'boshockAura')
+    ];
+    if(body==='【永】【(V)】:あなたのソウルに「強欲魔竜 グリードン」があるなら、あなたのダメージゾーンでの敗北は7枚になる。'||body==='【永】【(V)】:あなたのダメージゾーンでの敗北は7枚になる。')return [
+      rule('continuous',['V'],has('ソウルに')?'greedonDamage':'greedonMaskDamage')
+    ];
+    if(has('【スタンド】しているリアガードを4枚ソウルに置く')&&has('あなたのソウルが10枚以上なら、そのターン中、このユニットのパワー+15000'))return [
+      action('battleEnd',['V'],'greedonStand',[cost('soul',2),{op:'standRearSoulCost',count:4}])
+    ];
+    if(body==='【永】:このカードは「グリードン」を含むグレード3からのみライドできる。')return [
+      rule('restriction',[],'greedonMaskRide')
+    ];
+    if(has('このユニットと別名の「グリードン」を含むカードを1枚除外する')&&has('山札を上から7枚見て、「デザイアデビル」を含むカードを1枚まで選び'))return [
+      rule('main',['V'],'maskExclude',{once:true,steps:[
+        {op:'maskExclude',name:'グリードン'},{op:'selectCards',sources:['deck'],look:7,filter:{nameIncludes:'デザイアデビル'},count:1,optional:true,to:'hand',reveal:true,shuffle:true}
+      ]})
+    ];
+    if(has('あなたのソウルの「デザイアデビル」を含むカードが3枚以上なら')&&has('【スタンド】しているリアガードを3枚ソウルに置く'))return [
+      rule('battleEnd',['V'],'greedonMaskStand',{once:true,condition:desire,steps:[{op:'standRearSoulCost',count:3},{op:'standSelf'},buff(5000)]})
+    ];
+    if(has('このターン2回目のバトルで、このカードと同名のあなたのリアガードがいないなら')&&has('このユニットはあなたのヴァンガードの能力でソウルに置けず'))return [
+      rule('unitAttack',['soul'],'moushineCall',{attackTarget:{ownVanguard:true,name:'グリードン',minGrade:0},condition:{kind:'all',conditions:[{kind:'battleCount',amount:2,compare:'exact'},{kind:'noSameRear'}]}})
+    ];
+    if(has('あなたのメインフェイズにこのユニットが(R)に登場した時')&&has('このユニットと別名の「デザイアデビル」を含むユニットカードを1枚選び'))return [
+      rule('enter',['R'],'araclayCall',{phaseOnly:'main',ownTurn:true,steps:[cost('energy',3),{op:'selectCards',sources:['soul'],filter:{type:'unit',otherName:true,nameIncludes:'デザイアデビル'},count:1,to:'call'}]})
+    ];
+    if(has('「グリードン」を含むグレード3以上のあなたのヴァンガードがアタックした時、そのターン中、そのユニットのパワー+5000'))return [
+      rule('unitAttack',['R'],'araclayPower',{once:true,forced:true,attackTarget:{ownVanguard:true,name:'グリードン',minGrade:3},condition:{kind:'rearRow',row:'front'}})
+    ];
+    if(has('このユニットが「グリードン」を含むあなたのヴァンガードの能力で(R)からソウルに置かれた時'))return [
+      rule('soulPlaced',['soul'],'fujoRetire',{forced:true,condition:{kind:'vanguardSoulSource',name:'グリードン'},steps:[{op:'removeRear',count:1,to:'drop',optional:true}]})
+    ];
+    if(has('「グリードン」を含むあなたのヴァンガードがアタックした時、【コスト】[このカードをバインドする]ことで、そのバトル中、相手は手札から(G)にコールする際、2枚以上'))return [
+      action('unitAttack',['soul'],'fujoLimit',[{op:'sourceCost',to:'bind'}],{attackTarget:{ownVanguard:true,name:'グリードン',minGrade:0}})
+    ];
+    if(has('このカードはあなたのソウルの「デザイアデビル」を含むカードすべてと同名としても扱う'))return [
+      rule('continuous',['deck'],'sarshalNames')
+    ];
+    if(has('あなたのソウルの「デザイアデビル」を含むカードが3枚以上なら、このユニットのパワー+5000/シールド+5000'))return [
+      rule('continuous',['R','G'],'sarshalAura',{condition:desire,steps:[{op:'continuousStats',turn:'both',stat:'パワー',amount:5000,shield:5000}]})
+    ];
+    if(has('あなたのヴァンガードが「グリードン」か「デザイアデビル」を含むなら')&&has('「デザイアデビル」を含むユニットカードを1枚まで選び、公開して手札に加え'))return [
+      rule('enter',['R'],'aqueenSearch',{condition:{kind:'any',conditions:[vg('グリードン',0),vg('デザイアデビル',0)]},steps:[
+        cost('damage',1),{op:'selectCards',sources:['deck'],look:5,filter:{type:'unit',nameIncludes:'デザイアデビル'},count:1,to:'hand',reveal:true,optional:true,shuffle:true}
+      ]})
+    ];
+    if(has('【ソウルブラスト】(1),このカードをバインドする')&&has('相手のリアガードを1枚選び、ソウルに置く')&&has('「グリードン」を含むグレード3以上なら'))return [
+      action('main',['soul'],'aqueenSoul',[{op:'sourceCost',to:'bind'},cost('soul',1)],{condition:{kind:'all',conditions:[vg('グリードン'),{kind:'zoneCount',zone:'soul',amount:2,compare:'以上'}]}})
+    ];
+    if(has('龍樹マーカーのある(R)に登場した時か、ライドデッキからライドする際に捨てられた時')&&has('「マスク・オブ・ヒュドラグルム」を1枚まで選び'))return [
+      ...['enter','rideDiscard'].map(event=>rule(event,[event==='enter'?'R':'drop'],'elemeSearch',{ownTurn:true,forced:true,
+        ...(event==='enter'?{enterFrom:'hand',condition:{kind:'ownRyujuCircle'}}:{}),steps:[{op:'selectCards',sources:['deck'],look:7,filter:{otherName:true,any:[
+          {type:'unit',nameIncludes:'龍樹'},{type:'unit',nameIncludes:'マスクス'},{name:'マスク・オブ・ヒュドラグルム'}
+        ]},count:1,optional:true,to:'hand',reveal:true,shuffle:true}]
+      }))
+    ];
+    if(has('「マスクス」を含むあなたのヴァンガードを1枚選び')&&has('次にそのユニットの能力のコストで除外するカードは1枚減る'))return [
+      action('main',['drop'],'elemeDiscount',[{op:'sourceCost',to:'removed'}],{condition:vg('マスクス',0)})
+    ];
+    if(body==='【永】【(R)】:あなたの世界が真宵楽園なら、このユニットのパワー+5000。'||body==='【永】【(R)】:あなたの世界が真宵楽園なら、このユニットは『ブースト』を得て、パワー+5000。')return [
+      rule('continuous',['R'],'paradisePower',{condition:paradise,steps:[
+        {op:'continuousStats',turn:'both',stat:'パワー',amount:5000},
+        ...(has('『ブースト』')?[{op:'grantKeyword',keyword:'ブースト',turn:'both'}]:[])
+      ]})
+    ];
+    if(has('「ナナクリル」を含むグレード3にライドされた時')&&has('コールしなかったなら、1枚引く'))return [
+      rule('ridden',['V'],'noctranCall',{forced:true,rideTo:{name:'ナナクリル',nameMode:'contains',grade:3,gradeMode:'exact'}})
+    ];
+    if(has('「楽園を訪れし者」を含むあなたのリアガードが3枚以上なら、あなたの世界は真宵楽園になり'))return [
+      rule('continuous',['V'],'nanacrilWorld')
+    ];
+    if(has('山札を上から5枚見て、1枚まで選び、公開し、それがユニットカードなら')&&has('「楽園を訪れし者」を含むユニットをコールしたなら'))return [
+      action('main',['V'],'nanacrilSearch',[cost('energy',3)],{once:true})
+    ];
+    if(body==='【自】【(V)】:このユニットがアタックした時、【コスト】[【カウンターブラスト】(1)]することで、あなたのリアガードを1枚選び、【スタンド】させる。')return [
+      action('attack',['V'],'paradiseStand',[cost('damage',1)])
+    ];
+    if(has('「ナナクリル」を含むグレード3以上のあなたのヴァンガードの能力で【スタンド】していて')&&has('このユニットのクリティカルがトリガー効果以外の能力で増加していないなら'))return [
+      rule('attack',['R'],'bernoaAttack',{forced:true})
+    ];
+    if(has('このカードが「楽園」を含むあなたのカードの能力で山札から公開されて手札に加えられた時'))return [
+      action('revealedToHand',['hand'],'paradiseRevealDraw',[],{condition:{kind:'paradiseRevealSource'}})
+    ];
+    if(has('「花開け、此処は真なる宵の楽園」なら手札に加える')&&has('3枚ではなく7枚見る'))return [
+      action('enter',['R'],'leavesSearch',[cost('damage',1)],{phaseOnly:'notBattle'})
+    ];
+    if(body==='【自】【(R)】:このユニットがアタックした時、あなたの世界が真宵楽園なら、【コスト】[【ソウルブラスト】(1)]することで、そのバトル中、このユニットのパワー+10000。')return [
+      rule('attack',['R'],'leavesAttack',{condition:paradise,steps:[cost('soul',1),buff(10000,'battle')]})
+    ];
+    if(has('あなたのヴァンガードが「ナナクリル」を含むグレード3以上で、あなたの世界が真宵楽園なら')&&has('あなたの世界が真宵楽園でないなら、このユニットのシールド+5000'))return [
+      rule('continuous',['R'],'wilsrenPower',{condition:{kind:'all',conditions:[vg('ナナクリル'),paradise]},steps:[{op:'continuousStats',turn:'both',stat:'パワー',amount:5000}]}),
+      rule('continuous',['G'],'wilsrenShield',{condition:{kind:'all',conditions:[vg('ナナクリル'),{kind:'notParadise'}]},steps:[{op:'continuousStats',turn:'both',stat:'シールド',amount:5000}]})
+    ];
+    if(body==='【自】【(R)】:あなたのターン終了時、あなたの世界が真宵楽園なら、【コスト】[このユニットをソウルに置く]ことで、1枚引く。')return [
+      rule('turnEnd',['R'],'wilsrenDraw',{condition:paradise,steps:[{op:'selfCost',to:'soul'},{op:'draw',count:1}]})
+    ];
+    if(has('このカードと同名のあなたのリアガードがいないなら、このコストは【ソウルブラスト】(1)減る')&&has('「ナナクリル」を含むグレード3以上のあなたのヴァンガードが登場した時'))return [
+      rule('vanguardEntered',['drop'],'fularsCall',{phaseOnly:'ride',ownTurn:true,condition:vg('ナナクリル')})
+    ];
+    if(has('このユニットがブーストした時、あなたの世界が真宵楽園なら')&&has('+5000したなら、そのターン終了時、このユニットを退却させる'))return [
+      rule('boost',['R'],'fularsPower',{condition:paradise,forced:true})
+    ];
+    if(has('あなたのドロップから「花開け、此処は真なる宵の楽園」を1枚選び')&&has('プレイされてドロップに置く際、かわりに山札の下に置く'))return [
+      action('main',['R'],'lettusOrder',[{op:'selfCost',to:'drop'}])
+    ];
+    if(has('このユニットと同じ縦列のあなたのユニットがカードの能力で【スタンド】した時')&&has('あなたの世界が真宵楽園なら、このユニットを【スタンド】させる'))return [
+      rule('unitStood',['R'],'lettusStand',{condition:paradise,once:true,forced:true})
+    ];
+    if(body==='【永】【(R)】:あなたのターン中、あなたの後列にグレード1以下のリアガードが2枚以上なら、このユニットのパワー+5000。')return [
+      rule('continuous',['R'],'diansaPower',{condition:{kind:'lowBackRow',min:2,maxGrade:1},steps:[{op:'continuousStats',turn:'あなた',stat:'パワー',amount:5000}]})
+    ];
+    if(has('「吹き抜ける風 コルフィ」からライドして登場した時')&&has('「夢咲き誇る楽団長 リアノーン・トロイメント」を1枚公開する'))return [
+      rule('enter',['V'],'graciaToken',{rideFrom:'吹き抜ける風 コルフィ',steps:[{op:'revealRideCost',name:'夢咲き誇る楽団長 リアノーン・トロイメント'},plant()]})
+    ];
+    if(has('このユニットがブーストしたバトル中、あなたのヴァンガードが【ユニゾンドレス】状態なら、このユニットのパワー+5000'))return [
+      rule('continuous',['R'],'graciaBoost',{condition:{kind:'all',conditions:[{kind:'unison'},{kind:'boosting'}]},steps:[{op:'continuousStats',turn:'both',stat:'パワー',amount:5000}]})
+    ];
+    if(has('「リアノーン」を含むグレード3にライドされた時')&&has('そのユニットが元々持つ【自】能力のコストは【カウンターブラスト】(1)減る'))return [
+      rule('ridden',['V'],'rectinaDiscount',{forced:true,rideTo:{name:'リアノーン',nameMode:'contains',grade:3,gradeMode:'exact'},steps:[{op:'stats',autoCbDiscount:1,duration:'turn'}]})
+    ];
+    if(body==='【永】【(R)】:あなたのヴァンガードが【ユニゾンドレス】状態なら、このユニットは『ブースト』を得て、後列からでもインターセプトできる。')return [
+      rule('continuous',['R'],'rectinaAura',{condition:{kind:'unison'},steps:[{op:'grantKeyword',keyword:'ブースト',turn:'both'},{op:'rearInterceptPermission'}]})
+    ];
+    if(body==='【ユニゾンドレス】-【永】【(V)】:このユニットは【ユニゾンドレス】状態になる。')return [
+      rule('continuous',['V'],'unisonState')
+    ];
+    if(has('「リアノーン」を含むあなたのリアガードすべてに『ブースト』を与え、グレード-2'))return [
+      rule('continuous',['V'],'troymentRear')
+    ];
+    if(has('あなたの後列の、『ブースト』を持つユニットすべてを【スタンド】させ、このユニットをブーストする')&&has('相手のヴァンガードがグレード3以上なら'))return [
+      rule('attack',['V'],'troymentBoost',{once:true,forced:true,condition:{kind:'unboosted'},steps:[
+        {op:'troymentBoost'},{op:'if',condition:{kind:'multiBoostCount',min:3},steps:[cost('damage',1),cost('energy',2),
+          {op:'stats',drive:1,duration:'turn'},{op:'atBattleEnd',steps:[{op:'troymentReprise'}]}
+        ]}
+      ]})
+    ];
+    if(body.startsWith('【ユニゾンドレス】-')&&has('このユニットと別名の「リアノーン」を含むユニットか【ユニゾンドレス】状態のユニットからライドして登場した時'))return [
+      rule('enter',['V'],'vivaceUnison',{forced:true,condition:{kind:'unisonRide'},steps:[{op:'draw',count:1},{op:'stats',unison:true,duration:'fight'}]})
+    ];
+    if(has('【ユニゾンドレス】状態のこのユニットがブーストされないでアタックした時')&&has('このユニットをブーストする')&&has('あなたのユニットを3枚選び'))return [
+      rule('attack',['V'],'vivaceBoost',{once:true,forced:true,condition:{kind:'all',conditions:[{kind:'unison'},{kind:'unboosted'}]},steps:[
+        {op:'vivaceBoost'},{op:'if',condition:{kind:'multiBoostCount',min:3},steps:[{op:'atBattleEnd',steps:[cost('damage',1),{op:'vivaceReprise'}]}]}
+      ]})
+    ];
+    if(has('あなたの手札から【ユニゾンドレス】能力を持つカードを1枚まで選び、公開する')&&has('プラント・トークンを1枚(R)にコール'))return [
+      rule('enter',['R'],'morwaleReveal',{forced:true,steps:[{op:'unisonRevealGate',steps:[cost('damage',1),{op:'draw',count:1},{op:'optionalSteps',steps:[cost('soul',1),plant()]}]}]})
+    ];
+    if(has('あなたのヴァンガードが【ユニゾンドレス】状態で、相手のヴァンガードがグレード3以上なら')&&has('そのユニットのパワー分、増やす'))return [
+      rule('attack',['R'],'morwalePower',{forced:true,condition:{kind:'all',conditions:[{kind:'unison'},{kind:'enemyGrade',min:3}]},steps:[{op:'borrowBackPower'}]})
+    ];
+    if(has('ライドデッキから「リアノーン」を含むグレード3を1枚選び')&&has('加えなかったなら、1枚引く'))return [
+      rule('enter',['R'],'lagrasSearch',{forced:true,steps:[{op:'revealRideGate',name:'リアノーン',grade:3,min:3,steps:[
+        cost('damage',1),{op:'selectCards',sources:['deck'],look:7,filter:{nameIncludes:'リアノーン'},count:1,optional:true,to:'hand',reveal:true,shuffle:true,ifNone:[{op:'draw',count:1}]}
+      ]}]})
+    ];
+    if(has('あなたの後列にグレード1以下のリアガードが2枚以上なら')&&has('このユニットは『ブースト』を得て、パワー+5000/シールド+5000'))return [
+      rule('continuous',['R','G'],'lagrasAura',{condition:{kind:'lowBackRow',min:2,maxGrade:1},steps:[
+        {op:'grantKeyword',keyword:'ブースト',turn:'both'},{op:'continuousStats',turn:'both',stat:'パワー',amount:5000,shield:5000}
+      ]})
+    ];
+    if(has('他のリアガードを1枚退却させる]ことで、プラント・トークンを2枚まで(R)にコール'))return [
+      action('enter',['R'],'rosariumToken',[{op:'retireOtherCost'}])
+    ];
+    if(has('「グランフィア」か「リアノーン」を含むあなたのヴァンガードがいて、相手のヴァンガードがグレード3以上なら')&&has('後列の他のリアガードを1枚選び'))return [
+      rule('attack',['R'],'rosariumPower',{forced:true,condition:{kind:'all',conditions:[
+        {kind:'any',conditions:[vg('グランフィア',0),vg('リアノーン',0)]},{kind:'enemyGrade',min:3}
+      ]},steps:[{op:'borrowBackPower',other:true}]})
+    ];
+    if(has('「夢咲き誇る楽団長 リアノーン・トロイメント」なら')&&has('このカードをバインドする')&&has('【レガリスピース】を持たないノーマルオーダーを1枚選び'))return [
+      action('main',['drop'],'mersticaChoice',[{op:'sourceCost',to:'bind'}],{condition:{kind:'ownExact',name:'夢咲き誇る楽団長 リアノーン・トロイメント'}})
+    ];
+    if(has('ソウルかドロップから、ライドデッキにしたカードを合計2枚ライドデッキに表で置く')&&has('(G)-そのバトル中、このユニットのシールド+15000')){
+      const payment={op:'restoreRideCost',count:2};
+      const effects=[
+        ['(R)-【カウンターチャージ】',[{op:'cc',count:1}]],
+        ['(R)-あなたの山札を上から5枚見て',[{op:'tolpazCall'}]],
+        ['(R)-【ソウルチャージ】(2)',[{op:'sc',count:2},{op:'unitPower',amount:5000}]],
+        ['(R)-あなたの、ソウルかドロップから、あなたのヴァンガードと同名',[{op:'olpirisRecover'}]]
+      ].find(([marker])=>has(marker))?.[1];
+      if(effects)return [
+        rule('enter',['R'],'rideDeckCost',{steps:[payment,...effects]}),
+        rule('guardianEnter',['G'],'rideDeckCost',{steps:[payment,{op:'stats',shield:15000,duration:'battle'}]})
+      ];
+    }
+    if(has('「魔石竜 ジュエルニール “ラスター”」にライドされた時')&&has('それぞれ異なるグレードを2枚まで選び、ソウルに置き'))return [
+      rule('ridden',['V'],'glintSoul',{forced:true,rideTo:{name:'魔石竜 ジュエルニール “ラスター”',nameMode:'exact',grade:null},steps:[
+        {op:'selectCards',sources:['deck'],look:5,filter:{},to:'soul',count:2,distinctGrade:true,optional:true,shuffle:true}
+      ]})
+    ];
+    if(body==='【自】【(V)】:あなたのライドフェイズ開始時、あなたのドロップから2枚選び、ソウルに置く。')return [
+      rule('rideStart',['V'],'magnusSoul',{forced:true,steps:[{op:'selectCards',sources:['drop'],filter:{},to:'soul',count:2}]})
+    ];
+    if(has('あなたのバトルフェイズ開始時、あなたのソウルに「ドラジュエルド」を含むカードがあるなら')&&has('あなたの前列のユニットすべてのパワー+5000'))return [
+      rule('battleStart',['V'],'magnusFront',{forced:true,condition:{kind:'zoneNameIncludes',zone:'soul',name:'ドラジュエルド'},steps:[{op:'allUnitPower',row:'front',amount:5000,duration:'turn'}]})
+    ];
+    if(has('それぞれ異なるグレードを【ソウルブラスト】(4)')&&has('パワーを0にし')&&has('「魔宝竜」を含むあなたのリアガード'))return [
+      action('attack',['V'],'magnusZero',[{...cost('soul',4),distinctGrade:true}],{targetV:true})
+    ];
+    if((has('ライドデッキから「ドラジュエルド」を含むグレード3を1枚選び')||has('ライドデッキから「リアノーン」を含むグレード3を1枚選び'))&&has('このユニットのシールド+5000'))return [
+      rule('guardianEnter',['G'],'revealGuard',{forced:true,steps:[{op:'revealRideGate',name:has('「ドラジュエルド」')?'ドラジュエルド':'リアノーン',grade:3,min:3,steps:[{op:'stats',shield:5000,duration:'battle'}]}]})
+    ];
+    if(has('あなたのヴァンガードが「ドラジュエルド」を含むグレード3以上なら、このカードは以下すべてを得る')&&has('このユニットのドライブを2にする'))return [
+      rule('enter',['R'],'giordrarlCall',{forced:true,phaseOnly:'main',ownTurn:true,condition:vg('ドラジュエルド'),steps:[
+        {op:'optionalSteps',steps:[{op:'sc',count:1}]},{op:'optionalSteps',steps:[cost('energy',3),{op:'selectCards',sources:['soul'],filter:{type:'unit',maxGrade:3,otherName:true},to:'call',count:1}]}
+      ]}),
+      rule('attack',['R'],'giordrarlDrive',{forced:true,once:true,targetMinGrade:3,condition:{kind:'all',conditions:[vg('ドラジュエルド'),{kind:'zoneCount',zone:'damage',amount:4,compare:'以上'}]},steps:[{op:'stats',driveBase:2,duration:'battle'}]})
+    ];
+    if(body==='【自】:あなたのターンにこのカードが手札から捨てられた時、あなたのドロップから1枚選び、ソウルに置いてよい。')return [
+      rule('handDiscard',['drop'],'ravenaSoul',{ownTurn:true,forced:true,steps:[{op:'selectCards',sources:['drop'],filter:{},to:'soul',count:1,optional:true}]})
+    ];
+    if(has('グレード3以上にアタックした時、あなたのソウルにそれぞれ異なるグレードが4枚以上なら、そのターン中、このユニットのパワー+10000'))return [
+      rule('attack',['R'],'jewelAttack',{once:true,forced:true,targetMinGrade:3,condition:{kind:'distinctSoulGrades',min:4},steps:[buff(10000)]})
+    ];
+    if(has('ヴァンガードの能力のコストで同時に【ソウルブラスト】(4)以上した時')&&has('【カウンターブラスト】(1)]することで、このユニットを【スタンド】させる'))return [
+      rule('soulBlasted',['R'],'jewelStand',{condition:{kind:'vanguardSoulBlast',min:4,name:has('「ドラジュエルド」を含む')?'ドラジュエルド':null,enemyGrade:has('相手のヴァンガードがグレード3以上なら')?3:0},steps:[cost('damage',1),{op:'standSelf'}]})
+    ];
+    if(has('ヴァンガードの能力のコストで同時に【ソウルブラスト】(4)以上した時')&&has('このカードの効果で【スタンド】させた場合だけ使える'))return [
+      rule('soulBlasted',['R'],'empusaStand',{condition:{kind:'all',conditions:[{kind:'vanguardSoulBlast',min:4},{kind:'rearRow',row:'front'},{kind:'noAbilityStand'}]}})
+    ];
+    if(has('あなたのメインフェイズにこのユニットが(R)に登場した時')&&has('「魔宝竜皇 ドラジュエルド・マグナス」なら')&&has('そのターン終了時、そのコールされたユニットをソウルに置く'))return [
+      rule('enter',['R'],'corinnaCall',{phaseOnly:'main',ownTurn:true,forced:true,condition:{kind:'ownExact',name:'魔宝竜皇 ドラジュエルド・マグナス'}})
+    ];
+    if(has('あなたのヴァンガードが「魔宝竜皇 ドラジュエルド・マグナス」なら')&&has('あなたのソウルにそれと同じグレードがないなら、ソウルに置く'))return [
+      rule('boost',['R'],'corinnaSoul',{forced:true,condition:{kind:'ownExact',name:'魔宝竜皇 ドラジュエルド・マグナス'}})
+    ];
+    if(has('「魔石竜」か「魔宝竜」を含む、あなたのヴァンガードが登場した時')&&has('「魔宝竜皇 ドラジュエルド・マグナス」を1枚公開する'))return [
+      rule('vanguardEntered',['drop'],'preziaCall',{condition:{kind:'all',conditions:[{kind:'any',conditions:[vg('魔石竜',0),vg('魔宝竜',0)]},{kind:'noSameRear'}]}})
+    ];
+    if(has('「魔石竜」か「魔宝竜」を含む、リアガードを1枚と、このユニットをソウルに置く')&&has('ことで、1枚引く'))return [
+      rule('boostEnd',['R'],'preziaDraw')
+    ];
+    if(has('「樹角獣」を含むグレード2にライドされた時')&&has('グレード2以下のノーマルユニットを1枚まで選び')&&has('残りを山札の下に望む順で置く'))return [
+      rule('ridden',['V'],'magnoliaCalis',{forced:true,rideTo:{name:'樹角獣',nameMode:'contains',grade:2,gradeMode:'exact'}})
+    ];
+    if(has('あなたのリアガードすべては後列からでもインターセプトでき、パワー+5000')&&has('このユニットのドライブ+1'))return [
+      rule('continuous',['V'],'patriarchAura')
+    ];
+    if(has('あなたのリアガードを相手のヴァンガードのグレードと同じ枚数まで選び')&&has('このユニットは後列からでもアタックできる'))return [
+      action('main',['V'],'patriarchRear',[cost('damage',1)],{once:true})
+    ];
+    if(has('あなたのヴァンガードが「樹角獣」を含むなら')&&has('「厄災の樹角獣王 マグノリア・マスクス」なら')&&has('「龍樹」を含む、グレード3以下を1枚選び'))return [
+      action('enter',['R'],'lillicoiCall',[cost('energy',3)],{phaseOnly:'notBattle',condition:vg('樹角獣',0)})
+    ];
+    if(has('「樹角獣」を含むあなたのユニットがアタックされた時')&&has('アタックされているユニットを1枚選び、そのバトル中、パワー+10000'))return [
+      rule('attacked',['R'],'lillicoiGuard',{condition:{kind:'attackedAllyName',name:'樹角獣'},steps:[{op:'selfCost',to:'drop'},{op:'guardTargetPower',amount:10000}]})
+    ];
+    if(has('あなたのライドフェイズにこのカードが手札から捨てられた時')&&has('「リアノーン」か「マグノリア」を含むグレード3')&&has('【ソウルブラスト】(1)か【エネルギーブラスト】(3)'))return [
+      rule('handDiscard',['drop'],'sanceriteDraw',{phaseOnly:'ride',ownTurn:true,forced:true,steps:[
+        {op:'revealRideGate',names:['リアノーン','マグノリア'],grade:3,min:3,steps:[{op:'chooseCost',options:[cost('soul',1),cost('energy',3)]},{op:'draw',count:1}]}
+      ]})
+    ];
+    if(has('このカードを山札の下に置く]ことで、あなたのリアガードを1枚選び')&&has('元々のパワーは15000になる')&&has('15000ではなく20000'))return [
+      action('main',['drop'],'sanceriteBase',[{op:'sourceCost',to:'bottom'}],{condition:{kind:'all',conditions:[magnoliaOrLianorn,{kind:'enemyGrade',min:3}]}})
+    ];
+    if(has('グレード2以上のあなたのユニット2枚につき、そのバトル中、このユニットのパワー+5000')&&has('このユニットをバインドする'))return [
+      rule('attack',['R'],'alpinPower',{targetV:true,condition:vg('マグノリア',0),forced:true})
+    ];
+    if(has('あなたの他のリアガードを1枚選び、そのターン中、このユニットのパワーを与える')&&has('【後列の(R)】'))return [
+      action('attack',['R'],'gynoslaPower',[cost('damage',1)],{condition:{kind:'rearRow',row:'back'}})
+    ];
+    if(has('「マグノリア」を含むグレード3以上のあなたのヴァンガードが登場した時')&&has('そのユニットが元々持つ【起】能力のコストは【カウンターブラスト】(1)減る'))return [
+      rule('vanguardEntered',['drop'],'komadretChoice',{forced:true,condition:vg('マグノリア')})
+    ];
+    if(has('「樹角獣」を含むあなたのユニットと同じ枚数見て')&&has('その捨てられたカードを手札に加える'))return [
+      rule('enter',['R'],'malgorSearch',{condition:vg('樹角獣',0),forced:true}),
+      action('attack',['R'],'malgorPower',[cost('soul',1),buff(5000)],{condition:vg('マグノリア')})
+    ];
+    if(has('山札か手札から(R)に登場した時')&&has('「樹角獣」を含むあなたのヴァンガード')&&has('「マグノリア」を含むカードを1枚まで選び'))return [
+      ...['hand','deck'].map(enterFrom=>rule('enter',['R'],'serolSearch',{enterFrom,condition:vg('樹角獣',0),steps:[
+        cost('soul',1),{op:'selectCards',sources:['deck'],look:5,filter:{nameIncludes:'マグノリア'},count:1,optional:true,to:'hand',shuffle:true,reveal:true}
+      ]}))
+    ];
+    if(has('「マグノリア」を含むグレード3のあなたのヴァンガードがいるなら、あなたのペルソナライドはあなたの後列のユニットのパワーも増加させる'))return [
+      rule('continuous',['R'],'serolPersona')
+    ];
+    if(has('あなたのヴァンガードが「マグノリア」を含むグレード3以上なら')&&has('【エネルギーブラスト】(3)')&&has('このユニットを【スタンド】させ、そのターン中、このユニットはアタックできない'))return [
+      action('battleEnd',['R'],'mayarassyStand',[cost('energy',3)],{condition:vg('マグノリア')})
+    ];
+    if(/^【オーバードレス】[-–—―]「トリクスタ」(?:\(|$)/u.test(body))return [
+      rule('restriction',[],'overDressTrickstar')
+    ];
+    if(has('【オーバードレス】したなら、あなたのドロップから')&&has('【オーバードレス】能力を持つカードすべてをこのユニットのドレス元として置く'))return [
+      rule('enter',['R'],'espeCollect',{enterFrom:'overDress',forced:true})
+    ];
+    if(has('あなたのヴァンガードがアタックした時')&&has('このユニットのドレス元1枚につき、そのターン中、このユニットのパワー+5000'))return [
+      action('unitAttack',['R'],'espeStand',[cost('soul',1)],{once:true,attackTarget:{ownVanguard:true,minGrade:0}})
+    ];
+    if(has('あなたのドロップから【オーバードレス】能力を持つカードを1枚まで選び、手札に加える')&&has('あなたのヴァンガードがグレード4なら、さらに【カウンターチャージ】'))return [
+      rule('enter',['R'],'retsujiRecover',{steps:[cost('damage',1),
+        {op:'selectCards',sources:['drop'],filter:{overDress:true},count:1,optional:true,to:'hand'},
+        {op:'if',condition:{kind:'ownGrade',amount:4,compare:'exact'},steps:[{op:'cc',count:1}]}
+      ]})
+    ];
+    if(has('【オーバードレス】状態か【クロスオーバードレス】状態のあなたのユニットを1枚選び、そのターン中、パワー+5000'))return [
+      rule('boost',['R'],'alprulBoost',{once:true,forced:true})
+    ];
+    if(has('あなたのメインフェイズに相手のリアガードが退却した時')&&has('グレード1以下のユニットカードを1枚まで選び'))return [
+      action('rearRetired',['R'],'baticalCall',[cost('soul',1)],{phaseOnly:'main',ownTurn:true,once:true})
+    ];
+    if(body==='【永】【山札】:あなたが山札からユニットカードを探すか選ぶ際、このカードを探すか選んでよい。')return [
+      rule('continuous',['deck'],'deckUnitCandidate')
+    ];
+    if(body==='【永】:このカードが山札から(R)にコールされる際、ドロップに置くかわりに手札に加える。')return [
+      rule('restriction',[],'deckCallToHand')
+    ];
+    if(has('あなたのバインドゾーンのノーマルオーダー1種類につき、そのターン中、パワー+5000')&&has('「ゾルガ」を含み【ディヴァインスキル】を持つあなたのヴァンガードがアタックした時'))return [
+      action('unitAttack',['hand','drop'],'zolgaScavenger',[cost('damage',1)],{
+        attackTarget:{ownVanguard:true,name:'ゾルガ',minGrade:0},condition:{kind:'all',conditions:[{kind:'ownNamedDivine',name:'ゾルガ'},{kind:'noSameRear'}]}
+      })
+    ];
+    if(has('このユニットをバインドする]ことで、あなたのバインドゾーンから【レガリスピース】を持たないノーマルオーダーを1枚選び'))return [
+      action('battleEnd',['R'],'zolgaScavengerOrder',[cost('damage',1),{op:'selfCost',to:'bind'}],{targetV:true})
+    ];
+    if(has('「リシアフェール」を含むグレード3以上のあなたのヴァンガードの能力で(R)からソウルに置かれた時')&&has('2枚以上同時にコールしない限りコールできない'))return [
+      action('soulPlaced',['soul'],'larchikaGuard',[cost('damage',1),{op:'draw',count:1}],{condition:{kind:'vanguardSoulSource',name:'リシアフェール',min:3}})
+    ];
+    if(has('あなたのヴァンガードが「リシアフェール」を含むグレード3以上なら、このカードは以下すべてを得る')&&has('守護者を持たないあなたのリアガードを1枚まで選び'))return [
+      rule('main',['R'],'sviaRest',{condition:vg('リシアフェール')}),
+      rule('soulPlaced',['soul'],'sviaReturn',{forced:true,condition:{kind:'all',conditions:[vg('リシアフェール'),{kind:'vanguardSoulSource'}]}})
+    ];
+    if(has('あなたの他のリアガードが手札に戻された時')&&has('グレード3以上の〈マーメイド〉なら'))return [
+      rule('rearReturned',['R'],'elphemereBuff',{ownTurn:true,once:true,forced:true,condition:{kind:'all',conditions:[{kind:'ownGrade',amount:3,compare:'以上'},{kind:'ownVanguardRace',race:'マーメイド'}]},steps:[{op:'unitPower',amount:5000}]})
+    ];
+    if(has('このユニットが(R)から手札に戻された時')&&has('手札からこのカードと別名のカードを1枚ソウルに置く'))return [
+      rule('returnedToHand',['hand'],'elphemereDraw',{condition:vg('クリスレイン'),steps:[{op:'cost',zone:'hand',count:1,to:'soul',otherName:true},{op:'draw',count:1}]})
+    ];
+    if(has('アタックかブーストした時、相手のヴァンガードがグレード3以上で')&&has('このターンにあなたのユニットが4枚以上登場しているなら'))return [
+      ...['attack','boost'].map(event=>rule(event,['R'],'beltinePower',{forced:true,condition:{kind:'all',conditions:[{kind:'enemyGrade',min:3},{kind:'turnEntries',min:4}]},steps:[buff(10000,'battle')]}))
+    ];
+    if(has('ライドデッキから「リィエル」を含むグレード3を1枚選び')&&has('表のダメージゾーンから「因果歪曲・断罪」'))return [
+      rule('enter',['R'],'tickDown',{enterFrom:'hand',forced:true,steps:[{op:'revealRideGate',name:'リィエル',grade:3,min:3,steps:[cost('energy',3),{op:'tickDown'}]}]})
+    ];
+    if(has('「リィエル」を含むグレード3以上のヴァンガードをブーストしたバトル終了時')&&has('時刻印ゲージが4枚以上なら'))return [
+      rule('boostEnd',['R'],'tickDownCharge',{boostRestricted:{vanguard:true,name:'リィエル',min:3},condition:{kind:'gauge',min:4},steps:[{op:'selfCost',to:'soul'},{op:'cc',count:1}]})
+    ];
+    if(has('あなたの、ドロップか表のダメージゾーンから、【レガリスピース】を持たないグレード3のノーマルオーダーを1枚まで選び')&&has('ダメージゾーンから加えたなら'))return [
+      action('enter',['R'],'patienceOrder',[cost('energy',2)],{condition:vg('リィエル')})
+    ];
+    if(body==='【永】【山札】:このカードのグレード+1。')return [
+      rule('continuous',['deck'],'deckGrade',{steps:[{op:'deckGrade',amount:1}]})
+    ];
+    if(body==='【永】【(G)】:あなたの時刻印ゲージがあるなら、このユニットのシールド+5000。')return [
+      rule('continuous',['G'],'gaugeShield',{condition:{kind:'gauge',min:1},steps:[{op:'continuousStats',stat:'シールド',amount:5000,turn:'both'}]})
+    ];
+    if(body==='【自】:このユニットが(R)に登場した時、あなたの時刻印ゲージがあるなら、【コスト】[【カウンターブラスト】(1)]することで、1枚引き、【ソウルチャージ】(1)。')return [
+      rule('enter',['R'],'gaugeDraw',{condition:{kind:'gauge',min:1},steps:[cost('damage',1),{op:'draw',count:1},{op:'sc',count:1}]})
+    ];
+    if(has('あなたのドロップから1枚まで選び、ソウルに置き、相手のヴァンガードがグレード3以上なら、そのターン中、このユニットのパワー+5000'))return [
+      rule('attack',['R'],'gaugeSoul',{once:true,targetV:true,forced:true,steps:[
+        {op:'selectCards',sources:['drop'],filter:{},to:'soul',count:1,optional:true},
+        {op:'if',condition:{kind:'enemyGrade',min:3},steps:[buff(5000)]}
+      ]})
+    ];
+    if(has('ライドフェイズにグレード3以上のあなたのヴァンガードが登場した時')&&has('あなたの(R)に「ピンクモスガール メープル」がいないなら'))return [
+      rule('vanguardEntered',['drop'],'mapleCall',{phaseOnly:'ride',condition:{kind:'all',conditions:[{kind:'ownGrade',amount:3,compare:'以上'},{kind:'persona'},{kind:'noSameRear'}]},steps:[
+        {op:'callRiddenSelf'},{op:'stats',power:5000,duration:'turn'}
+      ]})
+    ];
+    if(body==='【煌求者】-テグリア(あなたのヴァンガードが「テグリア」を含む【煌求者】なら有効)')return [
+      rule('restriction',[],'mapleGlitter')
+    ];
+    if(body==='【自】【後列の(R)】:このユニットと同じ縦列のあなたのユニットが【スタンド】した時、このユニットを【スタンド】してよい。そうしたら、そのターン終了時、このユニットを退却させる。')return [
+      rule('unitStood',['R'],'mapleStand',{condition:{kind:'namedVanguardKeyword',name:'テグリア',keyword:'煌求者'}})
+    ];
+    if(has('あなたのヴァンガードが「クリスレイン」を含むグレード3以上なら、そのターン中、このユニットのパワー+5000')&&has('山札を上から1枚見て、(R)にコールするか、捨てる'))return [
+      rule('enter',['R'],'prannelCall',{condition:vg('クリスレイン'),forced:true,steps:[buff(5000),{op:'optionalSteps',steps:[cost('soul',1),{op:'prannelCall'}]}]})
+    ];
+    if(/^【レガリスピース】\([^)]*\)$/u.test(body))return [rule('deckRule',[],'regalisLimit')];
+    if(body==='【永】:このカードの【自】能力は、このファイト中にあなたが【レガリスピース】能力を解決していても解決できる。')return [rule('restriction',[],'regalisAutoExempt')];
+    if(has('あなたのユニットがアタックされた時')&&has('ドロップからこのカードを除外する')&&has('そのユニットのグレード1につき、そのバトル中、パワー+5000'))return [
+      action('attacked',['drop'],'twincastGuard',[{op:'sourceCost',to:'removed'}])
+    ];
+    if(has('山札から「暗黒街の遊技」を1枚まで探し、オーダーゾーンに置き'))return [rule('enter',['R'],'placeOrder',{steps:[cost('soul',1),{op:'placeOrder',sources:['deck'],name:'暗黒街の遊技',count:1,optional:true}]})];
+    if(body==='【永】【(R)】:このターンにこのユニットがあなたのオーダーゾーンの「暗黒街の遊技」の能力で選ばれているなら、このユニットのパワー+5000。')return [rule('continuous',['R'],'darkGamesPower')];
+    if(body==='【自】【オーダーゾーン】:あなたのバトルフェイズ開始時、あなたの後列のリアガードを1枚選び、そのターン中、『ブースト』を与える。')return [rule('battleStart',['order'],'darkGamesBoost',{forced:true})];
+    if(has('このユニットがブーストした時、あなたのヴァンガードが「ブラグドマイヤー」')&&has('あなたのドロップから1枚選び、ソウルに置いてよい'))return [
+      rule('boost',['R'],'selectCards',{condition:vg('ブラグドマイヤー'),steps:[{op:'selectCards',sources:['drop'],filter:{},to:'soul',count:1,optional:true}]})
+    ];
+    if(has('このコストは『【エネルギーブラスト】(3)』でも払える')&&has('ライドデッキから「ヴァルガ」を含むグレード3を1枚選び')&&has('山札を上から5枚見て'))return [
+      rule('enter',['R'],'yamiHyouri',{phaseOnly:'notBattle',forced:true})
+    ];
+    if(body==='【自】【(R)】:このユニットがアタックした時、あなたのヴァンガードが「ヴァルガ」を含むグレード3以上なら、そのバトル中、パワー+5000。さらに【ソウルチャージ】(1)してよい。')return [
+      rule('attack',['R'],'rockEdge',{condition:vg('ヴァルガ'),forced:true,steps:[buff(5000,'battle'),{op:'optionalSteps',steps:[{op:'sc',count:1}]}]})
+    ];
+    if(body==='【永】【(R)】:あなたのターン中、あなたのヴァンガードが「オールデン」を含むグレード3以上なら、このユニットは『ブースト』を得て、パワー+5000。')return [
+      rule('continuous',['R'],'avalAura',{condition:vg('オールデン'),steps:[{op:'grantKeyword',keyword:'ブースト',turn:'あなた'},{op:'continuousStats',stat:'パワー',amount:5000,turn:'あなた'}]})
+    ];
+    if(has('アタックかブーストしたバトル終了時、あなたのライドデッキから「オールデン」')&&has('【レガリスピース】を持たないグレード3を1枚まで選び'))return [
+      ...['battleEnd','boostEnd'].map(event=>rule(event,['R'],'avalSearch',{forced:true,steps:[{op:'revealRideGate',name:'オールデン',grade:3,min:3,steps:[
+        {op:'selfCost',to:'soul'},{op:'selectCards',sources:['deck'],look:5,filter:{grade:3,noRegalis:true},count:1,optional:true,to:'hand',reveal:true,shuffle:true}
+      ]}]}))
+    ];
+    if(has('あなたのヴァンガードが、「バスティオン」か「オールデン」を含む、グレード3以上なら、このユニットは『ブースト』を得る'))return [
+      rule('continuous',['R'],'iltideBoost',{condition:{kind:'any',conditions:[vg('バスティオン'),vg('オールデン')]},steps:[{op:'grantKeyword',keyword:'ブースト',turn:'both'}]})
+    ];
+    if(has('あなたの他のユニットが(R)に登場した時かこのユニットと同じ縦列のあなたのユニットが【スタンド】した時')&&has('そのターン終了時、このユニットをソウルに置く'))return [
+      ...['unitEntered','unitStood'].map(event=>rule(event,['R'],'iltideStand',{once:true,phaseOnly:'battle',ownTurn:true,condition:{kind:'any',conditions:[vg('バスティオン'),vg('オールデン')]}}))
+    ];
+    if(has('あなたのライドデッキから、「バスティオン」か「オールデン」を含む、グレード3を1枚選び、公開してよい')&&has('シールド+5000'))return [
+      rule('guardianEnter',['G'],'iltideGuard',{forced:true,steps:[{op:'revealRideGate',names:['バスティオン','オールデン'],grade:3,min:3,steps:[{op:'stats',shield:5000,duration:'battle'}]}]})
+    ];
+    if(has('このユニットが、(R)に登場した時か(G)に置かれた時、あなたのヴァンガードが「アルグリーヴラ」')&&has('パワー+5000/シールド+5000'))return [
+      rule('enter',['R'],'stats',{condition:vg('アルグリーヴラ'),forced:true,steps:[buff(5000)]}),
+      rule('guardianEnter',['G'],'stats',{condition:vg('アルグリーヴラ'),forced:true,steps:[{op:'stats',shield:5000,duration:'battle'}]})
+    ];
+    if(has('アルグリーヴラ」を含むグレード3以上のあなたのヴァンガードの能力で選ばれた時')&&has('そのユニットはインターセプトできず、このユニットのパワー+5000'))return [
+      rule('algrSelected',['R'],'vasgoIntercept',{condition:{kind:'overchargeSelected'},forced:true})
+    ];
+    if(body.startsWith('過充填')&&has('あなたの前列の過充填能力を持つリアガードを1枚選び')&&has('あなたのリアガードがカードの能力で【スタンド】していないなら'))return [
+      action('unitAttack',['R'],'foierStand',[{op:'selfCost',to:'soul'}],{
+        attackTarget:{ownVanguard:true,minGrade:0},targetMinGrade:3,condition:{kind:'all',conditions:[{kind:'overchargeSelected'},{kind:'noRearAbilityStand'}]}
+      })
+    ];
+    if(has('あなたのオーダーゾーンに「SYSTEM CODE:X-ceed」があるなら、このカードは以下すべてを得る'))return [
+      rule('enter',['R'],'villardDraw',{condition:{kind:'all',conditions:[{kind:'hasOrder',name:'SYSTEM CODE:X-ceed'},{kind:'gauge',min:2}]},steps:[cost('soul',2),{op:'draw',count:1}]}),
+      rule('battleEnd',['R'],'villardStand',{targetMinGrade:3,condition:{kind:'all',conditions:[{kind:'hasOrder',name:'SYSTEM CODE:X-ceed'},{kind:'firstUnboostedBattle'}]},steps:[cost('damage',1),{op:'standSelf'}]})
+    ];
+    if(has('あなたの自己改修ゲージが4枚以上なら、このコストは【エネルギーブラスト】(2)減る')&&has('このユニットを退却させる]ことで、1枚引く'))return [
+      action('boostEnd',['R'],'wolffrontDraw',[],{condition:{kind:'hasOrder',name:'SYSTEM CODE:X-ceed'}})
+    ];
+    if(has('あなたのヴァンガードが元々持つ【起】能力で自己改修ゲージとして置かれた時')&&has('同名のあなたの他の自己改修ゲージが2枚以上なら'))return [
+      rule('gaugePlaced',['gauge'],'wolffrontPower',{forced:true})
+    ];
+    if(has('あなたの自己改修ゲージがあるなら')&&has('このユニットと別名の、あなたのヴァンガードのグレード以下を1枚まで選び'))return [
+      rule('enter',['R'],'headwayCall',{condition:{kind:'gauge',min:1},steps:[
+        cost('energy',3),{op:'selectCards',sources:['deck'],look:5,filter:{type:'unit',ownGrade:true,otherName:true},count:1,optional:true,to:'call',shuffle:true}
+      ]})
+    ];
+    if(has('このコストは『「無限の宿命者 レヴィドラス」を【ソウルブラスト】(1)』でも払える')&&has('このユニットと別名の、あなたのヴァンガードのグレード以下を1枚選び'))return [
+      rule('enter',['R'],'malramCall',{phaseOnly:'notBattle',forced:true})
+    ];
+    if(has('このユニットは後列からでもインターセプトでき')&&has('このユニットと同じ縦列にあなたの無限鱗粉マーカーがあるなら、さらにパワー+5000'))return [
+      rule('continuous',['R'],'malramIntercept',{steps:[{op:'grantKeyword',keyword:'インターセプト',rearIntercept:true,turn:'both'}]}),
+      rule('continuous',['R'],'malramPower',{condition:{kind:'infiniteColumn'},steps:[{op:'continuousStats',stat:'パワー',amount:5000,turn:'both'}]})
+    ];
+    if(has('このユニットをユニットのいない後列の(R)に移動させる')&&has('あなたの無限鱗粉マーカーがある(R)に移動させたなら'))return [
+      action('boostEnd',['R'],'squirrelMove',[cost('soul',1)],{once:true})
+    ];
+    if(body==='【永】【(R)】:あなたのターン中、このユニットと同名のあなたのバインドゾーンがあるなら、このユニットのパワー+10000。')return [
+      rule('continuous',['R'],'kikiruPower',{condition:{kind:'sameNameZone',zone:'bind',source:'self'},steps:[{op:'continuousStats',stat:'パワー',amount:10000,turn:'あなた'}]})
+    ];
+    if(has('ライドデッキから「ドラコニス」を含むグレード3を1枚公開する')&&has('このユニットを退却させるかソウルに置く'))return [
+      rule('battleEnd',['R'],'kikiruEnd',{forced:true,targetV:true,condition:{kind:'noOtherSameRear'}})
+    ];
+    if(has('このユニットが「リィエル」を含むグレード3以上のヴァンガードをブーストした時')&&has('あなたのユニットいずれかと同名のカードを1枚まで選び、山札の下に置き'))return [
+      rule('boost',['R'],'yuyuriaBoost',{forced:true,boostRestricted:{vanguard:true,name:'リィエル',min:3},steps:[buff(2000,'battle'),{op:'optionalSteps',steps:[cost('soul',1),{op:'yuyuriaRecycle'},{op:'unitPower',amount:5000}]}]})
+    ];
     if(has('抜錨能力を持つあなたのリアガードを、このコストで【ソウルブラスト】されたカードと同じ枚数選び、抜錨させる'))return [rule('battleStart',['V'],'verstraAnchor')];
     if(body.startsWith('抜錨')&&has('このユニットと同じ縦列のあなたのユニットすべてのパワー+5000'))return [rule('anchor',['R'],'anchorColumn',{forced:true})];
     if(body.startsWith('抜錨')&&has('相手のヴァンガードを1枚選び、そのターン中、パワー-5000'))return [rule('anchor',['R'],'anchorEnemyPower',{forced:true})];
@@ -801,7 +1943,11 @@ const MissionTextCompiler = (() => {
     if(body==='【永】:このカードは、ライドできず、(R)にコールできない。')return [rule('restriction',[],'angboldRestriction')];
     if(has('あなたのオーダーゾーンに「月の門」があるなら')&&has('このカードと別名の「幻真獣」を含むカードを1枚選び、手札に加える'))return [action('main',['hand'],'angboldExchange',[cost('soul',1)],{condition:{kind:'hasOrder',name:'月の門'}})];
     if(has('このバトルで「幻真獣」を含むあなたのユニットが山札に置かれていないなら')&&has('このカードの【永】能力を無効にする'))return [rule('attack',['order'],'angboldUnlock')];
-    if(body==='【自】【(R)】:各ターン終了時、このユニットを退却させる。(この効果は強制)')return ['turnEnd','turnEndOther'].map(event=>rule(event,['R'],'retireSelf',{forced:true}));
+    if(body==='【自】【(R)】:あなたの他のユニットがアタックされた時、【コスト】[このユニットを退却させる]ことで、そのバトル中、そのユニットのパワー+10000。')return [
+      rule('attacked',['R'],'protectOtherAttackedUnit',{condition:{kind:'otherAttackedUnit'},steps:[{op:'retireSelfCost'},{op:'guardTargetPower',amount:10000}]})
+    ];
+    const retireOnEnd=/^【自】【\(R\)】:(各|相手の)ターン終了時、このユニットを退却させる。\(この効果は強制\)$/u.exec(body);
+    if(retireOnEnd)return (retireOnEnd[1]==='各'?['turnEnd','turnEndOther']:['turnEndOther']).map(event=>rule(event,['R'],'retireSelf',{forced:true}));
     if(has('ノーマルオーダーをプレイする際')&&has('ドロップから別名のノーマルオーダーを1枚バインドし、魔合成できる'))return [rule('continuous',['V'],'fusionDropDistinct')];
     if(has('ノーマルオーダーをプレイする際')&&has('ドロップからノーマルオーダーを1枚バインドし、魔合成できる'))return [rule('continuous',['V'],'fusionDropAny')];
     if(has('ノーマルオーダーをプレイする際')&&has('バインドゾーンから別名のノーマルオーダーを1枚選び、魔合成できる'))return [rule('continuous',['V'],'fusionBind')];
@@ -813,6 +1959,23 @@ const MissionTextCompiler = (() => {
     if(has('このターンにあなたが魔合成しているなら、あなたの前列のユニットすべてのパワー+10000'))return [rule('continuous',['V'],'maskFusionAura')];
     if(has('このユニットと別名の「ゾルガ」を含むカードを1枚除外する')&&has('ユニットカードなら(R)にコールし、ノーマルオーダーなら手札に加える'))return [rule('main',['V'],'maskRecover',{once:true})];
     if(has('龍樹マーカーのないあなたの(R)を1つ選び、龍樹マーカーを1つ置く')&&has('「マスク・オブ・ヒュドラグルム」を1枚まで探し'))return [action('enter',['R'],'depthMarker',[cost('damage',1),cost('soul',1)])];
+    if (has('ライドデッキにした福音カードの合計1種類につき、このユニットのグレード+1/パワー+2000')) {
+      return [rule('continuous',['V'],'zephiGospelGrowth')];
+    }
+    if (has('あなたのメインフェイズ開始時') && has('あなたのライドデッキから福音カードを1枚まで選び、ソウルに置く')
+      && has('「降誕の龍樹 ゼフィロギィラ」を1枚まで探し')) {
+      return [rule('mainStart',['V'],'zephiGospelRide',{forced:true})];
+    }
+    if (has('「グリフォギィラ」としても扱い') && has('「ゼフィロギィラ」を含まないカードにライドできない')) {
+      return [rule('restriction',['V'],'zephiRideRestriction')];
+    }
+    if (has('あなたの龍樹マーカーのある(R)1つにつき、【エネルギーチャージ】(1)') && has('5つ以上なら、そのターン中、このユニットのドライブ+1')) {
+      const filter={any:[{nameIncludes:'龍樹'},{name:'マスク・オブ・ヒュドラグルム'}]};
+      return [action('main',['V'],'zephiMarkerCharge',[{op:'bindCost',sources:['hand','drop'],filter,min:1,max:1}],{once:true})];
+    }
+    if (has('あなたの(R)の龍樹マーカー1つにつき、このユニットのパワー+5000') && has('3つ以上なら、このユニットのクリティカル+1')) {
+      return [rule('continuous',['V'],'griphoMarkerPower')];
+    }
     if (body.startsWith('【起】【(R)】:【コスト】[【カウンターブラスト】(1),このユニットをバインドする]')
       && has('龍樹マーカーを1つ置く。あなたの山札を上から7枚見て、「マスクス」か「グリフォギィラ」を含む')
       && has('あなたのバインドゾーンにこのカードと同名のカードが1枚以下なら、7枚ではなくすべて見る')) {
@@ -1015,6 +2178,7 @@ const MissionTextCompiler = (() => {
     if(has('【邪竜解放】状態のこのユニットがヴァンガードにアタックした時')&&has('前列のリアガードすべてを退却'))return [rule('attack',['V'],'rasAttack',{once:true,targetV:true})];
     if(has('このユニットが元々持つ【自】能力で【スタンド】しているなら')&&has('そのターン中、ドライブ+2'))return [rule('battleEnd',['V'],'rasDivine',{divine:true})];
     if(has('追加効果-あなたのヴァンガードを1枚選び、【スタンド】させる!'))return [rule('trigger',[],'overStandVanguard')];
+    if(has('追加効果-あなたのユニットを1枚選び、そのターン中、パワー+1億!'))return [rule('trigger',[],'overExtraPower')];
     if(has('追加効果-このファイト中、あなたは『あなたのターン中、あなたのヴァンガードすべてのパワー+10000/クリティカル+1'))return [rule('trigger',[],'overVanguardAura')];
     if(has('追加効果-このファイト中、あなたは『あなたのターン中、あなたのリアガードすべてのパワー+10000'))return [rule('trigger',[],'overRearAura')];
     if(has('追加効果-1枚引く!あなたのユニットを1枚選び')&&has('前列のユニットすべてのパワー+10000')&&has('回復する!'))return [rule('trigger',[],'overAllTriggers')];

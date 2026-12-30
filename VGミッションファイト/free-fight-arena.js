@@ -28,8 +28,10 @@ const FreeFightArena = (() => {
     }
     const down = zone => new Set((piles[zone] || []).flatMap((card, index) => card.down ? [index] : []));
     return {
-      ...zones, field, power, critical, rested, locked, friends, energy,
-      generator:piles.crest?.[0]?.id, rideDeck:cardIds(piles.ride), damageDown:down('damage'), bindDown:down('bind'),
+      ...zones, field, power, critical, rested, locked, friends, energy,prison:player.prison||[],arms:player.arms||{},scout:player.scout||[],
+      generator:piles.crest?.[0]?.id, rideDeck:cardIds(piles.ride), gDeck:cardIds(piles.g), damageDown:down('damage'), bindDown:down('bind'),
+      gFaceUp:new Set((piles.g||[]).flatMap((card,index)=>card.down?[]:[index])),heart:player.heart,ahshaCrest:player.ahshaCrest,
+      rideDeckFaceUp:new Set((piles.ride||[]).flatMap((card,index)=>card.down?[]:[index])),
       gaugeDown:down('gauge'),
       order:(piles.order || []).map(card => ({cardId:card.id || hidden, rested:card.rest, faceDown:card.down})),
       markers:player.markers, infiniteMarkers:player.infiniteMarkers, gifts:player.gifts || [],

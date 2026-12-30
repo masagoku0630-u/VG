@@ -67,7 +67,7 @@ test('3種類のデッキを既存のカードデータからNPC・オンライ�
   assert.ok(readFileSync(resolve(root, 'VGカードリスト', decodeURIComponent(spinner.image))).length);
   const sources = {
     recipe:deckData('VG-registered-recipes.json').recipes,
-    trial:deckData('VG-trial-decks.json').decks.filter(deck => !deck.draft && deck.published),
+    trial:deckData('VG-trial-decks.json').decks,
     own:[]
   };
   sources.own.push({...sources.trial.find(deck => deck.regulation === 'Dスタンダード' && deck.ride?.[0]),
@@ -83,11 +83,14 @@ test('3種類のデッキを既存のカードデータからNPC・オンライ�
   sources.recipe.push(adjusted);
   const scripts = ['learn-formats.js', 'learn-fight.js', 'free-fight-decks.js'].map(file =>
     readFileSync(resolve(root, 'VGミッションファイト', file), 'utf8'));
-  const api = vm.runInNewContext(scripts.join('\n') + '\nFreeFightDecks', {
+  const templateStore = readFileSync(resolve(root,'VGデッキ作成/VG-template-store.js'),'utf8');
+  const api = vm.runInNewContext([templateStore,...scripts,'FreeFightDecks'].join('\n'), {
     VGDeckRules:require('../VGデッキ作成/VG-Deck-rules.js'),
     MissionData:{cards:async () => catalog},
     VGRecipeStore:{load:async () => sources.recipe},
-    VGTemplateStore:{load:async () => sources.trial, isListedTrial:() => true},
+    URL, document:{currentScript:{src:'http://localhost/VG-template-store.js'}},
+    fetch:async () => Response.json({decks:sources.trial}), localStorage:{getItem:()=>null},
+    CardCatalog:{productImageReference:ref=>ref},
     VGDeckStore:{load:async () => sources.own}
   });
   const {decks} = await api.load();
@@ -101,6 +104,18 @@ test('3種類のデッキを既存のカードデータからNPC・オンライ�
   }
   assert.ok(!decks.some(deck => deck.id === 'recipe:masanori-001'));
   assert.ok(decks.some(deck => deck.id === 'recipe:current-overdress'));
+  assert.ok(decks.some(deck=>deck.id==='trial:DZ-SS13'));
+  assert.ok(!decks.some(deck=>deck.id==='trial:DZ-SS20'));
+  const ahsha=decks.find(deck=>deck.id==='trial:DZ-SS21');
+  assert.ok(ahsha);
+  const wire=api.onlineDeck(ahsha);
+  assert.equal(wire.starter,'DZ-SS21/004');
+  assert.equal(wire.main.length,50);
+  assert.deepEqual(Array.from(wire.g),[...Array(4).fill('DZ-SS21/017'),...Array(4).fill('DZ-SS21/018')]);
+  const Battle=require('../VGミッションファイト/mission-battle.js');
+  const battle=Battle.start({player:ahsha.board,opponent:ahsha.board},new Map(catalog.map(card=>[card.cardId,card])));
+  assert.deepEqual(Array.from(battle.state.player.gDeck),Array.from(wire.g));
+  assert.deepEqual(Array.from(battle.state.opponent.gDeck),Array.from(wire.g));
 });
 
 test('オンラインの能力、コール先とゲージを同期し、裏向きのカードの公開範囲を守る', async () => {
@@ -118,6 +133,7 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
     const base = {field:{vanguard:starter}, remainingMain:entries(starter, starter), damage:entries(starter)};
     const battle = engine.Battle.start({player:{...base, ...player}, opponent:{...base, ...opponent}}, cards, engine.custom, engine.blocks);
     Object.assign(battle.state, {phase:'ride', turn:'player', turnNumber:5});
+    if(player.ahshaCrest)battle.state.player.ahshaCrest=player.ahshaCrest;
     const seats = [{name:'A', token:'seat-a'}, {name:'B', token:'seat-b'}];
     let room = {format:'D', stage:'playing', seats, revision:0, version:0, chat:[],
       automatic:{state:JSON.stringify(battle.state, (_, value) =>
@@ -314,6 +330,63 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
   assert.equal(cross.players[0].piles.frontRight[0].id, bram);
   assert.deepEqual(cross.players[0].dressUnits.frontRight.cards, [trickstar, dragon]);
   assert.equal(cross.players[0].piles.frontLeft.length + cross.players[0].piles.backLeft.length, 0);
+
+  const phantomZeris='DZ-BT14/016',zerisToken='D-PR/1673';
+  const tokenFight=await fixture({field:{vanguard:phantomZeris},remainingMain:entries(starter,starter,starter)},
+    {remainingMain:entries(starter,starter,starter)});
+  const summonRule=tokenFight.initial.menu.skills.find(skill=>skill.id===phantomZeris&&skill.label.includes('トークン'));
+  assert.ok(summonRule);
+  const summon=await tokenFight.request({type:'ability',index:summonRule.index});
+  assert.equal(summon.prompt.options[0].slot,'backCenter');
+  const summoned=await tokenFight.choose(0);
+  assert.equal(summoned.players[0].piles.backCenter[0].attackPower,13000);
+  const advance=(seat)=>tokenFight.request({type:'advance'},seat);
+  const battlePhase=await advance(0);
+  assert.ok(battlePhase.menu.attackers.some(attacker=>attacker.slot==='backCenter'));
+  const attack=await tokenFight.request({type:'attack',from:'backCenter',to:'vanguard'});
+  const drive=attack.presentation.filter(cue=>cue.type==='check'&&cue.label==='ドライブチェック');
+  assert.deepEqual(drive.map(cue=>[cue.id,cue.number,cue.total]),[[starter,1,1]]);
+  assert.deepEqual(attack.players[0].piles.hand.map(card=>card.id),[starter]);
+  assert.equal(attack.players[0].piles.backCenter[0].rest,true);
+  await advance(0);
+  const opponentRide=await advance(0);
+  assert.equal(opponentRide.turn,1);
+  assert.equal(opponentRide.players[0].piles.backCenter[0].id,zerisToken);
+  await advance(1);
+  await advance(1);
+  await advance(1);
+  await advance(1);
+  const nextTurn=await tokenFight.request(null,0);
+  assert.equal(nextTurn.turn,0);
+  assert.deepEqual(nextTurn.players[0].piles.backCenter,[]);
+  assert.ok(!nextTurn.players[0].piles.drop.some(card=>card.id===zerisToken));
+
+  const ahsha='DZ-SS21/001',dream='DZ-SS21/017',arborea='DZ-SS21/018',padmini='DZ-SS21/008',crest='DZ-SS21/T01';
+  const stride=await fixture({field:{vanguard:ahsha},damage:[],hand:entries(padmini,ahsha),gDeck:entries(dream,arborea,arborea),ahshaCrest:crest},
+    {field:{vanguard:inbaldio}});
+  assert.equal(stride.initial.prompt.title,'超越するGユニットを選択');
+  assert.deepEqual(stride.initial.prompt.options.map(option=>option.id),[dream,arborea]);
+  const beforeStride=await stride.request(null,1);
+  assert.equal(beforeStride.prompt,null);
+  assert.equal(beforeStride.players[0].piles.g.length,3);
+  assert.ok(beforeStride.players[0].piles.g.every(card=>card.down&&!card.id));
+  const strideCost=await stride.choose(1);
+  assert.match(strideCost.prompt.title,/超越のコスト/);
+  const additionalCost=await stride.choose(strideCost.prompt.options.findIndex(option=>option.id===padmini));
+  assert.equal(additionalCost.prompt.optional,true);
+  await stride.request({type:'choose',values:[]});
+  const duringStride=(await stride.request(null,1)).players[0];
+  assert.deepEqual(duringStride.heart,{id:ahsha});
+  assert.equal(duringStride.piles.vanguard[0].id,arborea);
+  assert.equal(duringStride.piles.g.length,2);
+  assert.ok(duringStride.piles.g.every(card=>card.down&&!card.id));
+  assert.ok(duringStride.piles.drop.some(card=>card.id===padmini));
+  await stride.request({type:'advance'});
+  await stride.request({type:'advance'});
+  const returned=(await stride.request(null,1)).players[0];
+  assert.equal(returned.heart,null);
+  assert.equal(returned.piles.vanguard[0].id,ahsha);
+  assert.deepEqual(returned.piles.g.map(card=>[card.down,card.id]),[[true,undefined],[true,undefined],[false,arborea]]);
 
   for (const [vanguard, resources, target] of [
     ['DZ-BT13/008', {hand:entries(light), drop:entries(fusionUnit)}, fusionUnit],

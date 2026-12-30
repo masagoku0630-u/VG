@@ -4,6 +4,7 @@ const dirs=fs.readdirSync(root);
 const path=n=>require('node:path').join(root,dirs.find(x=>fs.existsSync(require('node:path').join(root,x,n))),n);
 const raw=JSON.parse(fs.readFileSync(path('cards_data.json'),'utf8')).map(({image,...card})=>card),cards=new Map(raw.map(c=>[c.cardId,c]));
 const B=require(path('mission-battle.js')),C=require(path('mission-text-compiler.js'));
+const Events=require(path('mission-events.js'));
 const blocks=new Map(JSON.parse(fs.readFileSync(path('ability-blocks.json'),'utf8')).map(x=>[x.text,x]));
 const id=name=>{const c=raw.find(c=>c.name===name&&c.cardId.startsWith('DZ-'))||raw.find(c=>c.name===name);assert.ok(c,name);return c.cardId};
 const I={rez:'DZ-BT01/010',ver:'DZ-BT17/010',flav:'DZ-BT17/011',nil:'DZ-BT02/011',moon:'DZ-BT17/T03',starter:'DZ-BT01/117',crit:'DZ-SD04/014',orca:'DZ-BT14/014',pg:'D-BT06/050',energy:'DZ-SD04/005',ref:'DZ-BT08/012',
@@ -43,6 +44,372 @@ async function useCard(f,cardId,event,ctx={},choose=first,op){
   assert.ok(await f.skills.run(rule,choose),cards.get(cardId).name+' '+event+' の処理');
   return rule;
 }
+
+test('ゼーリストークンはパワー13000で、他のユニットへのアタックに対して退却して守る',async()=>{
+  const zeris='DZ-BT14/016',token='D-PR/1673';
+  const f=fixture({field:{vanguard:zeris}}, {field:{vanguard:I.rez,frontLeft:I.orca}},'main');
+  await useCard(f,zeris,'main',{slot:'vanguard'});
+  assert.equal(f.p.field.backCenter,token);
+  assert.equal(f.battle.power(f.p,'backCenter'),13000);
+  assert.equal(f.skills.drive(f.p,'backCenter'),1);
+  assert.ok(f.battle.attackers().includes('backCenter'));
+  assert.equal(f.skills.available('turnEnd',{side:'player',slot:'backCenter'}).length,0);
+  assert.equal(f.skills.available('attacked',{side:'player',targetSlot:'backCenter'}).length,0);
+
+  Object.assign(f.state,{phase:'battle',turn:'opponent',turnNumber:4});
+  f.q.turnPower.frontLeft=18000-Number(cards.get(I.orca).power);
+  const originalDamage=f.p.damage.length;
+  let guarded=false;
+  await f.battle.enemyAttack('frontLeft',[],'vanguard',undefined,{twoPlayers:true,async skill(event,ctx){
+    if(event!=='attacked')return;
+    const rule=await useCard(f,token,event,ctx);
+    assert.equal(rule.optional,true);
+    assert.equal(f.p.field.backCenter,undefined);
+    assert.equal(f.battle.power(f.p,'vanguard'),23000);
+    guarded=true;
+  }},false);
+  assert.ok(guarded);
+  assert.equal(f.p.damage.length,originalDamage);
+  assert.equal(f.battle.power(f.p,'vanguard'),13000);
+  assert.ok(!f.p.drop.includes(token));
+});
+
+test('ゼーリストークンは持ち主のターンを越えて残り、相手のターン終了時に強制退却する',async()=>{
+  const token='D-PR/1673';
+  const f=fixture({field:{vanguard:I.rez,backCenter:token}}, {},'end');
+  const end=async side=>{
+    f.state.turn=side;
+    for(const [event,owner] of [['turnEnd',side],['turnEndOther',side==='player'?'opponent':'player']]){
+      await Events.resolve(f.battle,event,{side:owner},rules=>rules[0],rule=>{
+        assert.equal(rule.optional,false);
+        return f.skills.run(rule,first);
+      });
+    }
+  };
+  await end('player');
+  assert.equal(f.p.field.backCenter,token);
+  await end('opponent');
+  assert.equal(f.p.field.backCenter,undefined);
+  assert.ok(!f.p.drop.includes(token));
+});
+
+test('エルジェニアで同じ番号のカードを戻してもライドデッキ由来の1枚だけ表に置く',async()=>{
+  const starter=I.starter,gradeOne='DZ-SS13/003',elgenia='DZ-BT02/098',riel='DZ-SS13/001';
+  const f=fixture({field:{vanguard:starter},remainingRide:entries([gradeOne,elgenia,riel]),
+    hand:entries([starter,I.crit,I.crit]),soul:[]},{},'ride');
+  assert.equal(f.battle.ride(0,true,0),true);
+  const soulIndex=f.p.soul.indexOf(starter);
+  f.skills.transferRideOrigin(f.p,'soul',soulIndex,'drop');
+  f.p.drop.push(...f.p.soul.splice(soulIndex,1));
+  assert.equal(f.battle.ride(0,true,0),true);
+  assert.equal(f.battle.ride(0,true,0),true);
+  const deckBefore=[...f.p.deck];
+  await useCard(f,elgenia,'ridden',{slot:'vanguard'},async(_title,options)=>options.find(option=>option.id===starter));
+  assert.deepEqual(f.p.rideDeck,[starter]);
+  assert.deepEqual([...f.p.rideDeckFaceUp],[0]);
+  assert.deepEqual(f.p.deck,[...deckBefore,starter]);
+  assert.deepEqual(f.p.drop,[I.crit,I.crit]);
+  assert.deepEqual(f.state.skillMotions.filter(motion=>motion.id===starter).map(({to,reveal})=>[to,reveal]),[['deck',false],['rideDeck',true]]);
+});
+
+test('アーシャの超越条件、超越コスト、ハーツとGゾーンを処理する',async()=>{
+  const ahsha='DZ-SS21/001',kera='DZ-SS21/002',dian='DZ-SS21/003',oz='DZ-SS21/004',frilled='DZ-SS21/005',pleasant='DZ-SS21/010';
+  const gladiolus='DZ-SS21/007',padmini='DZ-SS21/008',dream='DZ-SS21/017',arborea='DZ-SS21/018',crest='DZ-SS21/T01';
+  const f=fixture({field:{vanguard:dian,frontLeft:gladiolus,backCenter:kera,backRight:kera},damage:[],drop:entries([pleasant]),
+    gDeck:entries([arborea,dream]),hand:entries([padmini,frilled])},
+    {field:{vanguard:I.starter}},'ride');
+  await useCard(f,dian,'enter',{slot:'vanguard',rideFrom:oz,enterFrom:'rideDeck'});
+  assert.equal(f.p.ahshaCrest,crest);
+  f.p.field.vanguard=kera;
+  f.p.hand.push(ahsha);
+  assert.equal(f.battle.ride(f.p.hand.length-1,false),true);
+  const soulBefore=f.p.soul.length;
+  await useCard(f,kera,'ridden',{slot:'vanguard'},async(_title,options)=>options.find(option=>option.slot==='backLeft'));
+  assert.equal(f.p.field.backLeft,kera);
+  assert.equal(f.p.soul.length,soulBefore);
+  f.state.ridden=null;
+  const keraRule=await useCard(f,kera,'enter',{slot:'backCenter'});
+  assert.equal(keraRule.optional,false);
+  assert.equal(f.skills.available('enter',{side:'player',slot:'backRight'}).length,0);
+  f.p.turnStartGrade=2;
+  const candidates=()=>f.skills.available('strideStep',{side:'player'}).map(rule=>rule.id);
+  assert.deepEqual(candidates(),[]);
+  f.q.field.vanguard=I.rez;
+  assert.deepEqual(candidates(),[arborea]);
+  f.p.turnPower.vanguard=5000;
+  f.p.critical.vanguard=1;
+  f.p.driveDelta=-1;
+  const before=f.p.hand.length;
+  const stride=await useCard(f,arborea,'strideStep',{},async(_title,options,optional)=>{
+    if(optional)return null;
+    return options.find(option=>option.id===frilled);
+  });
+  assert.equal(f.p.heart.id,ahsha);
+  assert.equal(f.p.field.vanguard,arborea);
+  assert.deepEqual(f.skills.names(arborea,'V',f.p),['春色の花乙姫アルボレア','ラナンキュラスの花乙女アーシャ']);
+  assert.equal(f.battle.power(f.p,'vanguard'),28000);
+  assert.equal(f.skills.drive(f.p,'vanguard'),3);
+  assert.equal(f.skills.critical(f.p,'vanguard'),1);
+  await Events.dispatch(f.battle,stride,Events.consume(f.state,true),{
+    skillEvent:async(event,ctx)=>{
+      if(event==='strideDiscard')await useCard(f,frilled,event,ctx);
+      if(event==='vanguardEntered')await useCard(f,pleasant,event,ctx,async(title,options)=>
+        title.includes('サークル')?options.find(option=>option.slot==='backLeft'):first(title,options));
+      if(event==='strided'){
+        f.p.deck.unshift(gladiolus);
+        await useCard(f,ahsha,event,ctx,async(title,options,optional)=>{
+          if(title==='コール先のサークル')return options.find(option=>option.slot==='frontRight');
+          return optional&&!options.length?null:first(title,options);
+        });
+      }
+    },entryAbilities:async()=>{},riddenAbilities:async()=>{},effectDamage:async()=>{}
+  });
+  assert.deepEqual(f.p.drop,[frilled,kera]);
+  assert.equal(f.p.hand.length,before);
+  assert.equal(f.p.field.frontRight,gladiolus);
+  assert.equal(f.battle.power(f.p,'frontRight'),12000);
+  assert.equal(f.p.field.backLeft,pleasant);
+  assert.equal(f.battle.power(f.p,'backLeft'),10000);
+  assert.equal(f.p.energy,6);
+
+  f.p.damage.push(I.crit);
+  f.state.phase='battle';
+  await useCard(f,arborea,'attack',{slot:'vanguard'},async(title,options,optional)=>optional?null:first(title,options));
+  assert.deepEqual(f.p.gDeck,[dream]);
+  assert.deepEqual([...f.p.gFaceUp],[0]);
+  assert.equal(f.battle.power(f.p,'vanguard'),33000);
+  f.skills.endStride('player');
+  assert.equal(f.p.field.vanguard,ahsha);
+  assert.equal(f.p.heart,undefined);
+  assert.deepEqual(f.p.gDeck,[dream,arborea]);
+  assert.deepEqual([...f.p.gFaceUp],[0,1]);
+  assert.equal(f.battle.power(f.p,'vanguard'),28000);
+  assert.equal(f.skills.critical(f.p,'vanguard'),2);
+  assert.equal(f.battle.power(f.p,'frontLeft'),30000);
+});
+
+test('レガリスピースの使用制限と守護の法陣のドロップ能力を分けて処理する',async()=>{
+  const cup='DZ-SS22/418',twincast='DZ-SS22/423',unit=I.orca;
+  const f=fixture({hand:entries([cup,twincast]),field:{vanguard:I.rez,frontLeft:unit}}, {},'main');
+  f.p.lastRideTurn=f.state.turnNumber;
+  assert.equal(f.skills.normalOrderRule(0),null);
+  f.p.lastRideTurn--;
+  assert.ok(await f.skills.run(f.skills.normalOrderRule(0),first));
+  assert.equal(f.p.persona,10000);
+  assert.equal(f.p.regalisUsed,true);
+  f.battle.standForTurn('opponent');
+  f.state.phase='battle';
+  const order=f.skills.blitzOrderRule('player',f.p.hand.indexOf(twincast),'frontLeft');
+  assert.ok(order);
+  assert.deepEqual(order.program.steps,[]);
+  assert.ok(await f.skills.run(order,first));
+  assert.equal(f.skills.bonus(f.p,'frontLeft','power'),0);
+  await useCard(f,twincast,'attacked',{targetSlot:'frontLeft'});
+  assert.equal(f.skills.bonus(f.p,'frontLeft','power'),5000*Number(cards.get(unit).grade));
+  assert.deepEqual(f.p.removed,[twincast]);
+});
+
+test('ティックダウンとぺいしぇんすは公開カード、山札のグレード、表のダメージを区別する',async()=>{
+  const tick='DZ-SS22/110',patience='DZ-SS22/109',riel='DZ-SS22/080',ramgi='DZ-SS22/090',order='DZ-SS22/132',cup='DZ-SS22/418';
+  const f=fixture({field:{vanguard:I.orca,frontLeft:tick},remainingRide:entries([riel])},{},'main');
+  f.p.deck=[ramgi,cup,...f.p.deck];
+  assert.ok(!f.skills.available('enter',{side:'player',slot:'frontLeft',enterFrom:'drop'}).length);
+  await useCard(f,tick,'enter',{slot:'frontLeft',enterFrom:'hand'},async(title,options)=>{
+    if(title.startsWith('カードを選ぶ')){
+      assert.equal(options.find(o=>o.id===cup).disabled,true);
+      assert.equal(options.find(o=>o.id===ramgi).disabled,false);
+    }
+    return first(title,options);
+  });
+  assert.deepEqual(f.p.hand,[ramgi]);
+  assert.equal(f.p.energy,6);
+  f.p.field={vanguard:riel,frontRight:patience};
+  f.p.damage=[I.crit,order,I.starter];
+  f.p.damageDown=new Set([2]);
+  const top=f.p.deck[0];
+  await useCard(f,patience,'enter',{slot:'frontRight',enterFrom:'drop'});
+  assert.deepEqual(f.p.hand,[ramgi,order]);
+  assert.deepEqual(f.p.damage,[I.crit,I.starter,top]);
+  assert.deepEqual([...f.p.damageDown],[1]);
+  assert.equal(f.p.energy,4);
+});
+
+test('High Five! のドロップからのプレイと付与能力を通常の移動イベントで解決する',async()=>{
+  const highFive='DZ-SS22/410',rishia='DZ-SS22/354',larchika='DZ-SS22/365';
+  const f=fixture({field:{vanguard:rishia,frontRight:larchika},drop:entries([highFive]),damage:[],hand:entries([I.orca])},{},'main');
+  const order=f.skills.normalOrderRule(0,'drop');
+  assert.ok(order);
+  assert.ok(await f.skills.run(order,first));
+  assert.deepEqual(f.p.bind,[highFive]);
+  assert.equal(f.p.field.frontLeft,I.orca);
+  assert.equal(f.skills.bonus(f.p,'frontLeft','power'),5000);
+  f.p.damage=[I.crit];
+  f.state.phase='battle';
+  const attack={slot:'vanguard',targetSlot:'vanguard',attackerId:rishia,attackerSlot:'vanguard',attackerGrade:3,attackerSide:'player'};
+  const rule=await useCard(f,rishia,'attack',attack);
+  const processed=[];
+  await Events.dispatch(f.battle,rule,Events.consume(f.state,true),{
+    skillEvent:async(event,ctx)=>{
+      processed.push(event);
+      if(event==='rearLeft')assert.ok(await f.skills.run(f.skills.available(event,ctx)[0],first));
+    },entryAbilities:async()=>{},riddenAbilities:async()=>{},effectDamage:async()=>{}
+  });
+  assert.ok(processed.includes('rearLeft'));
+  assert.equal(f.skills.bonus(f.p,'vanguard','power'),15000);
+});
+
+test('水想幻獣を山札から選んでもコール先を上書きせず手札に加える',async()=>{
+  const habitat='DZ-SS22/351';
+  const f=fixture({hand:entries([habitat]),field:{vanguard:I.rez,frontLeft:I.orca}},{},'main');
+  f.p.deck.unshift(habitat);
+  const rule=f.skills.normalOrderRule(0);
+  assert.ok(rule);
+  assert.ok(await f.skills.run(rule,async(title,options)=>{
+    assert.ok(!title.includes('コール先'));
+    return options.find(o=>o.id===habitat&&!o.disabled);
+  }));
+  assert.deepEqual(f.p.hand,[habitat]);
+  assert.deepEqual(f.p.drop,[habitat]);
+  assert.equal(f.p.field.frontLeft,I.orca);
+  assert.equal(f.p.unitsEnteredThisTurn||0,0);
+});
+
+test('トールパーズは同じカード番号のメインデッキのカードとライドデッキのカードを区別する',async()=>{
+  const tolpaz='DZ-SS22/239';
+  const gradeOneId=raw.find(c=>c.cardType==='ノーマルユニット'&&c.grade==='1')?.cardId;
+  const gradeTwoId=raw.find(c=>c.cardType==='ノーマルユニット'&&c.grade==='2')?.cardId;
+  assert.ok(gradeOneId&&gradeTwoId);
+  const f=fixture({
+    field:{vanguard:I.starter},remainingRide:entries([gradeOneId,gradeTwoId,I.rez]),
+    hand:entries([I.crit,I.crit,I.crit,tolpaz]),soul:entries([I.starter])
+  },{},'ride');
+  for(let turn=1;turn<=3;turn++){
+    f.state.turnNumber=turn;
+    assert.ok(f.battle.ride(0,true,0));
+  }
+  f.state.phase='main';
+  assert.ok(f.battle.call(0,'frontLeft'));
+  const picked=[];
+  await useCard(f,tolpaz,'enter',{slot:'frontLeft',enterFrom:'hand'},async(title,options)=>{
+    if(title.includes('表でライドデッキに置く')){
+      assert.ok(options.every(o=>o.index!==0));
+      picked.push(options[0].id);
+      return options[0];
+    }
+    return first(title,options);
+  });
+  assert.deepEqual(picked,[I.starter,gradeOneId]);
+  assert.deepEqual(f.p.rideDeck,picked);
+  assert.deepEqual([...f.p.rideDeckFaceUp],[0,1]);
+  assert.deepEqual(f.p.soul,[I.starter,gradeTwoId]);
+});
+
+test('マグノリアの後列インターセプトとセロールのペルソナ強化を条件付きで適用する',async()=>{
+  const magnolia='DZ-SS22/272',serol='DZ-SS22/305',gynosla='DZ-SS22/288';
+  const f=fixture({field:{vanguard:magnolia,backLeft:gynosla,backRight:serol}},{field:{vanguard:I.starter}},'main');
+  assert.equal(f.skills.canInterceptRear(f.p,'backLeft'),false);
+  f.q.field.vanguard=I.rez;
+  assert.equal(f.skills.canInterceptRear(f.p,'backLeft'),true);
+  assert.equal(f.skills.canInterceptRear(f.p,'backRight'),false);
+  const base=Number(cards.get(gynosla).power);
+  assert.equal(f.battle.power(f.p,'backLeft'),base+5000);
+  f.p.persona=10000;
+  assert.equal(f.battle.power(f.p,'backLeft'),base+15000);
+  assert.equal(f.skills.drive(f.p,'vanguard'),3);
+  await useCard(f,magnolia,'main',{slot:'vanguard'});
+  assert.ok(f.skills.canAttackRear(f.p,'backLeft'));
+  f.p.locked.add('backRight');
+  assert.equal(f.battle.power(f.p,'backLeft'),base+5000);
+});
+
+test('マグナスの異なるグレード4枚のソウルブラストは1回のスタンド誘発として処理する',async()=>{
+  const magnus='DZ-SS22/082',ravena='DZ-SS22/084',glint='DZ-SS22/106';
+  const grades=[I.starter,glint,I.orca,I.rez];
+  assert.equal(new Set(grades.map(id=>cards.get(id).grade)).size,4);
+  const f=fixture({field:{vanguard:magnus,frontLeft:ravena},soul:entries([...grades,I.starter]),fieldConditions:{frontLeft:'rest'}});
+  const attack={slot:'vanguard',targetSlot:'vanguard',attackerId:magnus,attackerSlot:'vanguard',attackerGrade:3,attackerSide:'player'};
+  const rule=await useCard(f,magnus,'attack',attack);
+  assert.equal(f.battle.power(f.q,'vanguard'),0);
+  assert.equal(f.skills.critical(f.p,'vanguard'),2);
+  assert.deepEqual(f.p.soul,[I.starter]);
+  assert.ok(f.p.rested.has('frontLeft'));
+  let triggered=0;
+  await Events.dispatch(f.battle,rule,Events.consume(f.state,true),{
+    skillEvent:async(event,ctx)=>{
+      if(event==='soulBlasted'){
+        triggered++;
+        await useCard(f,ravena,event,ctx);
+      }
+    },entryAbilities:async()=>{},riddenAbilities:async()=>{},effectDamage:async()=>{}
+  });
+  assert.equal(triggered,1);
+  assert.ok(!f.p.rested.has('frontLeft'));
+  assert.equal(f.p.damageDown.size,1);
+});
+
+test('トロイメントは後列3体のブーストを同じバトルで処理する',async()=>{
+  const troyment='DZ-SS22/276',gracia='DZ-SS22/310';
+  const f=fixture({field:{vanguard:troyment,backLeft:gracia,backCenter:gracia,backRight:gracia},fieldConditions:{backLeft:'rest'}});
+  const boosts=[];
+  const result=await f.battle.attack('vanguard',false,'vanguard',[],async()=> 'vanguard',{
+    async skill(event,ctx){
+      await Events.resolve(f.battle,event,ctx,async rules=>rules[0],rule=>f.skills.run(rule,first));
+    },
+    boost(_side,slot){boosts.push(slot);},
+    async reveal(_card,apply){await apply();}
+  });
+  assert.deepEqual(boosts,['backLeft','backCenter','backRight']);
+  assert.equal(result.declared.units.player.vanguard,Number(cards.get(troyment).power)+3*(Number(cards.get(gracia).power)+5000));
+  assert.equal(result.checks.filter(check=>check.label==='ドライブチェック').length,3);
+});
+
+test('ナナクリルは楽園のリアガードの枚数に応じて真宵楽園とトリプルドライブを切り替える',()=>{
+  const nanacril='DZ-SS22/277',bernoa='DZ-SS22/278',noctran='DZ-SS22/298',leaves='DZ-SS22/299';
+  const f=fixture({field:{vanguard:nanacril,frontLeft:bernoa,backCenter:noctran,backLeft:leaves}});
+  const base=Number(cards.get(bernoa).power);
+  assert.equal(f.skills.drive(f.p,'vanguard'),3);
+  assert.equal(f.battle.power(f.p,'frontLeft'),base+5000);
+  f.p.locked.add('backLeft');
+  assert.equal(f.skills.drive(f.p,'vanguard'),2);
+  assert.equal(f.battle.power(f.p,'frontLeft'),base);
+});
+
+test('通常のグリードンはソウルの同名カードがある間だけ6ダメージで敗北しない',async()=>{
+  const greedon='DZ-SS22/076';
+  const f=fixture({field:{vanguard:greedon},soul:entries([greedon]),damage:[e(I.orca,5)]});
+  const view={async reveal(_card,apply){await apply();}};
+  await f.battle.effectDamage({side:'player',count:1},first,view);
+  assert.equal(f.p.damage.length,6);
+  assert.ok(!f.state.result);
+  f.p.soul=[];
+  f.skills.checkDamageLimit();
+  assert.equal(f.state.result,'6ダメージで敗北');
+});
+
+test('ギャラクトラズは相手が選んだカードを収容し、所有者がコストを払ってコールできる',async()=>{
+  const prison='DZ-SS22/207',aquas='DZ-SS22/139',taser='DZ-SS22/138',ceras='DZ-SS22/137';
+  const f=fixture({field:{vanguard:ceras,frontLeft:aquas,frontRight:taser},order:entries([prison])},{drop:entries([I.orca])},'main');
+  await useCard(f,aquas,'enter',{slot:'frontLeft',enterFrom:'hand'},async(title,options,_optional,_finish,context)=>{
+    assert.equal(context.chooserSide,'opponent');
+    return first(title,options);
+  });
+  assert.deepEqual(f.q.drop,[]);
+  assert.equal(f.p.prison[0].id,I.orca);
+  f.state.turn='opponent';
+  const rule=f.skills.available('main',{side:'opponent',slot:'enemyOrder:0'}).find(rule=>rule.id===prison);
+  assert.ok(rule);
+  assert.ok(await f.skills.run(rule,first));
+  await Events.dispatch(f.battle,rule,Events.consume(f.state,true),{
+    skillEvent:async(event,ctx)=>{
+      if(event==='enemyUnitEntered')await useCard(f,taser,event,ctx);
+      if(event==='prisonReleased')await useCard(f,prison,event,ctx);
+    },entryAbilities:async()=>{},riddenAbilities:async()=>{},effectDamage:async()=>{}
+  });
+  assert.deepEqual(f.p.prison,[]);
+  assert.equal(f.q.field.frontLeft,I.orca);
+  assert.ok(f.q.rested.has('frontLeft'));
+  assert.equal(f.p.soulChargedTurn,f.state.turnNumber);
+});
 
 test('フーリの登場時能力は相手側の同じ縦列にある自分の無限鱗粉マーカーでも発動する',async()=>{
   const houri='DZ-BT04/059';
@@ -160,10 +527,15 @@ test('リィエル・アモルタの同名異版でバインド・ガード・�
     assert.equal(f.skills.drive(f.p,'vanguard'),1);
     assert.ok(f.p.divineUsed);
     const guard=fixture({field:{vanguard:I.rez},hand:entries([I.orca]),bind:entries([I.ref,I.orca])});
+    guard.skills.putRideOrigin(guard.p,'bind',0,true);
+    guard.p.bindDown.add(0);
     guard.state.guarding={side:'player',cards:[{id:amorta,source:'hand',resolved:false}]};
     await useCard(guard,amorta,'guardianEnter',{slot:'guardian:0',targetSlot:'vanguard'},first,'amortaGuard');
     assert.ok(guard.skills.isHitPrevented(guard.p,'vanguard'));
     assert.equal(guard.p.bind.length,0);
+    assert.deepEqual(guard.p.rideDeck,[I.ref]);
+    assert.deepEqual([...guard.p.rideDeckFaceUp],[0]);
+    assert.equal(guard.p.deck.at(-1),I.orca);
     assert.equal(guard.p.hand.length,0);
   }
 });
@@ -386,6 +758,82 @@ test('龍樹マーカーは能力を使ったファイターのデッキに対�
     assert.equal(f.p.bind.filter(id=>id===trike).length,alreadyBound?2:1);
     assert.equal(f.p.hand.includes(zephirogila),!alreadyBound);
   }
+});
+
+test('ゼフィロシィドは福音を使ってライドし、龍樹マーカーを置く', async () => {
+  const starter='DZ-SS22/416', zeph='DZ-SS22/414', crest='D-PR/886';
+  const gospel=['DZ-SS22/422','DZ-SS22/421','DZ-SS22/419'];
+  for (const fromHand of [false,true]) {
+    const ride=entries([...gospel,crest]);
+    const f=fixture({field:{vanguard:starter},ride,remainingRide:ride,generator:entries([crest]),
+      hand:fromHand?entries([zeph]):[],remainingMain:entries(fromHand?[I.orca,I.orca]:[zeph,I.orca,I.orca]),soul:[],energy:0}, {}, 'main');
+    f.state.firstPlayer=fromHand?'player':'opponent';
+    const printed=Number(cards.get(starter).power);
+    assert.equal(f.skills.grade(f.p,'vanguard'),0);
+    await useCard(f,starter,'mainStart',{slot:'vanguard'},first,'zephiGospelRide');
+    assert.equal(f.skills.grade(f.p,'vanguard'),1);
+    assert.equal(f.p.crest,crest);
+    assert.equal(f.p.energy,fromHand?0:3);
+    assert.equal(f.battle.power(f.p,'vanguard'),printed+2000);
+    f.state.turnNumber+=2;
+    await useCard(f,starter,'mainStart',{slot:'vanguard'},first,'zephiGospelRide');
+    assert.equal(f.skills.grade(f.p,'vanguard'),2);
+    assert.equal(f.battle.power(f.p,'vanguard'),printed+4000);
+    f.state.turnNumber+=2;
+    await useCard(f,starter,'mainStart',{slot:'vanguard'},first,'zephiGospelRide');
+    assert.equal(f.p.field.vanguard,zeph);
+    assert.equal(f.p.ryujuMarkerArt.frontLeft,'DZ-SS22/T08');
+    assert.deepEqual(f.p.soul,[...gospel,starter]);
+    assert.equal(f.state.skillRide.from,fromHand?'hand':'deck');
+    assert.equal(f.state.skillMotions.some(motion=>motion.shuffle),!fromHand);
+    assert.equal(f.skills.allowsRide(f.p,I.rez),false);
+  }
+});
+
+test('龍樹マーカーの枚数でゼフィロギィラとグリフォギィラの能力が変わる', async () => {
+  const zeph='DZ-SS22/414', gripho='D-BT09/016', draco='DZ-SS22/046';
+  const circles=['frontLeft','frontRight','backLeft','backCenter','backRight'];
+  for (const count of [4,5]) {
+    const f=fixture({field:{vanguard:zeph},hand:entries([I.orca]),energy:2}, {}, 'main');
+    f.p.ryujuMarkers=new Set(circles.slice(0,count));
+    assert.equal(f.skills.available('main',{side:'player',slot:'vanguard'}).some(r=>r.program.steps.some(s=>s.op==='zephiMarkerCharge')),false);
+    f.p.drop.push(draco);
+    const before=f.skills.drive(f.p,'vanguard');
+    await useCard(f,zeph,'main',{slot:'vanguard'},first,'zephiMarkerCharge');
+    assert.deepEqual(f.p.bind,[draco]);
+    assert.equal(f.p.energy,2+count);
+    assert.equal(f.skills.bonus(f.p,'vanguard','power'),5000);
+    assert.equal(f.skills.drive(f.p,'vanguard'),before+(count===5?1:0));
+  }
+  const f=fixture({field:{vanguard:gripho}});
+  f.p.ryujuMarkers=new Set(circles.slice(0,2));
+  assert.equal(f.skills.bonus(f.p,'vanguard','power'),10000);
+  assert.equal(f.skills.critical(f.p,'vanguard'),1);
+  f.p.ryujuMarkers.add('backLeft');
+  assert.equal(f.skills.bonus(f.p,'vanguard','power'),15000);
+  assert.equal(f.skills.critical(f.p,'vanguard'),2);
+  f.state.turn='opponent';
+  assert.equal(f.skills.critical(f.p,'vanguard'),1);
+});
+
+test('侵蝕の烽烟は龍樹マーカーを置き、アタック対象だけを強化する', async () => {
+  const blitz='DZ-SS22/424', alternate='DZ-SS22/SEC78', draco='DZ-SS22/046';
+  for (const [vanguard,order,art,bonus] of [
+    ['DZ-SS22/414',blitz,'DZ-SS22/T08',20000],['D-BT09/016',alternate,'DZ-SS22/T07',20000],
+    ['DZ-SS22/416',blitz,'DZ-SS22/T08',10000]
+  ]) {
+    const f=fixture({field:{vanguard,backLeft:draco},hand:entries([order])});
+    f.state.turn='opponent';
+    f.p.ryujuMarkers=new Set(['frontLeft']);
+    const rule=f.skills.blitzOrderRule('player',0,'backLeft');
+    assert.ok(rule && await f.skills.run(rule,first));
+    assert.equal(f.p.ryujuMarkerArt.frontRight,art);
+    assert.equal(f.skills.bonus(f.p,'backLeft','power'),bonus);
+    assert.equal(f.skills.bonus(f.p,'vanguard','power'),0);
+    f.skills.endBattle();
+    assert.equal(f.skills.bonus(f.p,'backLeft','power'),0);
+  }
+  assert.equal(fixture({hand:entries([blitz])}).skills.blitzOrderRule('player',0),null);
 });
 
 test('ゾルガ・月の門・魔法の特殊な発動場所を確認する',async()=>{
@@ -922,9 +1370,11 @@ assert.equal(f.skills.bonus(f.p,'backLeft','power'),5000);
 test("ゾルガ幻影の魔獣合成",async()=>{
 const z=id('禁忌の窮明者 ゾルガ “幻影”'),sk=id('創成魔獣 頭蓋絞り'),bi=id('創成魔獣 咬傷刻み'),hound=id('創成魔獣 影食みの走狗'),lab='DZ-BT13/T03',token='DZ-BT13/T02',hen=id('リグレインリサーチャー ヘンドリーナ');
 let f=fixture({field:{vanguard:z,frontLeft:sk,frontRight:bi,backRight:token,backLeft:hound},hand:entries([I.hekko]),bind:entries([I.hekko])});
+f.skills.putRideOrigin(f.p,'field','frontLeft',true);
 f.p.rested.add('backRight');const hand=f.p.hand.length;
 await use(f,'attack',{slot:'vanguard',targetSlot:'vanguard'},first,'zolgaFusion');assert.equal(f.p.field.frontRight,token);assert.deepEqual(new Set(f.p.fusedUnits.frontRight),new Set([sk,bi,hound]));assert.equal(f.p.rested.has('frontRight'),false);assert.equal(f.skills.critical(f.p,'frontRight'),2);assert.equal(f.skills.bonus(f.p,'frontRight','power'),30000);assert.equal(f.p.hand.length,hand+2);
 await use(f,'turnEnd',{slot:'frontRight'},first,'retireSelf');assert.equal(f.p.field.frontRight,undefined);assert.equal(f.p.fusedUnits.frontRight,undefined);assert.ok([sk,bi,hound].every(id=>f.p.drop.includes(id)));assert.ok(!f.p.drop.includes(token));
+assert.equal(f.skills.rideOrigin(f.p,'drop',f.p.drop.indexOf(sk)),true);
 f=fixture({field:{vanguard:z},order:[e(lab)],hand:entries([hen,I.hekko]),drop:entries([sk,bi,hound])},{},'main');
 await use(f,'main',{slot:'hand:0'},first,'researchHendrina');assert.ok(f.p.order.some(o=>o.cardId===hen));assert.ok(f.p.orderPlacedTurn===f.state.turnNumber);
 await use(f,'main',{slot:'order:0'},first,'externalCall');assert.equal(f.p.field.frontLeft,token);
@@ -1078,8 +1528,12 @@ test("月の門・アングボルド・同時アタック",async()=>{
  f.state.phase='battle';await use(f,'attack',{slot:'vanguard',targetSlot:'vanguard'},first,'vaizCall');
  assert.equal(f.p.order.length,1);assert.equal(Object.keys(f.p.field).filter(c=>c.startsWith('front')||c.startsWith('back')).length,2);
  const g=fixture({field:{vanguard:V,frontLeft:R} ,drop:entries([G,H]),order:[e(M),e(A)]});
+ g.skills.putRideOrigin(g.p,'field','frontLeft',true);
+ g.skills.putRideOrigin(g.p,'drop',0,true);
  g.p.battleCount=1;assert.equal(g.skills.allowsCall(g.p,A,'order',1),false);await use(g,'attack',{slot:'vanguard',targetSlot:'vanguard',attackerSlot:'vanguard',attackerId:V,attackerSide:'player'},first,'angboldUnlock');
- assert.equal(g.skills.allowsCall(g.p,A,'order',1),true);assert.deepEqual(g.p.deck.slice(-3),[R,G,H]);assert.ok(!g.p.field.frontLeft);
+ assert.equal(g.skills.allowsCall(g.p,A,'order',1),true);
+ assert.deepEqual(g.p.rideDeck,[R,G]);assert.deepEqual([...g.p.rideDeckFaceUp],[0,1]);
+ assert.equal(g.p.deck.at(-1),H);assert.ok(!g.p.field.frontLeft);
  await use(g,'attack',{slot:'vanguard',targetSlot:'vanguard'},first,'vaizCall');assert.ok(Object.values(g.p.field).includes(A));
  const a=fixture({field:{vanguard:V,frontLeft:R}},{field:{vanguard:I.rez,frontLeft:I.orca,frontRight:I.orca}});
  await use(a,'enter',{slot:'frontLeft',enterFrom:'hand'},first,'roztonirMulti');
