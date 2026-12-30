@@ -1333,8 +1333,10 @@
   }
   const orderPositions = {
     center:[14.15,58.8], moonStack:[4.65,58.8], gaugeOrder:[16.87,58.8],
-    gaugeStack:[9.18,58.8], additional:[24.2,58.8]
+    gaugeStack:[9.18,58.8], additional:[24.2,58.8], besideGZone:[2.4,58.8], gaugeBesideGZone:[2.4,42.5]
   };
+  const hasGZone = who => Boolean(who.gDeck?.length || who.heart);
+  const gaugeStackPosition = who => hasGZone(who) ? orderPositions.gaugeBesideGZone : orderPositions.gaugeStack;
   const gaugeOrderNames = new Map([
     ['時辰儀・宿命之翼','時刻印ゲージ'], ['SYSTEM CODEX-ceed','自己改修ゲージ']
   ]);
@@ -1387,7 +1389,7 @@
       return {x:rect.left+rect.width*left/100,y:rect.top+rect.height*top/100};
     }
     if(zone==='hand'){const card=handCard(side,index??0);if(card){const r=card.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};}return {x:rect.left+rect.width/2,y:rect.top+rect.height*(side==='player'?.99:.01)};}
-    const orders = battle.state[side].order;
+    const who = battle.state[side], orders = who.order;
     let position;
     if (zone === 'order') {
       const img = Number.isInteger(index) ? orderImage(side,index) : null;
@@ -1395,8 +1397,11 @@
         const r = img.getBoundingClientRect();
         return {x:r.left+r.width/2,y:r.top+r.height/2};
       }
+      const relocated = field.querySelector('.g-zone-orders[data-side="'+side+'"]');
+      const orderIndex = index ?? orders.findLastIndex(order => order.cardId === id);
       const card = cards.get(id);
-      if (gaugeOrderNames.has(card?.name)) position = orderPositions.gaugeOrder;
+      if (relocated?.dataset.orderIndices.split(',').includes(String(orderIndex))) position = orderPositions.besideGZone;
+      else if (gaugeOrderNames.has(card?.name)) position = orderPositions.gaugeOrder;
       else if (isMoonUnit(card) && orders.some(order => orderName(order) === '月の門')) position = orderPositions.moonStack;
       else position = orderPositions[newSetOrderPosition(card) || 'center'];
     }
@@ -1404,7 +1409,8 @@
       const {left, top} = damagePosition(d,index);
       return {x:rect.left+rect.width*left/100,y:rect.top+rect.height*top/100};
     }
-    if (zone === 'gauge' && gaugeOrderName(orders)) position = orderPositions.gaugeStack;
+    if (zone === 'gDeck') position = orderPositions.center;
+    if (zone === 'gauge' && gaugeOrderName(orders)) position = gaugeStackPosition(who);
     if(zone==='prison')return abilityPoint(side,'order',orders.findIndex(order=>orderName(order)==='銀河永久監獄 ギャラクトラズ'));
     if(zone==='scout')return abilityPoint(side,'order',orders.findIndex(order=>{
       const card=cards.get(order.cardId);
@@ -1416,7 +1422,7 @@
     }
     if(zone==='soul')zone='vanguard';
     if(positions[zone]){const [x,y]=positions[zone];return {x:rect.left+rect.width*(680+d*(x-480))/1360,y:rect.top+rect.height*(481+d*(y-45))/962};}
-    const offsets={deck:[30.9,19.1],rideDeck:[40.85,19.1],gDeck:[47,19.1],drop:[30.9,37.5],gauge:[20,37.5],bind:[40.85,37.5],removed:[50.8,19.1],guardian:[0,-4]};
+    const offsets={deck:[30.9,19.1],rideDeck:[40.85,19.1],drop:[30.9,37.5],gauge:[20,37.5],bind:[40.85,37.5],removed:[50.8,19.1],guardian:[0,-4]};
     const [x,y]=offsets[zone]||offsets.drop;return {x:rect.left+rect.width*(.5+d*x/100),y:rect.top+rect.height*(.5+d*y/100)};
   }
   function armPosition(side,armSide){
@@ -2015,6 +2021,40 @@
     const count = document.createElement('span'); count.textContent = ids.length + '枚';
     pile.append(image,count); field.append(pile);
   }
+  function showGZone(side) {
+    const {gDeck = [], gFaceUp} = battle.state[side];
+    const title = (side === 'player' ? '自分の' : '相手の') + 'Gゾーン';
+    const choices = gDeck.flatMap((id,index) => {
+      const faceUp = gFaceUp?.has(index);
+      const card = cards.get(id);
+      if (!card || (side === 'opponent' && !faceUp)) return [];
+      return [cardChoice(card,card.name,()=>details(card,[button('Gゾーンに戻る',()=>showGZone(side))]),faceUp ? '表向き' : '裏向き')];
+    });
+    if (choices.length) showCardChoices(title,choices);
+    else show(title,gDeck.length ? '裏向き ' + gDeck.length + '枚' : '残っているカードはありません。',null);
+  }
+  function renderGZone(side, who) {
+    if (!hasGZone(who)) return;
+    const count = who.gDeck?.length ?? 0;
+    const pile = button('',()=>showGZone(side));
+    pile.className = 'board-pile g-zone';
+    pile.dataset.side = side;
+    pile.dataset.zone = 'gDeck';
+    pile.style.setProperty('--facing',side === 'player' ? '0deg' : '180deg');
+    pile.setAttribute('aria-label',(side === 'player' ? '自分の' : '相手の') + 'Gゾーン（' + count + '枚）');
+    pile.setAttribute('aria-haspopup','dialog');
+    placeOrderPile(pile,orderPositions.center);
+    if (count) {
+      const image = new Image();
+      setCardImage(image,backImage);
+      image.alt = '';
+      pile.append(image);
+    }
+    const label = document.createElement('span');
+    label.textContent = 'G ' + count + '枚';
+    pile.append(label);
+    field.append(pile);
+  }
   function bindCardChoice(card, side, faceDown) {
     if (faceDown && side !== 'player') {
       return cardChoice(null, '裏向きのカード', () => show('裏向きのカード','裏向きでバインドされています。'));
@@ -2063,7 +2103,7 @@
     pile.dataset.side=side;
     if (gaugeOrder) {
       pile.classList.add('order-gauge-stack');
-      placeOrderPile(pile, orderPositions.gaugeStack);
+      placeOrderPile(pile, gaugeStackPosition(who));
     } else if (damage) {
       const {left, top} = damagePosition(direction);
       pile.style.left = left + '%';
@@ -2156,11 +2196,13 @@
       }));
     }
     const entries = orders.map((order,index) => ({order,index}));
+    const pileEntries = new Map();
     function basePile() {
       const pile = document.createElement('div');
       pile.className = 'board-pile order-pile';
       pile.dataset.side = side;
       pile.style.setProperty('--facing', direction === 1 ? '0deg' : '180deg');
+      pileEntries.set(pile,new Set());
       return pile;
     }
     function appendOrder(pile, {order, index}, left, group, upright = false) {
@@ -2192,6 +2234,7 @@
       image.dataset.cardId = cardId;
       target.append(image);
       pile.append(target);
+      for (const entry of group || [{index}]) pileEntries.get(pile).add(entry.index);
     }
 
     function appendStack(position, visible, group, title, className) {
@@ -2201,6 +2244,7 @@
       placeOrderPile(pile,position);
       appendOrder(pile,visible,50,group);
       field.append(pile);
+      return pile;
     }
 
     const magic = [], other = [], barriers = [], moon = [], moonUnits = [], gaugeOrders = [];
@@ -2290,6 +2334,32 @@
       const group = magic.length || gaugeOrders.length ? restingOrders : [...other,...restingOrders];
       appendStack(orderPositions.center,visible,group,orderName(visible.order),'resting-order-card');
     }
+    if (!hasGZone(battle.state[side]) || !pileEntries.size) return;
+    const bounds = field.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    function slotBounds(position,width,height) {
+      const [left,top] = orderPosition(side,position);
+      return new DOMRect(bounds.left+bounds.width*(left-width/2)/100,bounds.top+bounds.height*(top-height/2)/100,
+        bounds.width*width/100,bounds.height*height/100);
+    }
+    const orderFrame = slotBounds(orderPositions.center,11,15.6);
+    const outsideSlot = slotBounds(orderPositions.besideGZone,11.3,15.85);
+    const cardBounds = new Map([...pileEntries.keys()].map(pile=>[pile,[...pile.querySelectorAll('.order-card')].map(card=>card.getBoundingClientRect())]));
+    const overlaps = (pile,slot) => cardBounds.get(pile).some(card=>
+      card.left < slot.right && card.right > slot.left && card.top < slot.bottom && card.bottom > slot.top);
+    const conflicts = [...pileEntries.keys()].filter(pile=>overlaps(pile,orderFrame));
+    if (!conflicts.length) return;
+    const conflictIndices = new Set(conflicts.flatMap(pile=>[...pileEntries.get(pile)]));
+    const collected = new Set();
+    for (const [pile,indices] of pileEntries) {
+      if (!overlaps(pile,orderFrame) && !overlaps(pile,outsideSlot)) continue;
+      for (const index of indices) collected.add(index);
+      pile.remove();
+    }
+    const group = entries.filter(entry=>collected.has(entry.index));
+    const visible = group.findLast(entry=>conflictIndices.has(entry.index) && !isMoonUnit(cards.get(entry.order.cardId))) || group.at(-1);
+    const moved = appendStack(orderPositions.besideGZone,visible,group,'オーダーゾーン '+group.length+'枚','g-zone-orders');
+    moved.dataset.orderIndices = group.map(entry=>entry.index).join(',');
   }
   function createCheckPresentation() {
     const arena = field.closest('.arena');
@@ -3123,27 +3193,6 @@
         giftButton.hidden = !data.gifts.length;
         giftButton.textContent = 'ギフト ' + data.gifts.length + '枚';
       }
-      const gCount = data.gDeck?.length || 0;
-      let gButton = hud.querySelector('.g-deck-button');
-      if (gCount && !gButton) {
-        gButton = button('', () => {
-          const owner=battle.state[side],ids=owner.gDeck,faceUp=owner.gFaceUp||new Set();
-          const title = (side==='player' ? '自分の' : '相手の') + 'Gゾーン';
-          const choices = ids.flatMap((id,index)=>{
-            if(side!=='player'&&!faceUp.has(index))return [];
-            const card = cards.get(id);
-            return card ? [cardChoice(card,card.name,()=>details(card),faceUp.has(index)?'表向き':'裏向き')] : [];
-          });
-          if (choices.length) showCardChoices(title,choices,[button('閉じる',()=>dialog.close())]);
-          else show(title,'裏向き ' + ids.length + '枚',null);
-        });
-        gButton.className = 'g-deck-button';
-        hud.append(gButton);
-      }
-      if (gButton) {
-        gButton.hidden = !gCount;
-        gButton.textContent = 'Gゾーン ' + gCount + '枚'+(data.gFaceUp?.size?'（表 '+data.gFaceUp.size+'枚）':'');
-      }
       let crestButton=hud.querySelector('.ahsha-crest-button');
       if(data.ahshaCrest&&!crestButton){
         crestButton=button('アーシャのクレスト',()=>{
@@ -3155,6 +3204,7 @@
         hud.append(crestButton);
       }
       if(crestButton)crestButton.hidden=!data.ahshaCrest;
+      renderGZone(side,data);
       renderOrders(data.order,direction);
       renderArms(direction===1?'player':'opponent',data.arms);
       hiddenPile(data.deck,direction,false);

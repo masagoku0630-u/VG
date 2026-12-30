@@ -248,8 +248,10 @@ button.board-pile.hidden-pile{cursor:pointer}
 .board-pile.gauge{width:7.5%;height:15%}
 .board-pile.order-gauge-stack{width:5.25%;height:13.8%}
 .board-pile.moon-order-stack{width:6.6%;height:13.8%}
-.board-pile:is(.magic-order-pile,.gauge-order-card,.resting-order-card){width:var(--field-card-width);height:var(--field-card-height)}
-.board-pile:is(.magic-order-pile,.gauge-order-card,.resting-order-card,.moon-order-stack) .order-card,.board-pile.order-gauge-stack img{width:100%;height:100%}
+.board-pile.g-zone{width:var(--field-card-width);height:15%}
+.board-pile.g-zone img{top:50%;width:100%;height:100%}
+.board-pile:is(.magic-order-pile,.gauge-order-card,.resting-order-card,.g-zone-orders){width:var(--field-card-width);height:var(--field-card-height)}
+.board-pile:is(.magic-order-pile,.gauge-order-card,.resting-order-card,.moon-order-stack,.g-zone-orders) .order-card,.board-pile.order-gauge-stack img{width:100%;height:100%}
 .magic-order-pile, .generator-by-magic {
   /* 盤面の横に収まる間隔とし、横向きのカードにも余白を残す。 */
   --magic-order-gap: min(12%, calc((50vw - 41.35% - .5rem) / (var(--magic-order-lanes) - 1)));
