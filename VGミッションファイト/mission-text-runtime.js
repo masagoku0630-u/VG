@@ -149,8 +149,7 @@ const MissionTextRuntime = (() => {
       const {slot} = chosen;
       if (own.ryujuMarkers?.has(slot)) return true;
       (own.ryujuMarkers ??= new Set()).add(slot);
-      const source = card(rule.id), use = metadata.ryujuMarkerUse(source);
-      const marker = metadata.ryujuMarkerId(source, use, card);
+      const marker = metadata.ryujuMarkerId(card(rule.id), own.ryujuMarkerUse, card);
       if (marker) (own.ryujuMarkerArt ??= {})[slot] = marker;
       return true;
     }

@@ -342,8 +342,9 @@ test('アルティサリア・ヴェルストラ・幻影関連の起動能力�
   assert.ok(!f.p.damage.includes(ray)&&f.p.drop.includes(ray));assert.equal(f.p.damage.length,2);
 });
 
-test('龍樹マーカーは置いた能力に対応する絵柄をサークルに保存する', async () => {
+test('龍樹マーカーは能力を使ったファイターのデッキに対応する絵柄を保存する', async () => {
   const zephirogila='DZ-SS22/414', zephSecret='DZ-SS22/SEC77';
+  const zephStarter='DZ-SS22/416', griphogila='D-BT09/016', masques='D-BT10/013';
   const depth='D-BT10/032', skull='DZ-SS22/101', draco='DZ-SS22/046', trike='DZ-SS22/027';
   const zephArt='DZ-SS22/T08', otherArt='DZ-SS22/T07';
   for (const source of [zephirogila,zephSecret,trike,draco,skull]) {
@@ -355,19 +356,28 @@ test('龍樹マーカーは置いた能力に対応する絵柄をサークル�
   custom.set(alternateArt,{...cards.get(otherArt),cardId:alternateArt});
   custom.set(draco,{...cards.get(draco),relatedCards:{ryujuMarkerArt:{other:alternateArt}}});
   custom.set(depth,{...cards.get(depth),relatedCards:{externalCards:[alternateArt]}});
-  for (const [source,cardPool,expected,op] of [
-    [zephirogila,cards,zephArt,'selectCards'], [zephSecret,cards,zephArt,'selectCards'],
-    [zephirogila,custom,otherArt,'selectCards'], [depth,cards,undefined,'depthMarker'],
-    [depth,custom,alternateArt,'depthMarker'], [skull,cards,otherArt,'depthMarker'],
-    [draco,cards,otherArt,'placeRyujuMarker'], [draco,custom,alternateArt,'placeRyujuMarker']
+  for (const [starter,source,cardPool,expected,op] of [
+    [zephirogila,zephirogila,cards,zephArt,'selectCards'], [zephSecret,zephSecret,cards,zephArt,'selectCards'],
+    [zephirogila,zephirogila,custom,otherArt,'selectCards'], [I.rez,depth,cards,undefined,'depthMarker'],
+    [I.rez,depth,custom,alternateArt,'depthMarker'], [masques,skull,cards,otherArt,'depthMarker'],
+    [griphogila,draco,cards,otherArt,'placeRyujuMarker'], [masques,draco,custom,alternateArt,'placeRyujuMarker'],
+    [zephStarter,draco,cards,zephArt,'placeRyujuMarker'], [zephStarter,skull,cards,zephArt,'depthMarker']
   ]) {
     const onVanguard=op==='selectCards', slot=onVanguard?'vanguard':'backLeft';
-    const f=fixture({field:{vanguard:zephirogila,[slot]:source}}, {}, 'main', cardPool);
+    const f=fixture({field:{vanguard:starter,[slot]:source}}, {}, 'main', cardPool);
     await useCard(f,source,onVanguard?'main':'enter',{slot},first,op);
     assert.equal(f.p.ryujuMarkers.has('frontLeft'),true);
     assert.equal(f.p.ryujuMarkerArt?.frontLeft,expected);
     if (onVanguard) assert.equal(f.p.energy,6);
   }
+  const mirrored=fixture({field:{vanguard:masques,backLeft:draco}},
+    {field:{vanguard:I.rez,backLeft:draco},remainingMain:[e(zephSecret),e(I.orca,23)]},'main');
+  mirrored.q.deck=mirrored.q.deck.filter(id=>id!==zephSecret);
+  mirrored.state.turn='opponent';
+  const npc=mirrored.skills.available('enter',{side:'opponent',slot:'backLeft'}).find(rule=>rule.id===draco);
+  assert.ok(npc && await mirrored.skills.run(npc,first));
+  assert.equal(mirrored.q.ryujuMarkerArt.frontLeft,zephArt);
+  assert.equal(mirrored.p.ryujuMarkerArt,undefined);
   for (const alreadyBound of [false,true]) {
     const f=fixture({field:{vanguard:I.rez,backLeft:trike},bind:alreadyBound?[e(trike)]:[]}, {}, 'main');
     f.p.deck=[...Array(7).fill(I.orca),zephirogila];

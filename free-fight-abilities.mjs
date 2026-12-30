@@ -44,8 +44,10 @@ export function createOnlineAbilities(engine, catalog) {
   function setup(room, first) {
     function placement({piles}) {
       const ride = piles.ride.map(card => card.id);
+      const starter = piles.vanguard[0].id;
       return {
-        field:{vanguard:piles.vanguard[0].id},
+        field:{vanguard:starter},
+        ryujuMarkerUse:metadata.ryujuDeckUse(starter, ride, [...piles.deck,...piles.hand].map(card=>card.id), id=>cards.get(id)),
         ride:asEntries(ride),
         remainingRide:asEntries(ride.filter(id => cards.get(id)?.cardType !== 'ライドデッキクレスト')),
         hand:asEntries(piles.hand.map(card => card.id))

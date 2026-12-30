@@ -27,27 +27,34 @@ const MissionBattle = (() => {
     return deck.map(id => id === null ? random.pop() : id);
   }
   function start(mission, cards, customRules = [], abilityBlocks, {restored, random} = {}) {
+    const lookup = id => cards.get(id);
     function side(data) {
       const rideDeck = expand(data.remainingRide).filter(id => cards.get(id)?.name !== 'エネルギージェネレーター');
+      const hand = expand(data.hand), deck = startingDeck(data.remainingMain || data.remainingDeck);
       // 配置で指定された順序を使い、追加のオーバートリガーを一番下に置く。
       rideDeck.sort((a, b) => Number(rideRules.isOverTrigger(cards.get(a))) - Number(rideRules.isOverTrigger(cards.get(b))));
       return {
         gauge: expand(data.gauge), gaugeDown: faceDownIndices(data.gauge),
         removed: [], bind: expand(data.bind), bindDown: faceDownIndices(data.bind),
-        field: { ...data.field }, markers: { ...data.markers }, hand: expand(data.hand), damage: expand(data.damage),
+        field: { ...data.field }, markers: { ...data.markers }, hand, damage: expand(data.damage),
+        ryujuMarkerUse: data.ryujuMarkerUse ?? metadata.ryujuDeckUse(data.field?.vanguard, rideDeck, [...deck,...hand], lookup),
         dressUnits: structuredClone(data.dressUnits || {}),
         damageDown: faceDownIndices(data.damage),
         energy: Number.isInteger(data.energy) && data.energy >= 0 ? data.energy : 0,
         generatorActive:Number(cards.get(data.field?.vanguard)?.grade)>0||Number(data.energy)>0,
         generator: expand(data.generator || data.ride).find(id => cards.get(id)?.name === 'エネルギージェネレーター'),
         soul: expand(data.soul), standRestricted: new Set(data.standRestricted || []), gifts: [],
-        rideDeck, drop: expand(data.drop), deck: startingDeck(data.remainingMain || data.remainingDeck), fixedDeckOrder: (data.remainingMain || data.remainingDeck || []).some(e => e.positions?.length),
+        rideDeck, drop: expand(data.drop), deck, fixedDeckOrder: (data.remainingMain || data.remainingDeck || []).some(e => e.positions?.length),
         order: (data.order || []).flatMap(e => Array.from({ length: e.count }, () => ({ cardId: e.cardId, rested: e.condition === 'rest',faceDown:!!e.faceDown||e.condition==='down',standRestricted: !!e.standRestricted }))),
         locked: new Set(Object.keys(data.fieldConditions || {}).filter(slot => data.fieldConditions[slot] === 'locked')),
         rested: new Set(Object.keys(data.fieldConditions || {}).filter(slot => data.fieldConditions[slot] === 'rest')), turnPower: {}, critical: {}, attackCounts: {}, persona: 0
       };
     }
     let player = restored?.player ?? side(mission.player), opponent = restored?.opponent ?? side(mission.opponent);
+    for (const who of [player,opponent]) {
+      who.ryujuMarkerUse ??= metadata.ryujuDeckUse(who.field.vanguard, who.rideDeck,
+        [...who.deck,...who.hand,...who.soul,...who.drop,...who.bind], lookup);
+    }
     const giftMarkers = new Map();
     if (mission.learnRules?.imaginaryGifts && metadata) {
       for (const [id, card] of cards) {

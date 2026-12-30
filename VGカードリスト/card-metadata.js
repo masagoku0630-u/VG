@@ -80,6 +80,13 @@ const VGCardMetadata = (() => {
       && (/^龍樹(?:マーカー)?$/.test(searchText(card.name)) || String(card.effect ?? '').includes('龍樹マーカーを表す'));
   }
   const ryujuMarkerUse = card => searchText(card?.name ?? '').includes('ゼフィロギィラ') ? 'zephirogila' : 'other';
+  function ryujuDeckUse(starter, ride, main, lookup) {
+    const nameOf = id => searchText(lookup(id)?.name);
+    const zephirogila = /ゼフィロギィラ|ゼフィロシィド/u;
+    const leader = [starter,...ride].map(nameOf).find(name=>zephirogila.test(name)||/グリフォギィラ|マスクス/u.test(name));
+    if (leader) return zephirogila.test(leader) ? 'zephirogila' : 'other';
+    return main.some(id=>zephirogila.test(nameOf(id))) ? 'zephirogila' : 'other';
+  }
   function ryujuMarkerId(source, use, lookup) {
     const related = source?.relatedCards;
     const configured = related?.ryujuMarkerArt?.[use];
@@ -164,7 +171,7 @@ const VGCardMetadata = (() => {
       card.clan,card.race,normalizeOrderSubtype(card).orderSubtype,card.rarity,card.cardType,card.triggerType);
     return searchText(fields.flat().join(' ')).includes(keyword);
   }
-  return { number, isDNumber, isVNumber, markerGift, isAbilityExternalCard, isRyujuMarker, ryujuMarkerUse, ryujuMarkerId, regulations, allowsPersonaIcon, defaultPersonaIcon, personaIcon, gift, migrateExistingNation, normalize, hidesTrigger, isOrderCardType, orderSubtypes, normalizeOrderSubtype, isMagicOrder, isKakugetsuOrder, fillOrderSubtypes,
+  return { number, isDNumber, isVNumber, markerGift, isAbilityExternalCard, isRyujuMarker, ryujuMarkerUse, ryujuDeckUse, ryujuMarkerId, regulations, allowsPersonaIcon, defaultPersonaIcon, personaIcon, gift, migrateExistingNation, normalize, hidesTrigger, isOrderCardType, orderSubtypes, normalizeOrderSubtype, isMagicOrder, isKakugetsuOrder, fillOrderSubtypes,
     listNations, listClans, usesClan, searchText, gradeAllowsFilter, matchesListFilters };
 })();
 if (typeof module !== 'undefined') module.exports = VGCardMetadata;
