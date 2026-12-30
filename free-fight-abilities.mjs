@@ -100,6 +100,7 @@ export function createOnlineAbilities(engine, catalog) {
     const {state, skills} = battle, who = state[state.turn], hand = who.hand;
     const menu = {cards:[], skills:[], attackers:[], targets:[]};
     if (state.phase === 'ride') {
+      if (battle.hasStrideOption()) menu.canStride = true;
       for (const [zone, ids] of [['hand', hand], ['ride', who.rideDeck]]) {
         ids.forEach((id, index) => {
           if (battle.canRide(id, zone === 'ride',index)) menu.cards.push({zone, index, type:'ride'});

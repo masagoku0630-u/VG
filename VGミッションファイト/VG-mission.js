@@ -3092,7 +3092,8 @@
     }
     const playable=onlineFight ? !previewHands && onlineFight.canAct : !abilityDemo && (training || ready()) && !state.result && state.turn==='player';
     advance.hidden=!playable || !['ride','main','battle',...(onlineFight?['end']:[])].includes(state.phase);
-    advance.textContent={ride:'ライドをスキップ',main:'メイン終了',battle:'バトルフェイズを終了',end:'ターン終了'}[state.phase] || '';
+    const canStride = playable && state.phase==='ride' && battle.hasStrideOption();
+    advance.textContent={ride:canStride?'超越ステップへ':'ライドをスキップ',main:'メイン終了',battle:'バトルフェイズを終了',end:'ターン終了'}[state.phase] || '';
     rideButton.hidden=!playable || state.phase!=='ride' || !battle.hasRideOption();
     if(playable && state.phase==='main') document.querySelector('#battleStatus').textContent='カードを選んで能力を使用／手札からコール／リアガードを前後に移動';
     if(playable && state.phase==='ride') document.querySelector('#battleStatus').textContent='ライドするかスキップしてください';

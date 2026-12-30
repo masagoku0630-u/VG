@@ -52,6 +52,7 @@ const FreeFightArena = (() => {
       state:null,
       power:(who, slot) => who.power[slot] || 0,
       hasRideOption:() => !!ownOption('ride'),
+      hasStrideOption:() => !!current?.menu?.canStride,
       canRide:(id, fromDeck) => current?.menu?.cards.some(item => item.type === 'ride' &&
         item.zone === (fromDeck ? 'ride' : 'hand') && (fromDeck ? board.state.player.rideDeck : board.state.player.hand)[item.index] === id),
       canCall:index => !!ownOption('call', 'hand', index),

@@ -134,8 +134,10 @@ test('アーシャの超越条件、超越コスト、ハーツとGゾーンを�
   f.p.turnStartGrade=2;
   const candidates=()=>f.skills.available('strideStep',{side:'player'}).map(rule=>rule.id);
   assert.deepEqual(candidates(),[]);
+  assert.equal(f.battle.hasStrideOption(),false);
   f.q.field.vanguard=I.rez;
   assert.deepEqual(candidates(),[arborea]);
+  assert.equal(f.battle.hasStrideOption(),true);
   f.p.turnPower.vanguard=5000;
   f.p.critical.vanguard=1;
   f.p.driveDelta=-1;

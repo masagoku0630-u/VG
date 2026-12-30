@@ -1028,7 +1028,8 @@ const MissionBattle = (() => {
         return sequence;
       } finally { [player, opponent] = [opponent, player]; }
     }
-    return { skills, state, chargeEnergy, chargeTurnEnergy, standForTurn, drawForTurn, canSetOrder, setOrder, canCall, dressOptions, call, rearMoveTarget, moveRear, canRide, hasRideOption, ride, drawForPersona, incomingAttack, guardOptions,validGuardSelection, enemyAttack,effectDamage, featherTargets, resolveFeather, attackers, driveChecks, booster, attack, power, shield };
+    const hasStrideOption = () => !!skills?.available('strideStep',{side:state.turn}).length;
+    return { skills, state, chargeEnergy, chargeTurnEnergy, standForTurn, drawForTurn, canSetOrder, setOrder, canCall, dressOptions, call, rearMoveTarget, moveRear, canRide, hasRideOption, hasStrideOption, ride, drawForPersona, incomingAttack, guardOptions,validGuardSelection, enemyAttack,effectDamage, featherTargets, resolveFeather, attackers, driveChecks, booster, attack, power, shield };
   }
   return { start };
 })();
