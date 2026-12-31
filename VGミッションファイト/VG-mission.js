@@ -49,6 +49,20 @@
   function setCardImage(image, source) {
     FightCardArt.set(image, source || backImage);
   }
+  function portraitPileArt(card, faceDown = false) {
+    const art = document.createElement('picture');
+    art.className = 'portrait-pile-art';
+    const image = new Image();
+    image.alt = '';
+    if (!faceDown && !card?.cardType?.includes('クレスト')) {
+      image.addEventListener('load', () => {
+        art.classList.toggle('sideways-art', image.naturalWidth > image.naturalHeight);
+      });
+    }
+    setCardImage(image, faceDown ? backImage : card?.image);
+    art.append(image);
+    return art;
+  }
   function show(heading, text, card, buttons = [], {activate, actionLabel, showText = false} = {}) {
     dialog.classList.toggle('card-dialog', Boolean(card));
     dialog.classList.remove('card-gallery-dialog');
@@ -897,9 +911,12 @@
     const direction = inverted ? -1 : 1;
     const dx = (drop.x - from.left - from.width/2) * direction;
     const dy = (drop.y - from.top - from.height/2) * direction;
+    const sideways = face.naturalWidth > face.naturalHeight;
+    const turn = (rested ? -90 : 0) + (sideways ? 90 : 0);
+    const scale = sideways ? Math.max(from.width,from.height) / Math.min(from.width,from.height) : 1;
     await face.animate([
-      {translate:'0px 0px', rotate:'0deg'},
-      {translate:dx+'px '+dy+'px', rotate:rested ? '-90deg' : '0deg'}
+      {translate:'0px 0px', rotate:'0deg', scale:1},
+      {translate:dx+'px '+dy+'px', rotate:turn+'deg', scale}
     ], {duration:460, delay:105, easing:'ease-in-out', fill:'forwards'}).finished;
   }
 
@@ -1332,7 +1349,7 @@
   }
   const orderPositions = {
     center:[14.15,58.8], moonStack:[4.65,58.8], gaugeOrder:[16.87,58.8],
-    gaugeStack:[9.18,58.8], additional:[24.2,58.8], besideGZone:[2.4,58.8], gaugeBesideGZone:[2.4,42.5]
+    gaugeStack:[9.18,58.8], additional:[24.2,58.8], besideGZone:[2.95,58.8], gaugeBesideGZone:[2.4,42.5]
   };
   const hasGZone = who => Boolean(who.gDeck?.length || who.heart);
   const gaugeStackPosition = who => hasGZone(who) ? orderPositions.gaugeBesideGZone : orderPositions.gaugeStack;
@@ -1375,11 +1392,18 @@
     pile.style.top = top + '%';
   }
   function damageCardOffset(index) {
-    return 20 + index * 11.5;
+    return 20 + index * 10.9;
   }
   function damagePosition(direction, index) {
     const offset = index === undefined ? 0 : .25 * (damageCardOffset(index) - 50);
     return {left:50 - direction * 35.85, top:50 + direction * (35.6 + offset)};
+  }
+  function fieldCardSize(rect) {
+    const style = getComputedStyle(field);
+    return {
+      width:rect.width * parseFloat(style.getPropertyValue('--field-card-width')) / 100,
+      height:rect.height * parseFloat(style.getPropertyValue('--field-card-height')) / 100
+    };
   }
   function abilityPoint(side,zone,index,id) {
     const rect=field.getBoundingClientRect(),d=side==='player'?1:-1;
@@ -1399,7 +1423,7 @@
       const relocated = field.querySelector('.g-zone-orders[data-side="'+side+'"]');
       const orderIndex = index ?? orders.findLastIndex(order => order.cardId === id);
       const card = cards.get(id);
-      if (relocated?.dataset.orderIndices.split(',').includes(String(orderIndex))) position = orderPositions.besideGZone;
+      if (relocated?.dataset.orderIndices?.split(',').includes(String(orderIndex))) position = orderPositions.besideGZone;
       else if (gaugeOrderNames.has(card?.name)) position = orderPositions.gaugeOrder;
       else if (isMoonUnit(card) && orders.some(order => orderName(order) === '月の門')) position = orderPositions.moonStack;
       else position = orderPositions[newSetOrderPosition(card) || 'center'];
@@ -1699,7 +1723,10 @@
         }
         const target = targets.get(motion), destination = target?.getBoundingClientRect();
         const gaugeArrival = to === 'gauge' && gaugeOrderName(battle.state[side].order);
-        const width = destination?.width ?? rect.width*(gaugeArrival ? .0525 : .077), height = destination?.height ?? width*1.45;
+        const pileMotion = to === 'drop' || to === 'damage';
+        const pileSize = pileMotion ? fieldCardSize(rect) : null;
+        const width = destination?.width ?? pileSize?.width ?? rect.width*(gaugeArrival ? .0525 : .077);
+        const height = destination?.height ?? pileSize?.height ?? width*1.45;
         if (shuffle) {
           if (isBlangdmireField()) return;
           const at=abilityPoint(side,'deck'),stack=[],facing=side==='player'?0:180;
@@ -1724,17 +1751,19 @@
         const b = destination ? {x:destination.left+width/2,y:destination.top+height/2} :
           abilityPoint(to==='prison'?(motion.prisonSide||side):side,to,to==='damage'?pileIndex:to==='arms'?motion.armSide:undefined,id);
         const facing = side==='player'?0:180;
-        const damageAngle = facing - 90;
-        const originAngle = from === 'damage' || to === 'damage' ? damageAngle : facing + (source?.classList.contains('rested') ? 90 : 0);
-        const landingAngle = to === 'damage' ? damageAngle : facing;
-        const img = new Image();
+        const originAngle = facing + (from === 'damage' ? -90 : source?.classList.contains('rested') ? 90 : 0);
+        const landingAngle = to === 'damage' ? facing - 90 : facing;
         // 山札のカードをその場で公開する演出は、山札に戻す移動と区別する。
         const returningToDeck = to === 'deck' && !(from === 'deck' && motion.reveal);
         const faceDown = returningToDeck || motion.faceDown ||
           (side === 'opponent' && to === 'hand' && !(onlineFight && motion.reveal));
-        setCardImage(img, faceDown ? backImage : cards.get(id)?.image);
-        img.alt='';img.className='ability-card-flight';
-        await img.decode().catch(()=>{});
+        const card = cards.get(id);
+        const img = pileMotion ? portraitPileArt(card, faceDown) : new Image();
+        const face = pileMotion ? img.firstElementChild : img;
+        if (!pileMotion) setCardImage(face, faceDown ? backImage : card?.image);
+        face.alt = '';
+        img.classList.add('ability-card-flight');
+        await face.decode().catch(()=>{});
         Object.assign(img.style,{position:'fixed',left:b.x+'px',top:b.y+'px',width:width+'px',height:height+'px',objectFit:'contain',pointerEvents:'none',zIndex:20});board.append(img);
         if (landedSource) {landedSource.remove();landed.delete(sourceKey);}
         source?.remove();
@@ -1923,11 +1952,15 @@
     const destination = target?.getBoundingClientRect();
     const {x,y} = destination ? {x:destination.left+destination.width/2,y:destination.top+destination.height/2} :
       abilityPoint(side,zone,undefined,id);
-    const flyer = new Image();
-    setCardImage(flyer, cards.get(id).image);
-    flyer.alt = '';
-    Object.assign(flyer.style,{position:'fixed',left:x+'px',top:y+'px',width:(destination?.width??board.width*.075)+'px',
-      height:(destination?.height??board.height*.15)+'px',objectFit:'contain',zIndex:12,pointerEvents:'none'});
+    const pileMotion = zone === 'drop' || zone === 'damage';
+    const size = destination || (pileMotion ? fieldCardSize(board) : {width:board.width*.075,height:board.height*.15});
+    const flyer = pileMotion ? portraitPileArt(cards.get(id)) : new Image();
+    if (!pileMotion) {
+      setCardImage(flyer, cards.get(id).image);
+      flyer.alt = '';
+    }
+    Object.assign(flyer.style,{position:'fixed',left:x+'px',top:y+'px',width:size.width+'px',
+      height:size.height+'px',objectFit:'contain',zIndex:12,pointerEvents:'none'});
     const hidden = source.style.visibility;
     if (!source.classList.contains('hud')) source.style.visibility='hidden';
     if(target)target.style.visibility='hidden';
@@ -1936,9 +1969,10 @@
     try {
       const angle = side === 'player' ? 0 : 180;
       const startAngle = source.closest('.guardian-play') ? angle+90 : source.closest('.board-pile.damage') ? angle-90 : angle;
+      const endAngle = zone === 'damage' ? angle-90 : angle;
       await flyer.animate([
         {transform:'translate(-50%,-50%) translate('+(from.left+from.width/2-x)+'px,'+(from.top+from.height/2-y)+'px) rotate('+startAngle+'deg)'},
-        {transform:'translate(-50%,-50%) rotate('+angle+'deg)'}
+        {transform:'translate(-50%,-50%) rotate('+endAngle+'deg)'}
       ],{duration:420,easing:'ease-in-out',fill:'both'}).finished;
     } finally {
       if(target)target.style.visibility='';
@@ -1984,6 +2018,7 @@
   }
   const positions = {frontLeft:[290,220],vanguard:[480,220],frontRight:[670,220],backLeft:[290,420],backCenter:[480,420],backRight:[670,420]};
   const backImage = 'mission-card-back.webp';
+  const gZoneBackImage = '../ヴァンガード(Gユニット).webp';
   function showRideDeck(side='player') {
     const owner=battle.state[side];
     const ids = owner.rideDeck;
@@ -2045,7 +2080,8 @@
     placeOrderPile(pile,orderPositions.center);
     if (count) {
       const image = new Image();
-      setCardImage(image,backImage);
+      image.addEventListener('error',()=>setCardImage(image,backImage),{once:true});
+      setCardImage(image,gZoneBackImage);
       image.alt = '';
       pile.append(image);
     }
@@ -2117,10 +2153,17 @@
       const index = damage ? visibleIndex : ids.length-1;
       const card = cards.get(id);
       if (!card) return;
-      const img = new Image(); setCardImage(img, down.has(index) ? backImage : card.image); img.alt = '';
-      img.dataset.pileIndex = index;
-      img.style.top = damage ? damageCardOffset(index) + '%' : '50%';
-      pile.append(img);
+      const faceDown = down.has(index);
+      const upright = damage || zone === 'drop';
+      const art = upright ? portraitPileArt(card, faceDown) : new Image();
+      const img = upright ? art.firstElementChild : art;
+      if (!upright) {
+        setCardImage(img, faceDown ? backImage : card.image);
+        img.alt = '';
+      }
+      img.dataset.pileIndex = art.dataset.pileIndex = index;
+      art.style.top = damage ? damageCardOffset(index) + '%' : '50%';
+      pile.append(art);
     });
     if (zone !== 'bind' && zone !== 'removed') {
       const count = document.createElement('span');
@@ -2233,7 +2276,9 @@
       image.dataset.cardId = cardId;
       target.append(image);
       pile.append(target);
-      for (const entry of group || [{index}]) pileEntries.get(pile).add(entry.index);
+      const indices = pileEntries.get(pile);
+      if (group) for (const entry of group) indices.add(entry.index);
+      else indices.add(index);
     }
 
     function appendStack(position, visible, group, title, className) {
@@ -2359,6 +2404,12 @@
     const visible = group.findLast(entry=>conflictIndices.has(entry.index) && !isMoonUnit(cards.get(entry.order.cardId))) || group.at(-1);
     const moved = appendStack(orderPositions.besideGZone,visible,group,'オーダーゾーン '+group.length+'枚','g-zone-orders');
     moved.dataset.orderIndices = group.map(entry=>entry.index).join(',');
+    if (group.length > 1) {
+      const count = button(group.length+'枚',()=>showOrders(group,'オーダーゾーン'));
+      count.className = 'order-stack-count';
+      count.setAttribute('aria-label','重ねたセットオーダーを確認（'+group.length+'枚）');
+      moved.append(count);
+    }
   }
   function createCheckPresentation() {
     const arena = field.closest('.arena');
@@ -2400,9 +2451,9 @@
       setCardImage(back, backImage);
       flyer.append(back);
       if (!faceDown) {
-        const face = new Image();
-        face.className = 'check-face';
-        setCardImage(face, card.image);
+        const face = horizontal ? portraitPileArt(card) : new Image();
+        face.classList.add('check-face');
+        if (!horizontal) setCardImage(face, card.image);
         flyer.append(face);
       }
       field.append(flyer);
@@ -2412,7 +2463,7 @@
         await startZoom(side);
         const direction = side === 'player' ? 1 : -1;
         const facing = (direction === 1 ? 0 : 180) - (horizontal ? 90 : 0);
-        await Promise.allSettled([...flyer.children].map(image => image.decode()));
+        await Promise.allSettled([...flyer.querySelectorAll('img')].map(image => image.decode()));
         status.textContent = caption;
         const start = {
           left: (50 + direction * 30.9) + '%',
@@ -2444,8 +2495,10 @@
         if(mission?.learn && isTrigger && !skipTrigger) await LearnFight.coach(mission,card.triggerType+'トリガー');
         // 通常カードが連続する間は同じ画角を使い、トリガーの効果選択前に盤面全体へ戻す。
         if(isTrigger || !hasMore) await finishZoom();
-        const {reading,damageIndex,vanguardStats}=await applyEffect();
-        if (!skipTrigger) await displayPower(reading, undefined, {side,vanguardStats});
+        const result = await applyEffect();
+        if (!result) return;
+        const {reading,damageIndex,unitStats}=result;
+        if (!skipTrigger) await displayPower(reading, undefined, unitStats);
         if (damageIndex !== undefined) await landCheck(flyer, direction, damageIndex);
       });
     }
@@ -2474,7 +2527,7 @@
   async function landCheck(flyer, direction, index, faceDown) {
     const start = checkRevealPosition(direction, faceDown);
     const {left, top} = damagePosition(direction,index);
-    const landing = {...start, left:left + '%', top:top + '%', width:'7.37%'};
+    const landing = {...start, left:left + '%', top:top + '%', width:'var(--field-card-width)', height:'var(--field-card-height)'};
     const slide = flyer.animate([start, landing], {
       duration:matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 520,
       easing:'ease-out', fill:'both'
@@ -2919,24 +2972,26 @@
       {transform:'translate(-50%,-145%) scale(1)',opacity:0}
     ],{duration:950,easing:'ease-out',fill:'both'}).finished.catch(()=>{}).finally(()=>gain.remove());
   }
-  function displayPower(reading,previousStats,check) {
+  function displayPower(reading,previousStats,unitStats = reading?.unitStats) {
     document.querySelector('.fight-power').hidden = !selected && !reading;
     const animations=[];
     for (const side of ['opponent','player']) {
       const slot = side === 'player' ? (reading?.slot || selected) : reading?.targetSlot;
       const data = battle.state[side];
-      const vanguardStats = check?.side === side ? check.vanguardStats : undefined;
       for (const element of field.querySelectorAll('[data-unit-side=' + side + ']')) {
         const key = element.dataset.unitSlot;
         const badge = element.querySelector('.power');
         const criticalBadge=element.querySelector('.critical-badge');
         badge.hidden = data.locked.has(key);
-        const stats = key === 'vanguard' ? vanguardStats : undefined;
-        const actualPower=stats?.after.power ?? battle.power(data,key);
-        const critical=stats?.after.critical ?? battle.skills?.critical(data,key) ?? 1+(data.critical[key]||0);
-        const previous=stats?.before ?? previousStats?.get(unitStatKey(element));
+        const stats = unitStats?.[side]?.[key];
+        const printedPower = Number(cards.get(element.dataset.cardId)?.power) || 0;
+        const shownPower = Number(element.dataset.actualPower ?? printedPower);
+        const shownCritical = Number(element.dataset.actualCritical ?? 1);
+        const actualPower = unitStats ? stats?.power ?? shownPower : battle.power(data,key);
+        const critical = unitStats ? stats?.critical ?? shownCritical : battle.skills?.critical(data,key) ?? 1+(data.critical[key]||0);
+        const previous = previousStats?.get(unitStatKey(element));
         const previousPower=previous?.power ?? (previousStats
-          ? Number(cards.get(element.dataset.cardId)?.power)
+          ? printedPower
           : Number(element.dataset.actualPower));
         const previousCritical=previous?.critical ?? (previousStats ? 1 : Number(element.dataset.actualCritical));
         element.dataset.actualPower=actualPower;
@@ -2957,16 +3012,17 @@
       }
       document.querySelector('#power-' + side).hidden = !slot;
       if (!slot) continue;
-      const state = battle.state[side];
-      const unit = cards.get(state.field[slot]);
+      const element = fieldUnit(side,slot);
+      const unit = cards.get(element?.dataset.cardId ?? data.field[slot]);
       const panel = document.querySelector('#power-' + side);
       panel.querySelector('small').textContent = unit?.name || '未配置';
-      const currentStats = slot === 'vanguard' ? vanguardStats?.after : undefined;
-      const value = reading ? reading.units[side][slot] : (currentStats?.power ?? battle.power(state,slot)) + (side === 'player' && selectedBooster ? battle.power(state,selectedBooster) : 0);
+      const power = Number(element?.dataset.actualPower ?? unit?.power ?? 0);
+      const boost = side === 'player' && selectedBooster ? battle.power(data,selectedBooster) : 0;
+      const value = reading?.units[side][slot] ?? power + boost;
       panel.querySelector('b').textContent = unit ? value.toLocaleString() : '—';
       const criticalReading=panel.querySelector('.critical-reading');
       criticalReading.hidden=!unit;
-      criticalReading.textContent=unit?'クリティカル '+(currentStats?.critical ?? battle.skills?.critical(state,slot) ?? 1+(state.critical[slot]||0)):'';
+      criticalReading.textContent=unit?'クリティカル '+(element?.dataset.actualCritical ?? 1):'';
       if (!reading) {
         const badge = field.querySelector('[data-slot=' + slot + '] .power');
         if (badge) badge.textContent = value.toLocaleString();
@@ -3344,6 +3400,12 @@
   blangdmireMat.className = 'blangdmire-white blangdmire-mat';
   blangdmireMat.setAttribute('aria-hidden','true');
   field.append(battleMat,blangdmireMat);
+  new ResizeObserver(() => {
+    if (!battle || board.hidden) return;
+    for (const side of ['player','opponent']) {
+      if (hasGZone(battle.state[side]) && battle.state[side].order.length) refreshOrderPiles(side);
+    }
+  }).observe(field);
   async function hideRideDeckZone() {
     const response = await fetch(playmat);
     if (!response.ok) throw Error('対戦盤面を読み込めませんでした。');
@@ -3530,9 +3592,21 @@
     }
 
     function onlineReading(reading) {
-      if (!reading || onlineFight.state.you === 0) return reading;
-      return {...reading, slot:reading.targetSlot, targetSlot:reading.slot,
+      if (!reading) return reading;
+      const unitStats = onlineUnitStats(reading.unitStats);
+      if (onlineFight.state.you === 0) return {...reading,unitStats};
+      return {...reading, slot:reading.targetSlot, targetSlot:reading.slot, unitStats,
         units:{player:reading.units.opponent, opponent:reading.units.player}};
+    }
+
+    function onlineUnitStats(unitStats) {
+      if (!unitStats) return {};
+      return onlineFight.state.you === 0 ? unitStats : {player:unitStats.opponent, opponent:unitStats.player};
+    }
+
+    function onlineCheckResult(cue) {
+      const reading = onlineReading(cue.reading);
+      return {reading, damageIndex:cue.damageIndex, unitStats:reading?.unitStats ?? onlineUnitStats(cue.unitStats)};
     }
 
     function cueSource(side, zone, index, slot) {
@@ -3555,19 +3629,22 @@
     }
 
     async function playCheckResult(cue, side) {
-      if (!cue.skipTrigger) await displayPower(onlineReading(cue.reading), undefined, {side,vanguardStats:cue.vanguardStats});
-      if (cue.damageIndex === undefined) return;
+      const {reading, damageIndex, unitStats} = onlineCheckResult(cue);
+      if (!cue.skipTrigger) await displayPower(reading, undefined, unitStats);
+      if (damageIndex === undefined) return;
       const direction = side === 'player' ? 1 : -1;
       const flyer = document.createElement('div');
       flyer.className = 'check-flight';
       flyer.style.visibility = 'visible';
       Object.assign(flyer.style, checkRevealPosition(direction));
-      const image = new Image();
-      image.className = 'check-face';
-      setCardImage(image, cards.get(cue.id)?.image);
-      flyer.append(image);
+      const face = portraitPileArt(cards.get(cue.id));
+      face.classList.add('check-face');
+      flyer.append(face);
       field.append(flyer);
-      try { await landCheck(flyer, direction, cue.damageIndex); }
+      try {
+        await face.firstElementChild.decode().catch(()=>{});
+        await landCheck(flyer, direction, damageIndex);
+      }
       finally { flyer.remove(); }
     }
 
@@ -3709,9 +3786,8 @@
             case 'check': {
               const candidate = cues[i + 1];
               const resolved = candidate?.type === 'checkResult' && candidate.check === cue.seq ? candidate : null;
-              await checks.reveal({...cue, side, hasMore:!!resolved && cue.hasMore}, () => ({
-                reading:onlineReading(resolved?.reading), damageIndex:resolved?.damageIndex, vanguardStats:resolved?.vanguardStats
-              }));
+              await checks.reveal({...cue, side, hasMore:!!resolved && cue.hasMore},
+                () => resolved ? onlineCheckResult(resolved) : null);
               if (resolved) {
                 placeDamage(resolved, side);
                 i++;

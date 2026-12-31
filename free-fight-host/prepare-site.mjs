@@ -71,8 +71,7 @@ textAsset(decks + 'VG-registered-recipes.json', JSON.stringify({deletedRecipeIds
     ({recipeId, title, character, nation, regulation, rideDeck, mainDeck, gDeck, gZone,
       editorDeck:editorDeck && {regulation:editorDeck.regulation, nation:editorDeck.nation, ride:editorDeck.ride, main:editorDeck.main, g:editorDeck.g}}))}));
 textAsset(decks + 'VG-trial-decks.json', await source(decks + 'VG-trial-decks.json'));
-for (const name of ['mission-card-back.webp', 'star-vader-sky.webp']) {
-  const path = missions + name;
+for (const path of [missions+'mission-card-back.webp', missions+'star-vader-sky.webp', 'ヴァンガード(Gユニット).webp']) {
   const image = await readFile(resolve(root, path));
   files['/' + path] = {mime:'image/webp', binary:true, content:image.toString('base64')};
 }

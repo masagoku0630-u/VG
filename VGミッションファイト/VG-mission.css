@@ -181,13 +181,18 @@ body:has(.arena[data-blangdmire-source]) .energy-spark {display:none}
 #detail.card-dialog #detail-card-action:focus-visible,#detail .card-option:focus-visible{outline:3px solid white;outline-offset:4px}
 #field .unit.rested :is(.unit-face,.unit-under){transform:rotate(90deg)}
 .board-pile{position:absolute;transform:translate(-50%,-50%) rotate(var(--facing));background:none;border:0;padding:0;cursor:pointer;color:white}
-.board-pile.damage{width:11%;height:25%}
-.board-pile.drop{width:9%;height:16%}
+.board-pile.damage{--damage-pile-width:11.3;width:calc(var(--damage-pile-width) * 1%);height:25%}
+.board-pile.drop{width:var(--field-card-width);height:var(--field-card-height)}
 .board-pile img{position:absolute;left:50%;object-fit:contain;transform:translate(-50%,-50%);width:90%;height:96%}
-.board-pile.damage img{width:67%;height:auto;transform:translate(-50%,-50%) rotate(-90deg)}
-.board-pile span{position:absolute;bottom:0;right:0;background:#111e;border-radius:.25em;padding:0 .3em;font-size:clamp(9px,1.4vh,16px);transform:rotate(var(--facing))}
+.board-pile > .portrait-pile-art{position:absolute;left:50%;width:100%;height:100%;transform:translate(-50%,-50%)}
+.board-pile.damage > .portrait-pile-art{width:calc(var(--field-card-width) * 100 / var(--damage-pile-width));height:calc(var(--field-card-height) * 4);transform:translate(-50%,-50%) rotate(-90deg)}
+.portrait-pile-art{container-type:size}
+.portrait-pile-art img{position:absolute;top:50%;left:50%;width:100%;height:100%;transform:translate(-50%,-50%);object-fit:contain}
+.portrait-pile-art.sideways-art img{width:100cqh;height:100cqw;transform:translate(-50%,-50%) rotate(90deg)}
+.board-pile span,.g-zone-orders .order-stack-count{position:absolute;bottom:0;right:0;background:#111e;border-radius:.25em;padding:0 .3em;font-size:clamp(9px,1.4vh,16px);transform:rotate(var(--facing))}
+.g-zone-orders .order-stack-count{border:1px solid #abb8b0;color:#fff;pointer-events:auto}
 .check-flight{position:absolute;width:7%;height:14%;z-index:8;pointer-events:none;transform-style:preserve-3d;visibility:hidden}
-.check-flight img{width:100%;height:100%;position:absolute;inset:0;object-fit:contain;backface-visibility:hidden;border-radius:4%}
+.check-flight > :is(img,picture){width:100%;height:100%;position:absolute;inset:0;object-fit:contain;backface-visibility:hidden;border-radius:4%}
 .check-flight .check-face{transform:rotateY(180deg)}
 .online-check-card.check-flight{padding:0;border:0;background:none;visibility:visible;pointer-events:auto}
 .board-pile.hidden-pile{width:9%;height:16%;cursor:default}.hidden-pile img{top:50%}

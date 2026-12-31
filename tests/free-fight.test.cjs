@@ -851,8 +851,19 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
     'attack', 'guard', 'check', 'checkResult', 'guardResult',
     'check', 'checkResult', 'check', 'checkResult', 'attackEnd'
   ]);
-  assert.equal(sequence[3].check, firstCheck.seq);
-  assert.deepEqual(sequence.filter(cue => cue.type === 'checkResult').slice(1).map(cue => cue.damageIndex), [0, 1]);
+  const [driveResult, firstDamageResult, secondDamageResult] = sequence.filter(cue => cue.type === 'checkResult');
+  assert.equal(driveResult.check, firstCheck.seq);
+  assert.deepEqual([firstDamageResult.damageIndex, secondDamageResult.damageIndex], [0, 1]);
+  const attackSide = attacker === 0 ? 'player' : 'opponent';
+  const defendSide = defender === 0 ? 'player' : 'opponent';
+  const guardStats = sequence.find(cue => cue.type === 'guard').guarded.unitStats;
+  const attackBefore = guardStats[attackSide].vanguard;
+  const defenseBefore = guardStats[defendSide].vanguard;
+  const afterDrive = driveResult.reading.unitStats;
+  assert.deepEqual(afterDrive[attackSide].vanguard, {power:attackBefore.power+10000, critical:attackBefore.critical+1});
+  assert.deepEqual(afterDrive[defendSide].vanguard, defenseBefore);
+  assert.deepEqual(firstDamageResult.reading.unitStats[defendSide].vanguard, {power:defenseBefore.power+10000, critical:defenseBefore.critical+1});
+  assert.deepEqual(secondDamageResult.reading.unitStats[defendSide].vanguard, {power:defenseBefore.power+20000, critical:defenseBefore.critical+2});
 
   fight = await guardAction(attacker, fight.version, {type:'attack', from:'frontLeft', to:'vanguard'});
   fight = await guardAction(defender, fight.version, choose([0]));

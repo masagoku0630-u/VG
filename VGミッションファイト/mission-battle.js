@@ -142,6 +142,11 @@ const MissionBattle = (() => {
       const persona=front.includes(slot)||back.includes(slot)&&skills?.rearPersona(who)?who.persona:0;
       return (skills?.powerBase(who,slot)??(Number(unit?.power)||0)) + bonus + persona + (who.turnPower[slot] || 0);
     }
+    function fieldStats() {
+      const statsFor = who => Object.fromEntries(Object.keys(who.field).filter(slot => who.field[slot] && !who.locked.has(slot))
+        .map(slot => [slot, {power:power(who,slot), critical:skills?.critical(who,slot) ?? 1+(who.critical[slot]||0)}]));
+      return {player:statsFor(state.player), opponent:statsFor(state.opponent)};
+    }
     function vargaRear(who, slot) {
       const vg = card(who, 'vanguard');
       return mission.abilities !== false && slot !== 'vanguard' && card(who, slot)?.name === '無双の幻真獣 ザルヴァ・ドラグニア' &&
@@ -276,13 +281,15 @@ const MissionBattle = (() => {
       const log = [attacker.name + 'がパワー' + strength + 'でアタック。'];
       let defense = power(opponent, targetSlot);
       function reading() {
+        const unitStats = fieldStats();
         const units = {};
         for (const [side, who] of [['player', player], ['opponent', opponent]]) {
-          units[side] = Object.fromEntries(Object.keys(who.field).map(key => [key, power(who, key)]));
+          const stats = unitStats[who === state.player ? 'player' : 'opponent'];
+          units[side] = Object.fromEntries(Object.keys(who.field).map(key => [key, stats[key]?.power ?? power(who,key)]));
         }
         units.player[slot] = strength;
         units.opponent[targetSlot] = defense;
-        return { slot, targetSlot, units,hitPrevented:skills?.isHitPrevented(opponent,targetSlot)||false };
+        return { slot, targetSlot, units, unitStats, hitPrevented:skills?.isHitPrevented(opponent,targetSlot)||false };
       }
       const declared = reading();
       state.guarding={side:defendingSide,cards:[]};
@@ -484,8 +491,9 @@ const MissionBattle = (() => {
       function orient(snapshot) {
         if (defendingSide === 'opponent') return snapshot;
         return {
+          ...snapshot,
           slot: snapshot.targetSlot, targetSlot: snapshot.slot,
-          units: { player: snapshot.units.opponent, opponent: snapshot.units.player },hitPrevented:snapshot.hitPrevented
+          units: { player: snapshot.units.opponent, opponent: snapshot.units.player }
         };
       }
       await view.guard?.({ guardians, guardIndices, guardSources, defendingSide, declared: orient(declared), guarded: orient(guarded) });
@@ -964,6 +972,7 @@ const MissionBattle = (() => {
           }
           return {
             reading: null,
+            unitStats: type && !losingDamage ? fieldStats() : undefined,
             damageIndex: over ? undefined : who.damage.length
           };
         }
