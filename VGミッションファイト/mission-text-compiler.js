@@ -747,7 +747,8 @@ const MissionTextCompiler = (() => {
       const program=compileNormalOrder(order);
       return program&&{...program,regalis:true};
     }
-    const orderText=normalize(blocks.split(effect)[0]);
+    // 守護者やデッキの枚数制限が先頭に書かれたオーダーも、プレイする効果文を判定する。
+    const orderText=blocks.split(effect).map(normalize).find(text=>!/^【[自起永]】/u.test(text))||'';
     if(orderText.startsWith('グレード3でペルソナライドを持つあなたのヴァンガードがいて')&&orderText.includes('ペルソナライドを発動させる'))return {
       condition:{kind:'personaWithoutRide'},steps:[{op:'personaOrder'}]
     };
@@ -800,7 +801,7 @@ const MissionTextCompiler = (() => {
       return {blitz:true,condition:{kind:'ownVanguardRace',race:'ヒュドラグルム'},
         steps:[{op:'placeRyujuMarker',unmarked:true},{op:'ryujuBlitzPower'}]};
     }
-    const first=normalize(blocks.split(effect)[0]);
+    const first=orderText;
     if(first.includes('あなたのヴァンガードが〈幻影〉ならプレイできる!')&&first.includes('公開したカードが赫月カードなら、手札に加える'))return {condition:{kind:'ownVanguardRace',race:'幻影'},steps:[{op:'hekkoOrder'}]};
     if(first.includes('「LettiaMateS」を含むなら')&&first.includes('赫月オーダー以外のオーダーをプレイできない'))return {fromDrop:true,fromDropCondition:{kind:'ownVanguard',name:'マグノリア',min:3},condition:{kind:'ownVanguard',name:'LettiaMateS',min:0},bindPlayed:true,steps:[{op:'cost',zone:'soul',count:1},{op:'matesOrder'}]};
     if(first.includes('あなたのヴァンガードが「ベルクレア」を含み')&&first.includes('あなたのヴァンガードのドライブはそのユニットの効果で減らない'))return {fromDrop:true,bindPlayed:true,condition:{kind:'all',conditions:[{kind:'ownVanguard',name:'ベルクレア',min:0},{kind:'enemyGrade',min:3},{kind:'magicCount',min:3}]},steps:[{op:'bindPlayedOrder'},{op:'protectVanguardDrive'}]};
@@ -2211,7 +2212,10 @@ const MissionTextCompiler = (() => {
     if(has('「LettiaMateS」を含むグレード2以下のユニットカードを1枚まで選び')&&has('コールしなかったなら、このカードを(R)にコールし'))return [rule('ridden',['V'],'latticeRide',{forced:true,rideTo:{name:'マグノリア',nameMode:'contains',grade:3,gradeMode:'exact'}})];
     if(has('「LettiaMateS」を含むユニットカードと、ノーマルオーダーをそれぞれ1枚まで選び')&&has('「LettiaMateS ラティス」にライドされた時'))return [rule('ridden',['V'],'calisRide',{forced:true,rideTo:{name:'LettiaMateS ラティス',nameMode:'exact',grade:null,gradeMode:'exact'}})];
     if(has('あなたの手札からグレード4を1枚まで選び、公開する。公開したか、あなたのヴァンガードがグレード4なら')&&has('そのバトル中、このユニットのシールド+15000'))return [rule('enter',['R'],'wolbreesiaRear'),rule('guardianEnter',['G'],'wolbreesiaGuard',{forced:true})];
-    if(has('ライドデッキからグレード3にライドする際か【超越】のコストを払う際に')&&has('1枚引く'))return [rule('rideDiscard',['drop'],'wolbreesiaDiscard',{forced:true})];
+    if(has('ライドデッキからグレード3にライドする際か【超越】のコストを払う際に')&&has('1枚引く'))return [
+      rule('rideDiscard',['drop'],'wolbreesiaDiscard',{forced:true}),
+      rule('strideDiscard',['drop'],'wolbreesiaStrideDraw',{forced:true,steps:[{op:'draw',count:1}]})
+    ];
     if(has('あなたのライドフェイズに「マグノリア」を含むグレード3以上のあなたのヴァンガードが登場した時')&&has('このカードと同名のあなたのリアガードがいないなら'))return [rule('vanguardEntered',['drop'],'tarnuCall',{condition:{kind:'noSameRear'}})];
     if(has('「LettiaMateS」を含むなら')&&has('赫月オーダー以外のオーダーをプレイできない'))return [rule('normalOrder',['hand','drop'],'matesOrder')];
     if(body==='(【治】トリガーはデッキに合計4枚まで入れられる)'||/^\(【治】トリガーはデッキに合計4枚まで入れられる。トリガーで出たら、あなたのユニットを1枚選び、そのターン中、パワー\+10000!さらにあなたのダメージゾーンの枚数が相手のダメージゾーンの枚数以上なら、あなたのダメージゾーンから1枚選び、回復する!\)$/u.test(body))return [rule('deckRule',[],'standardTrigger')];

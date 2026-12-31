@@ -152,6 +152,21 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
     return {initial, request, choose:index => request({type:'choose', values:[index]})};
   }
 
+  const yuika='D-LBT03/014',gradeThree='DZ-BT01/010',gradeTwo='DZ-BT14/014',magnolia='DZ-SS22/272',komadret='DZ-SS22/289';
+  const column=await fixture({field:{vanguard:gradeThree,backLeft:yuika},hand:entries(starter)},{field:{vanguard:gradeThree}});
+  const initialPower=column.initial.players[0].piles.backLeft[0].attackPower;
+  const called=await column.request({type:'call',zone:'hand',index:0,slot:'frontLeft'});
+  assert.equal(called.players[0].piles.backLeft[0].attackPower,initialPower+5000,'登場したサークルとは別のユイカが誘発する');
+
+  const rideIntoMagnolia=await fixture({field:{vanguard:gradeTwo},hand:entries(magnolia),drop:entries(komadret)},
+    {field:{vanguard:gradeThree}},{type:'ride',zone:'hand',index:0});
+  let riding=rideIntoMagnolia.initial;
+  if(riding.prompt?.optional)riding=await rideIntoMagnolia.request({type:'choose',values:[]});
+  assert.equal(riding.prompt.title,'コマドレットの効果を選ぶ');
+  const placed=await rideIntoMagnolia.choose(riding.prompt.options.findIndex(option=>option.label.includes('ソウル')));
+  assert.ok(placed.players[0].piles.soul.some(card=>card.id===komadret));
+  assert.equal(placed.phase,'main');
+
   const virea = 'DZ-BT04/115', lutika = 'DZ-BT04/114';
   for (const zone of ['hand', 'field']) {
     const fight = await fixture({field:{vanguard:virea, frontLeft:starter}, hand:entries(lutika, starter)}, {},
@@ -256,6 +271,22 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
   assert.equal(victory.learning.won, false);
   assert.equal(victory.learning.steps.at(-1).action, 'vanguard|vanguard|false');
   assert.equal((await finalAttack.request(null, 1)).learning.steps[0].mode, 'take');
+
+  const greedonMasks = 'DZ-SS22/075';
+  const greedonFight = await fixture({field:{vanguard:greedonMasks}, damage:entries(...Array(5).fill(starter)),
+    remainingMain:entries(starter,starter,starter)},
+  {field:{vanguard:'DZ-SS22/076',frontLeft:'DZ-BT01/010'}, damage:[], remainingMain:entries(starter,starter,starter,starter,starter)});
+  for(let step=0;step<3;step++)await greedonFight.request({type:'advance'});
+  for(let step=0;step<2;step++)await greedonFight.request({type:'advance'},1);
+  const sixth = await greedonFight.request({type:'attack',from:'vanguard',to:'vanguard'},1);
+  assert.equal(sixth.players[0].piles.damage.length,6);
+  assert.equal(sixth.stage,'playing');
+  const seventh = await greedonFight.request({type:'attack',from:'frontLeft',to:'vanguard'},1);
+  assert.equal(seventh.players[0].piles.damage.length,7);
+  assert.equal(seventh.stage,'ended');
+  assert.equal(seventh.winner,1);
+  assert.equal(seventh.note,'Aが7ダメージに達しました。');
+  assert.equal(seventh.learning.won,true);
 
   const zeris = 'DZ-BT17/015', firstPhantom = 'DZ-BT13/001', secondPhantom = 'DZ-BT14/016';
   const divine = await fixture({field:{vanguard:zeris}, soul:entries(zeris), drop:entries(firstPhantom, secondPhantom)});

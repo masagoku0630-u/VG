@@ -231,7 +231,7 @@ const MissionLearning = (() => {
   }
   function opponentWon(result) {
     if (result === 'ミッションクリア！' || result === '相手の山札切れ') return false;
-    if (result === '6ダメージで敗北' || result === '山札切れで敗北') return true;
+    if (/^\d+ダメージで敗北$/u.test(result) || result === '山札切れで敗北') return true;
     return null;
   }
   function action(state, cards, kind, options, random = Math.random) {

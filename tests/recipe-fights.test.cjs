@@ -132,7 +132,7 @@ function controller(battle,random,coverage,external,pick){
       for(const motion of state.skillMotions||[]){
         if(motion.from==='external'&&!isToken(motion.id))external[motion.side][motion.id]=(external[motion.side][motion.id]||0)+1;
       }
-    }
+    }else if(!rule.optional)coverage.failed.add(k);
     const events=Events.consume(state,changed);
     if(changed)await Events.dispatch(battle,rule,events,{skillEvent,entryAbilities:async()=>{},riddenAbilities,effectDamage});
     return changed;
@@ -184,7 +184,116 @@ function controller(battle,random,coverage,external,pick){
   return {execute,skillEvent,riddenAbilities,view,chooseTrigger};
 }
 
-function newCoverage(){return {offered:new Set(),resolved:new Set(),cards:new Set()};}
+function newCoverage(){return {offered:new Set(),resolved:new Set(),cards:new Set(),failed:new Set()};}
+
+function writeCoverage(file,coverage){
+  if(file)fs.writeFileSync(file,JSON.stringify({offered:[...coverage.offered],resolved:[...coverage.resolved],failed:[...coverage.failed]},null,2));
+}
+
+test('六王院スズネの構築済みデッキはライドラインで楽装を探し、手札とドロップから置いて攻められる',async()=>{
+  const deck=trials.find(trial=>trial.id==='DZ-SS22:六王院スズネ');
+  const alt='DZ-SS22/356', irise='DZ-SS22/366', navity='DZ-SS22/370', reverb='DZ-SS22/377';
+  const shout='DZ-SS22/411', mania='DZ-SS22/412', token='DZ-SS22/T02';
+  const player=recipeField({editorDeck:deck});
+  const all=player.remainingMain;
+  const fixed={ [irise]:[1], [navity]:[2], [reverb]:[3], 'DZ-SS22/375':[4], 'DZ-SS22/361':[5] };
+  player.remainingMain=all.map(row=>({...row,positions:fixed[row.cardId]}));
+  const enemy='DZ-BT01/010', filler='DZ-BT14/014';
+  const opponent={field:{vanguard:enemy,frontRight:filler},remainingMain:[entry(filler,24)]};
+  const battle=Battle.start({player,opponent},cards,[],registrations);
+  const {state,skills}=battle,who=state.player;
+  const external={player:{},opponent:{}};
+  const initial={player:inventory(battle,'player'),opponent:inventory(battle,'opponent')};
+  const {skillEvent,riddenAbilities,view}=controller(battle,seededRandom(9),newCoverage(),external,(title,options,optional,finish,decision)=>{
+    if(decision?.callId===token){
+      const slots=decision.rule.id===shout?['backRight']:decision.rule.id===irise?['backLeft']:['frontLeft','frontRight'];
+      return slots.map(slot=>options.find(option=>option.slot===slot)).find(Boolean);
+    }
+    if(decision?.rule?.event==='enter'&&title.startsWith('カードを選ぶ')){
+      if(decision.rule.id===irise)return options.find(option=>option.id===shout&&!option.disabled);
+      const searched=decision.rule.id===deck.ride[1]?shout:mania;
+      return options.find(option=>option.id===searched&&!option.disabled);
+    }
+    if(title.startsWith('オーダーゾーンに置くカード')){
+      const [id,zone]=who.order.length?[mania,'drop']:[shout,'hand'];
+      return options.find(option=>option.id===id&&option.zone===zone);
+    }
+    return options.find(option=>!option.disabled);
+  });
+  state.firstPlayer='opponent';
+  who.hand.push(...who.deck.splice(0,5));
+  for(const [grade,discard] of [[1,navity],[2,reverb],[3,mania]]){
+    state.turnNumber=grade*2;
+    state.phase='ride';
+    battle.standForTurn('player');
+    battle.drawForTurn('player');
+    battle.chargeTurnEnergy('player');
+    const previous=who.field.vanguard;
+    const handIndex=who.hand.indexOf(discard);
+    assert.ok(handIndex>=0);
+    assert.ok(battle.ride(0,true,handIndex));
+    await skillEvent('rideDiscard',{side:'player',slot:'rideDiscard',enterFrom:'hand'});
+    state.rideDiscard=null;
+    await riddenAbilities('player');
+    const beforeSearch=who.hand.length;
+    await skillEvent('enter',{side:'player',slot:'vanguard',enterFrom:'rideDeck',rideFrom:previous});
+    assert.equal(who.field.vanguard,deck.ride[grade]);
+    if(grade<3){
+      assert.equal(who.hand.length,beforeSearch+1);
+      assert.ok(who.hand.includes(grade===1?shout:mania));
+    }
+  }
+  assert.ok(who.soul.includes(navity));
+  assert.ok(who.drop.includes(mania));
+  state.phase='main';
+  assert.ok(!battle.canSetOrder(who.hand.indexOf(shout)));
+  const expectedHand=[...who.hand];
+  expectedHand.splice(expectedHand.indexOf(shout),1);
+  expectedHand.push(...who.deck.slice(0,2));
+  const energy=who.energy;
+  await skillEvent('main',{side:'player',slot:'vanguard'});
+  assert.deepEqual(who.hand,expectedHand);
+  assert.equal(who.energy,energy-2);
+  assert.deepEqual(who.order.map(order=>order.cardId),[shout]);
+  assert.equal(who.field.backRight,token);
+  assert.equal(skills.critical(who,'vanguard'),1);
+  assert.equal(skills.available('main',{side:'player',slot:'vanguard'}).length,0);
+
+  skills.endTurn('player');
+  state.turnNumber+=2;
+  battle.standForTurn('player');
+  battle.chargeTurnEnergy('player');
+  const handSize=who.hand.length;
+  await skillEvent('main',{side:'player',slot:'vanguard'});
+  assert.equal(who.hand.length,handSize);
+  assert.deepEqual(who.order.map(order=>order.cardId),[shout,mania]);
+  assert.ok(state.opponent.locked.has('frontRight'));
+  assert.equal(skills.critical(who,'vanguard'),2);
+
+  assert.ok(battle.call(who.hand.indexOf(irise),'frontLeft'));
+  await skillEvent('enter',{side:'player',slot:'frontLeft',enterFrom:'hand'});
+  // ダメージチェックとツインドライブの検証をトリガーの効果から独立させる。
+  const checkCards=[];
+  for(let index=0;index<3;index++){
+    const normal=who.deck.findIndex(id=>card(id).cardType==='ノーマルユニット');
+    assert.ok(normal>=0);
+    checkCards.push(...who.deck.splice(normal,1));
+  }
+  who.deck.unshift(...checkCards);
+  await battle.effectDamage({side:'player',count:1},(_,__,slots)=>slots.includes('backRight')?'backRight':slots[0],view);
+  assert.deepEqual(who.damage,[checkCards[0]]);
+  state.phase='battle';
+  const sequence=await battle.attack('vanguard',false,'vanguard',[],()=> 'backRight',view);
+  assert.equal(sequence.checks.filter(check=>check.label==='ドライブチェック').length,2);
+  assert.equal(sequence.declared.units.player.vanguard,18000);
+  assert.equal(who.damageDown.size,1);
+  assert.equal(who.field.frontLeft,token);
+  assert.equal(who.field.frontRight,token);
+  assert.equal(who.field.backLeft,token);
+  assert.equal(battle.power(who,'frontLeft'),20000);
+  assert.ok(who.drop.includes(irise));
+  verifyState(battle,initial,external);
+});
 
 test('クルミの再現デッキでゼーリストークンをコールし、後列からドライブチェックして相手ターン終了時に退却する',async t=>{
   const phantom='DZ-BT14/016',token='D-PR/1673',fontaine='DZ-BT14/018',critical='D-BT01/114';
@@ -233,7 +342,8 @@ test('クルミの再現デッキでゼーリストークンをコールし、�
           await riddenAbilities(side);
           const enterFrom=fromDeck?'rideDeck':'hand';
           await skillEvent('enter',{side,slot:'vanguard',rideFrom:previous,enterFrom},rule=>!rule.optional);
-          await skillEvent('vanguardEntered',{side,rideFrom:previous,enterFrom},rule=>!rule.optional);
+          await Events.unitEntered(battle,{side,slot:'vanguard',id:who.field.vanguard,rideFrom:previous,enterFrom},
+            (event,ctx)=>skillEvent(event,ctx,rule=>!rule.optional));
         }
         state.phase='main';
         await skillEvent('mainStart',{side},rule=>!rule.optional);
@@ -318,7 +428,7 @@ async function playRecipe(recipe,seed,coverage){
         }
         await riddenAbilities(side);
         await skillEvent('enter',{side,slot:'vanguard',rideFrom:previous,enterFrom:fromDeck?'rideDeck':'hand'});
-        await skillEvent('vanguardEntered',{side,rideFrom:previous,enterFrom:fromDeck?'rideDeck':'hand'});
+        await Events.unitEntered(battle,{side,slot:'vanguard',id:who.field.vanguard,rideFrom:previous,enterFrom:fromDeck?'rideDeck':'hand'},skillEvent);
         battle.drawForPersona();
       }
       if(state.result)break;
@@ -346,9 +456,7 @@ async function playRecipe(recipe,seed,coverage){
           const wanted=worn||available.find(row=>slot.startsWith('front')?Number(card(row.id).grade)>=2:Number(card(row.id).grade)<=1)||available[0];
           assert.ok(battle.call(wanted.index,slot,wanted.dress?.sources));
           await skillEvent('enter',{side,slot,enterFrom:wanted.dress?.type||'hand'});
-          await skillEvent('unitEntered',{side,enteredSlot:slot,enteredId:who.field[slot]});
-          await Events.newDressSources(battle,side,slot,skillEvent);
-          await skillEvent('enemyUnitEntered',{side:other(side),enteredSlot:slot,enteredId:who.field[slot],enterFrom:wanted.dress?.type||'hand'});
+          await Events.unitEntered(battle,{side,slot,id:wanted.id,enterFrom:wanted.dress?.type||'hand'},skillEvent);
         }
         await skillEvent('main',{side});
         if(state.result)break;
@@ -363,7 +471,8 @@ async function playRecipe(recipe,seed,coverage){
           const slot=attackers.includes('vanguard')&&random()<0.45?'vanguard':attackers[0];
           const enemy=state[other(side)];
           const target=random()<0.2?['frontLeft','frontRight'].find(slot=>enemy.field[slot]&&!enemy.locked.has(slot))||'vanguard':'vanguard';
-          const result=side==='player'?await battle.attack(slot,true,target,undefined,chooseTrigger,view):await battle.enemyAttack(slot,undefined,target,chooseTrigger,view,true);
+          const boost=!!battle.booster(slot,who)&&random()<0.75;
+          const result=side==='player'?await battle.attack(slot,boost,target,undefined,chooseTrigger,view):await battle.enemyAttack(slot,undefined,target,chooseTrigger,view,boost);
           if(!result)break;
           verifyState(battle,initial,external);
         }
@@ -477,7 +586,7 @@ test('登録済みの全再現デッキでライド・コール・能力・ア�
     }
   }
   t.diagnostic(playable.length*repetitions+'対戦、能力候補 '+coverage.offered.size+'件、解決 '+coverage.resolved.size+'件、解決済みカード '+coverage.cards.size+'種類');
-  if(process.env.RECIPE_TEST_COVERAGE)fs.writeFileSync(process.env.RECIPE_TEST_COVERAGE,JSON.stringify({offered:[...coverage.offered],resolved:[...coverage.resolved]},null,2));
+  writeCoverage(process.env.RECIPE_TEST_COVERAGE,coverage);
   assert.deepEqual(errors,[]);
 });
 
@@ -495,9 +604,14 @@ test('構築済みデッキの全収録カードに能力処理が登録され�
 
 test('登録済みの構築済みデッキでライド・コール・能力・アタックを進める',async t=>{
   const coverage=newCoverage();
-  for(const [index,deck] of trials.entries()){
-    try{await playRecipe({editorDeck:deck},100+index,coverage);}
-    catch(error){throw new Error(deck.id,{cause:error});}
+  const repetitions=Number(process.env.TRIAL_TEST_SEEDS||3);
+  for(let iteration=0;iteration<repetitions;iteration++){
+    for(const [index,deck] of trials.entries()){
+      const seed=iteration*1009+index+100;
+      try{await playRecipe({editorDeck:deck},seed,coverage);}
+      catch(error){throw new Error(deck.id+' seed='+seed,{cause:error});}
+    }
   }
-  t.diagnostic(trials.length+'対戦、能力解決 '+coverage.resolved.size+'件');
+  t.diagnostic(trials.length*repetitions+'対戦、能力解決 '+coverage.resolved.size+'件');
+  writeCoverage(process.env.TRIAL_TEST_COVERAGE,coverage);
 });

@@ -955,7 +955,10 @@ const MissionTextRuntime = (() => {
           const enemySide=side==='player'?'opponent':'player';
           const pool=rear.filter(slot=>enemy.field[slot]&&!enemy.locked.has(slot)&&!ctx.protectedRear(enemy,slot)).map(slot=>option(enemy.field[slot],null,'field',{side:enemySide,slot}));
           const chosen=await pick('呪縛する相手リアガード（1枚まで）',pool,true);
-          if(chosen){
+          if(!chosen)return true;
+          if(/^トークン(?:ユニット)?$/u.test(card(chosen.id).cardType)){
+            retire(enemy,[chosen.slot],'removed',undefined,'rule');
+          }else{
             enemy.locked.add(chosen.slot);enemy.rested.delete(chosen.slot);
             motions.push({lock:true,id:chosen.id,slot:chosen.slot,side:enemySide,sourceSide:side});
           }
@@ -2078,7 +2081,9 @@ const MissionTextRuntime = (() => {
           return true;
         }
         case 'brajedRecover':{
-          const chosen=await pick('ダメージから手札に加えるカード',zoneOptions('damage'));if(chosen){own.damageDown=new Set([...own.damageDown].filter(i=>i!==chosen.index).map(i=>i>chosen.index?i-1:i));moveCard('damage',chosen,'hand');}own.damageRecoverEnd=Math.max(0,own.damageRecoverEnd-1);return true;
+          const chosen=await pick('ダメージから手札に加えるカード',zoneOptions('damage'));
+          if(chosen)moveCard('damage',chosen,'hand');
+          own.damageRecoverEnd=Math.max(0,own.damageRecoverEnd-1);return true;
         }
         case 'latifaPower':{
           const slots=rule.slot.endsWith('Left')?['frontRight','backRight']:rule.slot.endsWith('Right')?['frontLeft','backLeft']:['backCenter'];
@@ -2222,7 +2227,9 @@ const MissionTextRuntime = (() => {
           if(own.damage.length===own.damageDown.size)return true;const yes=await pick('CB1でドローとパワー増加',[{label:'使う',action:true},{label:'使わない',action:false}],true);if(yes?.action){if(!await steps([{op:'cost',zone:'damage',count:1}])||!draw(1))return false;add(rule.slot,{power:10000,duration:'turn'});}return true;
         }
         case 'wolbreesiaDiscard':return draw(1);
-        case 'tarnuCall':if(await callCard('drop',rule.sourceIndex,true))add(entries.at(-1).slot,{power:5000,duration:'turn'});return true;
+        case 'tarnuCall':
+          if(!await callCard('drop',rule.sourceIndex,true))return false;
+          add(entries.at(-1).slot,{power:5000,duration:'turn'});return true;
         case 'dragDress':{
           const chosen=await pick('ドラグドレスでライドするカード',zoneOptions('hand',id=>name(id).includes('滅龍燎騎')),true);if(!chosen)return true;
           own.dragDressReturn=rule.id;return rideBySkill('hand',chosen,{drive:-2,method:'dragDress'});
@@ -2983,7 +2990,7 @@ const MissionTextRuntime = (() => {
         }
         if (s.op === 'chooseCost') {
           const labels = { soul: 'ソウルブラスト', damage: 'カウンターブラスト', energy: 'エネルギーブラスト' };
-          const options = s.options.filter(cost => canPayOpeningCosts([cost], own, cards));
+          const options = s.options.filter(cost => canPay([cost]));
           if (!options.length) return false;
           const choice = options.length === 1 ? options[0] : (await pick('支払うコストを選択', options.map(cost => ({ label: labels[cost.zone] + '(' + cost.count + ')', cost }))))?.cost;
           if (!choice || !await steps([choice])) return false;

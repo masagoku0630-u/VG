@@ -30,6 +30,20 @@ const MissionSkillEvents = (() => {
     for(const item of materials)await resolveDressSource(battle.state,side,slot,item.index,item.id,skillEvent);
   }
 
+  async function unitEntered(battle,entry,skillEvent){
+    const {side,slot,id,...details}=entry;
+    const context={...details,side,enteredId:id,enteredSlot:slot};
+    await skillEvent('unitEntered',context);
+    if(slot==='vanguard'){
+      await skillEvent('vanguardEntered',context);
+    }else if(rear.includes(slot)){
+      await newDressSources(battle,side,slot,skillEvent);
+      const opposing=side==='player'?'opponent':'player';
+      await skillEvent('enemyUnitEntered',{...context,side:opposing});
+      if(entry.enterFrom==='prison')await skillEvent('prisonReleased',{...context,side:opposing});
+    }
+  }
+
   async function dispatch(battle, rule, events, hooks){
     const {state}=battle;
     if(state.result)return;
@@ -43,7 +57,7 @@ const MissionSkillEvents = (() => {
       await riddenAbilities(ride.side);
       await entryAbilities('vanguard');
       await skillEvent('enter',{side:ride.side,slot:'vanguard',rideFrom:ride.id,enterFrom});
-      await skillEvent('vanguardEntered',{side:ride.side,rideFrom:ride.id,enterFrom});
+      await unitEntered(battle,{side:ride.side,slot:'vanguard',id:ride.toId,rideFrom:ride.id,enterFrom},skillEvent);
     }
     for(const entry of events.entries){
       if(state[entry.side].field[entry.slot]!==entry.id)continue;
@@ -52,14 +66,7 @@ const MissionSkillEvents = (() => {
         await skillEvent('enter',entry);
       }
       if(entry.replacedId)await skillEvent('replaced',{...entry,enteredId:entry.id});
-      await skillEvent('unitEntered',{...entry,slot:undefined,enteredId:entry.id,enteredSlot:entry.slot});
-      await newDressSources(battle,entry.side,entry.slot,skillEvent);
-      const opposing=entry.side==='player'?'opponent':'player';
-      if(rear.includes(entry.slot)){
-        const context={side:opposing,enteredId:entry.id,enteredSlot:entry.slot,enterFrom:entry.enterFrom};
-        await skillEvent('enemyUnitEntered',context);
-        if(entry.enterFrom==='prison')await skillEvent('prisonReleased',context);
-      }
+      await unitEntered(battle,entry,skillEvent);
     }
     for(const event of events.powers)if(state[event.side].field[event.slot]===event.id)await skillEvent('powerRaised',event);
     for(const event of events.selections)if(state[event.side].field[event.slot]===event.id)await skillEvent(event.event||'algrSelected',event);
@@ -70,7 +77,7 @@ const MissionSkillEvents = (() => {
         await skillEvent('strided',{side});
         await entryAbilities('vanguard');
         await skillEvent('enter',{side,slot:'vanguard',enterFrom:'gDeck'});
-        await skillEvent('vanguardEntered',{side,enterFrom:'gDeck'});
+        await unitEntered(battle,{side,slot:'vanguard',id:transition.id,enterFrom:'gDeck'},skillEvent);
         continue;
       }
       if(transition.operate){
@@ -136,19 +143,25 @@ const MissionSkillEvents = (() => {
     }
   }
 
-  async function resolve(battle,event,ctx,choose,execute,include=()=>true){
+  async function resolve(battle,event,ctx,choose,execute,include=()=>true,resolved){
     if(!battle.skills||battle.state.abilities===false)return;
     const seen=new Set();
+    const keyFor=rule=>[rule.slot,rule.id,rule.kind,rule.text].join('|');
     while(!battle.state.result){
-      const candidates=battle.skills.available(event,ctx).filter(r=>include(r)&&!seen.has(r.slot+'|'+r.kind+'|'+r.text));
+      const candidates=battle.skills.available(event,ctx).filter(rule=>{
+        const key=keyFor(rule);
+        return include(rule)&&!seen.has(key)&&!resolved?.has(key);
+      });
       if(!candidates.length)break;
       const rule=await choose(candidates,event,ctx);
       if(!rule)break;
       const changed=await execute(rule);
-      if(!changed||['handDiscard','deckDiscard','orderDiscard','strideDiscard','retired','soulPlaced','soulBlastedCard','bound','gaugePlaced'].includes(event)||!['drop','damage','soul','gauge'].includes(rule.sourceZone))seen.add(rule.slot+'|'+rule.kind+'|'+rule.text);
+      const key=keyFor(rule);
+      if(changed)resolved?.add(key);
+      if(!changed||['handDiscard','deckDiscard','orderDiscard','strideDiscard','retired','soulPlaced','soulBlastedCard','bound','gaugePlaced'].includes(event)||!['drop','damage','soul','gauge'].includes(rule.sourceZone))seen.add(key);
     }
     if(event==='battleEnd')battle.state[ctx.side].rasPending=false;
   }
-  return {consume,dispatch,resolve,newDressSources};
+  return {consume,dispatch,resolve,unitEntered};
 })();
 if(typeof module!=='undefined')module.exports=MissionSkillEvents;

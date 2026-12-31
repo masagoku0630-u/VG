@@ -767,6 +767,12 @@ const MissionSkillEngine = (() => {
       if (!current || current.id !== rule.id || current.side !== side) return false;
       rule = current;
       const own = structuredClone(original), enemy = structuredClone(state[other(side)]), entries = [], motions = [];
+      // 解決中に移動するカードにも、使用済みの情報を引き継ぐ。
+      if (rule.once) {
+        const source = rule.orderIndex == null ? own : own.order[rule.orderIndex];
+        const key = rule.orderIndex == null ? markKey(rule) : rule.text;
+        (source.skillUsed ??= {})[key] = state.turnNumber;
+      }
       const ridden = state.ridden?.side === side ? state.ridden : null;
       let riddenSoulIndex = ridden?.soulIndex;
       const played=rule.event==='normalOrder'||rule.event==='blitz';
@@ -911,11 +917,6 @@ const MissionSkillEngine = (() => {
           motions.unshift({ side, id: rule.id, from: rule.sourceZone, index: rule.normalIndex, to: destination,reveal:destination==='rideDeck' });
         }
         if(rule.grantedFromDrop)delete own.dropOrderGrants[rule.id];
-      }
-      if (rule.once) {
-        const source = rule.orderIndex == null ? own : own.order[rule.orderIndex];
-        const key = rule.orderIndex == null ? markKey(rule) : rule.text;
-        (source.skillUsed ??= {})[key] = state.turnNumber;
       }
       if (pendingTurns.length) state.extraTurns = [...pendingTurns, ...(state.extraTurns || [])];
       if (battleEndSteps.length) rule.battleEndEffects.push({ side, id: rule.id, slot: rule.slot, text: rule.text, steps: battleEndSteps, event: rule.event === 'boost' ? 'boostEnd' : 'battleEnd' });

@@ -520,7 +520,7 @@
     if (mission?.freeFight) {
       const won = opponentWon === false;
       await presentFightResult(won);
-      show(won ? '勝利' : '敗北', state.result === 'ミッションクリア！' ? '相手に6ダメージを与えました。' : state.result,
+      show(won ? '勝利' : '敗北', state.result === 'ミッションクリア！' ? '相手に' + state.opponent.damage.length + 'ダメージを与えました。' : state.result,
         null, [button('もう一度ファイト', () => begin(false, false)),
           button('フリーファイトに戻る', returnToMissionButton)]);
       return;
@@ -706,8 +706,9 @@
         return phase('main');
       }
       if(next==='main') {
+        const resolved=new Set();
         // 先に発動する利点がある場合は使い、ドロップを増やせそうならメイン後半で再評価する。
-        await skillEvent('main',{side:'opponent'},rule=>!MissionAI.deferDivine(battle,cards,rule));
+        await skillEvent('main',{side:'opponent'},rule=>!MissionAI.deferDivine(battle,cards,rule),resolved);
         do {
           const orders=who.hand.flatMap((id,index)=>battle.canSetOrder(index)||battle.skills.normalOrderRule(index)?[{key:id,value:index,prior:0.3}]:[]);
           const orderIndex=MissionLearning.action(state,cards,'order',[...orders,{key:'skip',value:null,prior:0}]);
@@ -723,7 +724,7 @@
           render();
           await skillEvent('orderPlaced',{side:'opponent',slot:'order:'+(who.order.length-1)});
           await skillEvent('orderUsed',{side:'opponent',orderUse:{id:orderId,event:'setOrder'}});
-          await skillEvent('main',{side:'opponent',slot:'order:'+(who.order.length-1)});
+          await skillEvent('main',{side:'opponent',slot:'order:'+(who.order.length-1)},undefined,resolved);
         } while (who.hand.some((_,index)=>battle.canSetOrder(index)||battle.skills.normalOrderRule(index)));
         for(const front of ['frontLeft','frontRight']){
           const back=front==='frontLeft'?'backLeft':'backRight';
@@ -765,7 +766,7 @@
         for (const rule of customRules) {
           await resolveRegistered(rule);
         }
-        await skillEvent('main',{side:'opponent'},rule=>rule.kind==='rez-divine');
+        await skillEvent('main',{side:'opponent'},undefined,resolved);
         return phase('battle');
       }
       while(true){
@@ -869,12 +870,7 @@
       if(overwritten){const transition={side,id:overwritten,index:overwrittenIndex,from:slot,to:'drop',reason:'rule',rearLeavePower};if(rearLeavePower?.length)await skillEvent('rearLeft',{side,transition});await skillEvent('retired',{side,transition});for(const owner of ['player','opponent'])await skillEvent('rearRetired',{side:owner,transition});}
       await entryAbilities(slot);
       await skillEvent('enter',{side,slot,rideFrom,enterFrom});
-      await skillEvent('unitEntered',{side,enteredSlot:slot,enteredId:battle.state[side].field[slot]});
-      if(ride)await skillEvent('vanguardEntered',{side,rideFrom,enterFrom:fromDeck?'rideDeck':'hand'});
-      else {
-        await MissionSkillEvents.newDressSources(battle,side,slot,skillEvent);
-        await skillEvent('enemyUnitEntered',{side:side==='player'?'opponent':'player',enteredSlot:slot,enteredId:battle.state[side].field[slot],enterFrom});
-      }
+      await MissionSkillEvents.unitEntered(battle,{side,slot,id:battle.state[side].field[slot],rideFrom,enterFrom},skillEvent);
       return true;
     }
     if (fromDeck && battle.state.rideDiscard) {
@@ -1282,9 +1278,12 @@
     if(!choice.skip && rule.kind==='ride') await riddenAbilities(state.turn);
     if(!choice.skip && ['ride','call'].includes(rule.kind)) {
       await entryAbilities(choice.slot,[...aiChain,rule.id]);
-      if(own.field[choice.slot]===choice.id){await skillEvent('enter',{side:state.turn,slot:choice.slot,rideFrom,enterFrom:rule.from});await skillEvent('unitEntered',{side:state.turn,enteredSlot:choice.slot,enteredId:choice.id});}
+      if(own.field[choice.slot]===choice.id){
+        const context={side:state.turn,slot:choice.slot,rideFrom,enterFrom:rule.from};
+        await skillEvent('enter',context);
+        await MissionSkillEvents.unitEntered(battle,{...context,id:choice.id},skillEvent);
+      }
     }
-    if(!choice.skip&&rule.kind==='ride')await skillEvent('vanguardEntered',{side:state.turn,rideFrom,enterFrom:rule.from});
   }
   async function riddenAbilities(side) {
     const {state} = battle;
@@ -1879,7 +1878,7 @@
       {key:MissionLearning.abilityKey(rule,false),value:false,prior:0,strategy:0}
     ]);
   }
-  async function skillEvent(event,ctx,include=()=>true){
+  async function skillEvent(event,ctx,include=()=>true,resolved){
     if(event==='strideStep'&&ctx.side==='player'){
       return MissionSkillEvents.resolve(battle,event,ctx,candidates=>pickAbilityOption('超越するGユニットを選択','',candidates.map(value=>{
         const card=cards.get(value.id);
@@ -1893,7 +1892,7 @@
         else rule=candidates.find(candidate=>candidate.program?.steps.at(-1)?.op==='angboldUnlock')||candidates.find(candidate=>!candidate.optional)||rule;
       }
       return rule;
-    },async rule=>await useTriggeredAbility(rule)&&await executeSkill(rule),include);
+    },async rule=>await useTriggeredAbility(rule)&&await executeSkill(rule),include,resolved);
   }
   async function activateMainCard(card,slot,rules,move,moveLabel='リアガードを移動・入れ替え') {
     if (!rules.length) return;

@@ -366,8 +366,7 @@ export function createOnlineAbilities(engine, catalog) {
         await entryAbilities(choice.slot, [...used, rule.id]);
         const ctx = {side, slot:choice.slot, rideFrom, enterFrom:rule.from};
         await skillEvent('enter', ctx);
-        await skillEvent('unitEntered', {...ctx, enteredId:choice.id, enteredSlot:choice.slot});
-        if (rule.kind === 'ride') await skillEvent('vanguardEntered', ctx);
+        await Events.unitEntered(battle,{...ctx,id:choice.id},skillEvent);
       }
     }
 
@@ -550,13 +549,8 @@ export function createOnlineAbilities(engine, catalog) {
         const ctx = {side, slot:target, rideFrom:ride ? previous : undefined, enterFrom:dressed?.type || (fromDeck ? 'rideDeck' : 'hand')};
         await entryAbilities(target);
         await skillEvent('enter', ctx);
-        await skillEvent('unitEntered', {...ctx, enteredId:who.field[target], enteredSlot:target});
-        if(!ride){
-          await Events.newDressSources(battle,side,target,skillEvent);
-          await skillEvent('enemyUnitEntered',{...ctx,side:opposing(side),enteredId:who.field[target],enteredSlot:target});
-        }
+        await Events.unitEntered(battle,{...ctx,id},skillEvent);
         if (ride) {
-          await skillEvent('vanguardEntered', ctx);
           if (!state.result) await nextPhase('main');
         }
         return;
@@ -625,8 +619,10 @@ export function createOnlineAbilities(engine, catalog) {
       room.attack = null;
       const opponentWon = Learning.opponentWon(state.result);
       room.winner = opponentWon === false ? 0 : 1;
-      const reason = state.result.includes('山札切れ') ? 'が山札切れになりました。' : 'が6ダメージに達しました。';
-      room.note = room.seats[1 - room.winner].name + reason;
+      const loser = 1 - room.winner;
+      const reason = state.result.includes('山札切れ') ? 'が山札切れになりました。' :
+        'が' + state[battleSides[loser]].damage.length + 'ダメージに達しました。';
+      room.note = room.seats[loser].name + reason;
       if (opponentWon !== null) finishLearning(room);
     }
   }
