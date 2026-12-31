@@ -85,7 +85,7 @@ const MissionLearningJudgments = (() => {
   function render(judgment, {mode, bothSeats, cards, sharedStatus, published}) {
     const {kind, option, samples, points, count, total, without, sharedCount} = judgment;
     const item = document.createElement('li');
-    const heading = document.createElement('h4');
+    const heading = document.createElement('h3');
     heading.textContent = kinds[kind];
     const action = document.createElement('p');
     action.className = 'learning-judgment-action';

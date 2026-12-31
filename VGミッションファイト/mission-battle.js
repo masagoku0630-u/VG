@@ -841,7 +841,7 @@ const MissionBattle = (() => {
       });
       if (who.field[slot]){
         const originated=skills?.takeRideOrigin(who,'field',slot);
-        if(!/^トークン(?:ユニット)?$/u.test(cards.get(who.field[slot])?.cardType)){
+        if(!metadata.isAbilityExternalCard(cards.get(who.field[slot]))){
           skills?.putRideOrigin(who,'drop',who.drop.length,originated);who.drop.push(who.field[slot]);
         }
         (who.retiredNamesThisTurn??=[]).push(String(cards.get(who.field[slot])?.name||'').normalize('NFKC').replace(/[\s“”"「」]/g,''));

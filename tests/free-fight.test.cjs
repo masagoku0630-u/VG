@@ -479,6 +479,27 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
   assert.equal(enemyTurn.players[1].piles.backRight[0].down, true);
   assert.ok(!enemyTurn.presentation.some(cue => cue.type === 'unlock'));
 
+  const altisaria = 'DZ-SS22/356', mania = 'DZ-SS22/412';
+  const maniaFight = await fixture({field:{vanguard:altisaria}, hand:entries(mania), energy:3},
+    {field:{vanguard:altisaria, frontRight:fusionUnit}, fieldConditions:{frontRight:'rest'}});
+  const musicSkill = maniaFight.initial.menu.skills.find(skill => skill.id === altisaria);
+  assert.ok(musicSkill);
+  let music = await maniaFight.request({type:'ability', index:musicSkill.index});
+  for (let step = 0; music.prompt && step < 4; step++) {
+    const choice = music.prompt.options.findIndex(option => option.id === mania || option.slot === 'frontRight');
+    music = await maniaFight.choose(choice >= 0 ? choice : 0);
+  }
+  assert.equal(music.prompt, null);
+  for (const seat of [0, 1]) {
+    const view = await maniaFight.request(null, seat);
+    const lockCue = view.presentation.find(cue => cue.type === 'skill' && cue.id === mania);
+    const lockMotion = lockCue.motions.find(motion => motion.lock);
+    assert.deepEqual([lockMotion.sourceSide, lockMotion.sourceSlot, lockMotion.sourceId, lockMotion.side, lockMotion.slot, lockMotion.id],
+      ['player', 'order:0', mania, 'opponent', 'frontRight', fusionUnit]);
+    assert.ok(view.presentation.some(cue => cue.seq < lockCue.seq && cue.motions?.some(motion => motion.id === mania && motion.to === 'order')));
+    assert.equal(view.players[1].piles.frontRight[0].down, true);
+  }
+
   const overcall = await fixture({field:{vanguard:fusionUnit,frontLeft:starter}, hand:entries(fusionUnit)});
   await overcall.request({type:'call',zone:'hand',index:0,slot:'frontLeft'});
   for (const seat of [0, 1]) {
@@ -499,6 +520,38 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
   assert.deepEqual(motions.map(({id,from,to,reason})=>[id,from,to,reason]),[
     [starter,'frontLeft','drop','rule'], [fusionUnit,'hand','frontLeft',undefined]
   ]);
+
+  const shadow = 'DZ-SS22/T02', shout = 'DZ-SS22/411';
+  const shadowFight = await fixture({field:{vanguard:altisaria, frontLeft:starter, backLeft:zerisToken, backRight:shadow},
+    hand:entries(shout,starter), drop:entries(fusionUnit), energy:3, remainingMain:entries(starter,starter,starter,starter)});
+  const shadowSummon = shadowFight.initial.menu.skills.find(skill => skill.id === altisaria);
+  assert.ok(shadowSummon);
+  let tokens = await shadowFight.request({type:'ability', index:shadowSummon.index});
+  for (let step = 0; tokens.prompt && step < 5; step++) {
+    const option = tokens.prompt.options.findIndex(option => option.id === shout || option.slot === 'backLeft');
+    tokens = await shadowFight.choose(option >= 0 ? option : 0);
+  }
+  assert.equal(tokens.prompt, null);
+  const externalCall = tokens.presentation.find(cue => cue.id === shout).motions;
+  assert.ok(externalCall.some(motion => motion.id === shadow && motion.from === 'external' && motion.to === 'backLeft'));
+  assert.equal(tokens.players[0].piles.backLeft[0].id, shadow);
+  assert.deepEqual(tokens.players[0].piles.drop.map(card => card.id), [fusionUnit]);
+  tokens = await shadowFight.request({type:'call', zone:'hand', index:0, slot:'backRight'});
+  assert.equal(tokens.presentation.findLast(cue => cue.type === 'place').retired, shadow);
+  assert.deepEqual(tokens.players[0].piles.drop.map(card => card.id), [fusionUnit]);
+  tokens = await shadowFight.request({type:'advance'});
+  assert.equal(tokens.menu.attackers.find(unit => unit.slot === 'frontLeft').boost, true);
+  tokens = await shadowFight.request({type:'attack', from:'frontLeft', to:'vanguard', boost:true});
+  assert.equal(tokens.players[0].piles.backLeft[0].rest, true);
+  assert.equal(tokens.presentation.findLast(cue => cue.type === 'guard').declared.units.player.frontLeft,
+    Number(cards.get(starter).power) + Number(cards.get(shadow).power));
+
+  const customTokenCall = await fixture({field:{vanguard:starter,frontLeft:shadow}, hand:entries(fusionUnit)});
+  const replacementSkill = customTokenCall.initial.menu.skills.find(skill => skill.label === 'コール');
+  const replacementTargets = await customTokenCall.request({type:'ability', index:replacementSkill.index});
+  const replacement = await customTokenCall.choose(replacementTargets.prompt.options.findIndex(option => option.slot === 'frontLeft'));
+  assert.equal(replacement.players[0].piles.frontLeft[0].id, fusionUnit);
+  assert.deepEqual(replacement.players[0].piles.drop, []);
 
   for (const restoreByRide of [true, false]) {
     const brag = 'DZ-BT02/004', nextVanguard = 'D-BT01/021';
@@ -570,19 +623,34 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   const panel = await fetch(development + 'learning-history');
   assert.equal(panel.status, 200);
   assert.equal(panel.headers.get('Cache-Control'), 'no-store');
-  assert.match(await panel.text(), /id="learning-data"/);
+  const learningPage = await panel.text();
+  assert.match(learningPage, /<main id="learning-page">[\s\S]*id="learning-history"/);
+  assert.doesNotMatch(learningPage, /<dialog\b|aria-haspopup="dialog"|学習履歴を開く/);
+  const learningView = await fetch(development + 'learning-history/view.js').then(response => response.text());
+  assert.match(learningView, /void loadPublic\(\)/);
+  assert.doesNotMatch(learningView, /showModal\(/);
   for (const file of ['view.js', 'judgments.js', 'style.css']) {
     assert.equal((await fetch(development + 'learning-history/' + file)).status, 200);
     assert.equal((await requestPublicHost(development + 'learning-history/' + file)).status, 404);
   }
   const publicIndex = await requestPublicHost(development + 'index.html');
-  const localTools = /<template id="local-development-tools">([\s\S]*?)<\/template>/.exec(publicIndex.body)?.[1] ?? '';
-  assert.match(localTools, /href="http:\/\/127\.0\.0\.1:8080\/登録・開発\/learning-history"/);
-  assert.match(localTools, /href="http:\/\/127\.0\.0\.1:8080\/登録・開発\/bug-reports"/);
-  assert.doesNotMatch(publicIndex.body, /href="登録・開発\/learning-history"/);
+  const localTemplate = /<template id="local-development-tools">[\s\S]*?<\/template>/.exec(publicIndex.body)?.[0] ?? '';
+  assert.match(localTemplate, /href="登録・開発\/learning-history"/);
+  assert.match(localTemplate, /href="登録・開発\/bug-reports"/);
+  assert.doesNotMatch(publicIndex.body.replace(localTemplate, ''), /href="登録・開発\/(?:learning-history|bug-reports)"/);
+  assert.equal((await requestPublicHost(development + 'server-status')).status, 404);
+  for (const origin of ['null', 'http://localhost:3000', 'https://public.example']) {
+    const response = await fetch(development + 'server-status', {headers:{Origin:origin}});
+    assert.equal(await response.text(), 'VG development server');
+    assert.equal(response.headers.get('Access-Control-Allow-Origin'), origin === 'https://public.example' ? null : origin);
+    for (const path of ['learning-history', 'bug-reports']) {
+      const page = await fetch(development + path, {headers:{Origin:origin}});
+      assert.equal(page.headers.get('Access-Control-Allow-Origin'), null);
+      await page.body.cancel();
+    }
+  }
   assert.equal((await requestPublicHost(development + 'learning-history')).status, 404);
   assert.match(developmentIndex, /href="登録・開発\/bug-reports"/);
-  assert.doesNotMatch(publicIndex.body, /href="登録・開発\/bug-reports"/);
   for (const path of ['bug-reports', 'bug-reports/view.js', 'bug-reports/style.css']) {
     assert.equal((await fetch(development + path)).status, 200);
     assert.equal((await requestPublicHost(development + path)).status, 404);

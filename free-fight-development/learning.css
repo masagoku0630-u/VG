@@ -1,43 +1,27 @@
-#learning-dialog {
-  box-sizing: border-box;
-  width: min(640px, calc(100% - 2rem));
-  max-width: none;
-  max-height: calc(100dvh - 2rem);
-  padding: clamp(.85rem, 3vw, 1.5rem);
-  color: #e8f4ef;
-  background: #10231c;
-  border: 1px solid #527366;
-  border-radius: .75rem;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-#learning-dialog::backdrop { background: #000b; }
-#learning-dialog[open] { display: flex; flex-direction: column; }
-#learning-dialog section { min-height: 0; margin: 0; overflow: auto; overscroll-behavior: contain; }
-#learning-dialog h2 { margin: 0 0 .6rem; }
-#learning-dialog h3 { margin: 1rem 0 .4rem; font-size: 1rem; }
-#learning-stats { margin: 0; color: #c7dad1; font-size: .9rem; white-space: pre-line; }
-:is(#learning-history, #learning-judgments) { margin: 0; padding: 0; list-style: none; }
-:is(#learning-history, #learning-judgments) > li { padding: .7rem 0; border-block-start: 1px solid #3c594b; }
-#learning-history h4 { display: inline; margin: 0; font-size: 1rem; }
-#learning-history h4 + :is(time, span) { display: inline-block; padding-inline-start: .6rem; color: #c7dad1; font-size: .875rem; }
-#learning-dialog dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .18rem .7rem; margin: .35rem 0 0; font-size: .9rem; }
-#learning-dialog dt { color: #c7dad1; }
-#learning-dialog dd { margin: 0; overflow-wrap: anywhere; }
-#learning-review { padding-block-start: .55rem; }
-#learning-review h3 { margin-block-start: .65rem; }
+#learning-page h2 { margin: 0 0 .6rem; font-size: 1.2rem; }
+#learning-page section { margin-top: 1.25rem; }
+#learning-stats { color: #465a74; white-space: pre-line; }
+:is(#learning-history, #learning-judgments) { display: grid; gap: .7rem; margin: 0; padding: 0; list-style: none; }
+:is(#learning-history, #learning-judgments) > li { padding: .9rem 1rem; border: 1px solid #d4dfeb; border-radius: .65rem; background: #fff; }
+#learning-history h3 { margin: 0; font-size: 1rem; }
+#learning-history h3 + :is(time, span) { display: inline-block; color: #465a74; font-size: .9rem; }
+#learning-page dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .2rem .7rem; margin: .5rem 0 0; font-size: .95rem; }
+#learning-page dt { color: #465a74; }
+#learning-page dd { margin: 0; overflow-wrap: anywhere; }
+#learning-review h2 { margin-block-start: .85rem; }
 #learning-review p { margin: .35rem 0 .65rem; overflow-wrap: anywhere; }
-#learning-review-match { color: #cae9dd; }
-#learning-review-rules, #learning-review-shared, .learning-judgment-situation { font-size: .9rem; color: #c7dad1; }
-#learning-judgments h4 { margin: 0; color: #cae9dd; }
+#learning-review-rules, #learning-review-shared, .learning-judgment-situation { font-size: .95rem; color: #465a74; }
+#learning-judgments h3 { margin: 0; }
 .learning-judgment-action { font-weight: 700; }
-.learning-inspect { margin-block-start: .65rem; }
+.learning-inspect, #learning-older, #learning-more { margin-block-start: .65rem; }
 #learning-message { margin: .6rem 0; }
 #learning-message:empty { display: none; }
-.learning-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: .45rem; margin-block-start: .75rem; }
-#learning-dialog button { padding: .45rem .7rem; color: inherit; background: #18362a; border: 1px solid #527366; border-radius: .4rem; font: inherit; }
-#learning-dialog button[aria-pressed="true"] { color: #10231c; background: #cae9dd; }
+.learning-actions:not([hidden]) { display: flex; flex-wrap: wrap; gap: .45rem; margin-block-start: .75rem; }
+#learning-page button { padding: .55rem .9rem; color: inherit; background: #fff; border: 1px solid #8da3bb; border-radius: .45rem; font: inherit; cursor: pointer; }
+#learning-page button:disabled { opacity: .6; cursor: wait; }
+#learning-page button:focus-visible { outline: 3px solid #287ed0; outline-offset: 3px; }
+#learning-page button[aria-pressed="true"] { color: #fff; background: #244d7a; border-color: #244d7a; }
 @media (max-width: 420px) {
-  #learning-judgments dl { grid-template-columns: 1fr; }
-  #learning-judgments dd + dt { margin-block-start: .25rem; }
+  #learning-page dl { grid-template-columns: 1fr; }
+  #learning-page dd + dt { margin-block-start: .25rem; }
 }

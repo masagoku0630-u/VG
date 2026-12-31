@@ -1,0 +1,20 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "VG 開発サーバー",
+      "type": "process",
+      "command": "node",
+      "windows": { "command": "${execPath}" },
+      "args": ["free-fight-server.mjs"],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": { "HOST": "127.0.0.1", "PORT": "8080", "ELECTRON_RUN_AS_NODE": "1" }
+      },
+      "isBackground": true,
+      "runOptions": { "runOn": "folderOpen" },
+      "presentation": { "reveal": "silent", "panel": "dedicated" },
+      "problemMatcher": []
+    }
+  ]
+}

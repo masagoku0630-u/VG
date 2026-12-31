@@ -77,7 +77,10 @@ const MissionAbilities = (() => {
       if (rule.from === 'deck') for (let i = who.deck.length - 1; i > 0; i--) { const j = Math.floor((state.random ?? Math.random)() * (i + 1));[who.deck[i], who.deck[j]] = [who.deck[j], who.deck[i]]; }
       if (rule.kind === 'set') { who.order.push({ cardId: id, rested: false }); return true; }
       if (rule.kind === 'ride') state.ridden = who.field[slot] ? {side: state.turn, id: who.field[slot],toId:id,soulIndex:who.soul.length} : null;
-      if (who.field[slot]) who[rule.kind === 'ride' ? 'soul' : 'drop'].push(who.field[slot]);
+      const previous = who.field[slot];
+      if (previous && (rule.kind !== 'call' || !VGCardMetadata.isAbilityExternalCard(cards.get(previous)))) {
+        who[rule.kind === 'ride' ? 'soul' : 'drop'].push(previous);
+      }
       who.field[slot] = id;
     } else if (rule.kind === 'lock') {
       who.locked.add(slot);

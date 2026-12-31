@@ -49,6 +49,10 @@
   function setCardImage(image, source) {
     FightCardArt.set(image, source || backImage);
   }
+  function isExternalCard(id) {
+    const card = cards.get(id);
+    return !!card && VGCardMetadata.isAbilityExternalCard(card);
+  }
   function portraitPileArt(card, faceDown = false) {
     const art = document.createElement('picture');
     art.className = 'portrait-pile-art';
@@ -881,7 +885,13 @@
         finally{if(battle.state.rideDiscard===discardEvent)battle.state.rideDiscard=null;}
       }
       if (ride) await riddenAbilities(side);
-      if(overwritten){const transition={side,id:overwritten,index:overwrittenIndex,from:slot,to:'drop',reason:'rule',rearLeavePower};if(rearLeavePower?.length)await skillEvent('rearLeft',{side,transition});await skillEvent('retired',{side,transition});for(const owner of ['player','opponent'])await skillEvent('rearRetired',{side:owner,transition});}
+      if (overwritten) {
+        const wentToDrop = !isExternalCard(overwritten);
+        const transition = {side,id:overwritten,index:wentToDrop ? overwrittenIndex : -1,from:slot,to:'drop',reason:'rule',rearLeavePower};
+        if (rearLeavePower?.length) await skillEvent('rearLeft',{side,transition});
+        if (wentToDrop) await skillEvent('retired',{side,transition});
+        for (const owner of ['player','opponent']) await skillEvent('rearRetired',{side:owner,transition});
+      }
       await entryAbilities(slot);
       await skillEvent('enter',{side,slot,rideFrom,enterFrom});
       await MissionSkillEvents.unitEntered(battle,{side,slot,id:battle.state[side].field[slot],rideFrom,enterFrom},skillEvent);
@@ -902,7 +912,7 @@
 
   async function moveCoveredRearToDrop(side, id, face, {inverted = false, rested = false} = {}) {
     if (!face) return;
-    if (cards.get(id)?.cardType === 'トークン') {
+    if (isExternalCard(id)) {
       await face.animate([{opacity:1},{opacity:0}],{duration:150,delay:105,fill:'forwards'}).finished;
       return;
     }
@@ -1407,6 +1417,17 @@
   }
   function abilityPoint(side,zone,index,id) {
     const rect=field.getBoundingClientRect(),d=side==='player'?1:-1;
+    if (zone === 'external') {
+      const bounds = board.getBoundingClientRect();
+      const edge = d === 1 ? Math.min(bounds.bottom,innerHeight) : Math.max(bounds.top,0);
+      return {x:rect.left+rect.width/2, y:edge+d*rect.height*.1};
+    }
+    if (zone === 'crest') {
+      const hud = board.querySelector('.hud.'+side);
+      const crest = hud.querySelector('.ahsha-crest-button:not([hidden])') || hud;
+      const bounds = crest.getBoundingClientRect();
+      return {x:bounds.left+bounds.width/2, y:bounds.top+bounds.height/2};
+    }
     if(zone==='arms'){
       const {left,top}=armPosition(side,index);
       return {x:rect.left+rect.width*left/100,y:rect.top+rect.height*top/100};
@@ -1657,10 +1678,19 @@
     if (reduced || isBlangdmireField()) {
       return flipLockCard(target,true,reduced);
     }
-    if (onlineFight && fieldUnit(sourceSide,sourceSlot)?.dataset.cardId !== sourceId && cards.has(sourceId)) {
+    if (onlineFight && positions[sourceSlot] && fieldUnit(sourceSide,sourceSlot)?.dataset.cardId !== sourceId && cards.has(sourceId)) {
       placePresentationUnit(sourceSide,sourceSlot,sourceId);
     }
-    const origin = circleCenter(sourceSide,sourceSlot), destination = circleCenter(side,slot);
+    const orderSource = /^order:(\d+)$/.exec(sourceSlot);
+    let origin;
+    if (orderSource) {
+      const point = abilityPoint(sourceSide,'order',Number(orderSource[1]),sourceId);
+      const rect = field.getBoundingClientRect();
+      origin = {left:(point.x-rect.left)/rect.width*100+'%', top:(point.y-rect.top)/rect.height*100+'%'};
+    } else {
+      origin = circleCenter(sourceSide,positions[sourceSlot] ? sourceSlot : 'vanguard');
+    }
+    const destination = circleCenter(side,slot);
     const ring = document.createElement('span');
     ring.className = 'lock-ring';
     ring.setAttribute('aria-hidden','true');
@@ -1811,7 +1841,8 @@
           continue;
         }
         const next = motions[index];
-        const replacement = motion.reason === 'rule' && ['drop','soul'].includes(motion.to) &&
+        const coveredLeaves = ['drop','soul'].includes(motion.to) || motion.to === 'hand' && isExternalCard(motion.id);
+        const replacement = motion.reason === 'rule' && coveredLeaves &&
           next?.summon && next.side === motion.side && next.to === motion.from ? motion : null;
         const first = replacement ? motions[index++] : motion;
         const group = [first];
@@ -3660,7 +3691,7 @@
         return [side, (shown.players[seat]?.piles.drop || []).map(card=>card.id)];
       }));
       function placeDrop(side,id) {
-        if (!id || cards.get(id)?.cardType === 'トークン') return;
+        if (!id || isExternalCard(id)) return;
         drops[side].push(id);
         refreshDropPile(side,drops[side]);
       }
@@ -3751,7 +3782,8 @@
               await presentSkillActivation({...cue, side});
               if (cue.motions?.length) {
                 await animateSkillMotions(cue.motions.map(motion => ({...motion, side:onlineSide(motion.side), prisonSide:motion.prisonSide?onlineSide(motion.prisonSide):undefined,
-                  ...(motion.lock && {sourceSide:onlineSide(motion.sourceSide)})})));
+                  ...(motion.lock && {sourceSide:onlineSide(motion.sourceSide ?? cue.side),
+                    sourceSlot:motion.sourceSlot ?? cue.slot, sourceId:motion.sourceId ?? cue.id})})));
               }
               break;
             case 'deckPlacement':

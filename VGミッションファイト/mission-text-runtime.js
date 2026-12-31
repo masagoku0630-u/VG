@@ -960,7 +960,8 @@ const MissionTextRuntime = (() => {
             retire(enemy,[chosen.slot],'removed',undefined,'rule');
           }else{
             enemy.locked.add(chosen.slot);enemy.rested.delete(chosen.slot);
-            motions.push({lock:true,id:chosen.id,slot:chosen.slot,side:enemySide,sourceSide:side});
+            motions.push({lock:true,id:chosen.id,slot:chosen.slot,side:enemySide,
+              sourceSide:side,sourceSlot:rule.slot,sourceId:rule.id});
           }
           return true;
         }

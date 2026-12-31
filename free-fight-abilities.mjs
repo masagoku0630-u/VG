@@ -10,10 +10,11 @@ const asEntries = ids => ids.map(cardId => ({cardId, count:1}));
 
 function presentationMotions(motions) {
   const batches = new Map();
-  return motions.map(({side, id, from, to, index, pileIndex, orderIndex, stand, slot, summon, shuffle, reveal, faceDown, batch, deckPosition, reason,prisonSide,armSide,lock,sourceSide}) => {
+  return motions.map(({side, id, from, to, index, pileIndex, orderIndex, stand, slot, summon, shuffle, reveal, faceDown, batch, deckPosition, reason,prisonSide,armSide,lock,sourceSide,sourceSlot,sourceId}) => {
     if (deckPosition) return {side, deckPosition};
     if (batch && !batches.has(batch)) batches.set(batch, batches.size + 1);
-    return {side, id, from, to, index, pileIndex, orderIndex, stand, slot, summon, shuffle, reveal, faceDown, prisonSide,armSide,lock,sourceSide,batch:batches.get(batch),
+    return {side, id, from, to, index, pileIndex, orderIndex, stand, slot, summon, shuffle, reveal, faceDown, prisonSide,armSide,lock,batch:batches.get(batch),
+      ...(lock && {sourceSide, sourceSlot, sourceId}),
       ...(reason === 'rule' && {reason})};
   });
 }
@@ -541,9 +542,10 @@ export function createOnlineAbilities(engine, catalog) {
           }
           await riddenAbilities(side);
         } else if (replaced) {
-          const transition = {side, id:replaced, index:dropIndex, from:target, to:'drop', reason:'rule',rearLeavePower};
+          const wentToDrop = !metadata.isAbilityExternalCard(cards.get(replaced));
+          const transition = {side, id:replaced, index:wentToDrop ? dropIndex : -1, from:target, to:'drop', reason:'rule',rearLeavePower};
           if(rearLeavePower.length)await skillEvent('rearLeft',{side,transition});
-          await skillEvent('retired', {side, transition});
+          if (wentToDrop) await skillEvent('retired', {side, transition});
           for (const owner of battleSides) await skillEvent('rearRetired', {side:owner, transition});
         }
         const ctx = {side, slot:target, rideFrom:ride ? previous : undefined, enterFrom:dressed?.type || (fromDeck ? 'rideDeck' : 'hand')};

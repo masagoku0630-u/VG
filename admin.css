@@ -27,7 +27,7 @@ h2,
   gap: 18px
 }
 
-.tools a {
+.tools :is(a, button) {
   display: block;
   padding: 24px;
   background: white;
@@ -38,9 +38,19 @@ h2,
   color: inherit
 }
 
-.tools a:hover {
+.tools :is(a, button:not(:disabled)):hover {
   border-color: #4279ba;
   box-shadow: 0 6px 20px #18324a26
+}
+
+.tools button {
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.tools button:disabled {
+  cursor: wait;
 }
 
 .tools strong {

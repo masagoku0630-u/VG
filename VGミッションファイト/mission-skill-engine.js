@@ -360,7 +360,12 @@ const MissionSkillEngine = (() => {
     }
     const gainsBoost = (who, slot) => keyword(who,slot,'ブースト') || troymentRear(who,slot) || (enabled() && hasOp(who.field[slot], 'exaltedBoost') && (who.abilityCallCount || 0) > (called(who, slot) ? 1 : 0)) || (enabled()&&hasOp(who.field[slot],'zalvaAura')&&vargaVanguard(who)&&uniqueRow(who,slot))||(enabled()&&state[state.turn]===who&&who.gauge.length>=4&&hasOp(who.field[slot],'araneaAura'))||(enabled()&&hasOp(who.field[slot],'lightBoost')&&Object.entries(who.field).some(([site,id])=>!who.locked.has(site)&&name(id).includes('オールデン')))||modifiers(who,slot).some(m=>m.boost);
     const keraBoost=(who,slot)=>enabled()&&hasOp(who.field[slot],'keraProtect')&&ahshaVanguard(who)&&hasDuplicateRears(who);
-    const hasBoost=(who,slot)=>!!who.field[slot]&&(Number(card(who.field[slot]).grade)<=1||gainsBoostIntercept(who,who.field[slot])||gainsBoost(who,slot)||keraBoost(who,slot));
+    function hasBoost(who, slot) {
+      const id = who.field[slot];
+      if (!id) return false;
+      const shadowSoldier = name(id) === '夜影兵' && metadata.isAbilityExternalCard(card(id));
+      return Number(card(id).grade) <= 1 || shadowSoldier || gainsBoostIntercept(who,id) || gainsBoost(who,slot) || keraBoost(who,slot);
+    }
     const isUnitized=(who,slot)=>modifiers(who,slot).some(m=>m.unitized);
     const gainsIntercept = (who, id) => enabled() && hasOp(id, 'flavShield') && hasMoon(who);
     const patriarch=who=>enabled()&&!who.vanguardSilenced&&hasOp(who.field.vanguard,'patriarchAura');
@@ -791,15 +796,15 @@ const MissionSkillEngine = (() => {
         for (const slot of slots) {
           const id = who.field[slot];
           if (!id || who.locked.has(slot) || (reason==='effect'&&targeted&&who === enemy && protectedRear(who, slot)) || (to === 'bind' && !canBind(id)) || (to==='drop'&&reason==='effect'&&retireProtected(who,slot,own,(who===own?side:other(side))===state.turn))) continue;
-          const originated=takeRideOrigin(who,'field',slot),token=/^トークン(?:ユニット)?$/u.test(card(id).cardType);
-          let destination=to,pileIndex=who[to].length;
-          if(!token){
+          const originated=takeRideOrigin(who,'field',slot), external=metadata.isAbilityExternalCard(card(id));
+          let destination=to,pileIndex;
+          if(!external){
             if(to==='bind'&&faceDown)(who.bindDown??=new Set()).add(who.bind.length);
             destination=appendToPile(who,to,id,originated);
             pileIndex=who[destination].length-1;
           }
           motions.push({side:owner,id,from:slot,to:destination,pileIndex,batch,reason,faceDown:faceDown&&destination!=='rideDeck',reveal:destination==='rideDeck',rearLeavePower:rearLeavePower(who,slot),recoverWhenRetired:to==='drop'&&modifiers(who,slot).some(m=>m.recoverWhenRetired)});
-          if(!token&&destination==='deck')motions.push({side:owner,deckPosition:'bottom'});
+          if(!external&&destination==='deck')motions.push({side:owner,deckPosition:'bottom'});
           resetSlot(who, slot, to);
           if(to==='drop'&&who===enemy)own.enemyRearRetired=(own.enemyRearRetired||0)+1;
           if(to==='drop'&&who===own)enemy.enemyRearRetired=(enemy.enemyRearRetired||0)+1;

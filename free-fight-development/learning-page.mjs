@@ -7,6 +7,7 @@ const pathBase = '/登録・開発/learning-history';
 const reportPath = '/登録・開発/bug-reports';
 const reportScreenshotPath = reportPath + '/screenshot/';
 const indexPath = '/登録・開発/index.html';
+const serverStatusPath = '/登録・開発/server-status';
 const privateSources = '/free-fight-development/';
 const remoteApi = 'https://vg-free-fight-server.classicaloes64.chatgpt.site/free-fight-api/';
 const files = new Map([
@@ -24,11 +25,35 @@ const document = `<!doctype html>
   <link rel="stylesheet" href="learning-history/style.css">
 </head>
 <body>
-  <main>
+  <main id="learning-page">
     <a href="index.html">登録・開発トップに戻る</a>
     <h1>NPCの学習データ</h1>
-    <p>公開サイトとローカルで行ったNPC戦・オンライン戦の履歴を確認できます。</p>
-    <button id="learning-data" type="button" aria-haspopup="dialog">学習履歴を開く</button>
+    <div class="learning-actions" role="group" aria-label="履歴の保存先">
+      <button type="button" id="learning-public" aria-pressed="true">公開サイト</button>
+      <button type="button" id="learning-local" aria-pressed="false">ローカル</button>
+    </div>
+    <p id="learning-stats" role="status">公開サイトの学習履歴を読み込み中…</p>
+    <section id="learning-history-panel" aria-labelledby="learning-history-title">
+      <h2 id="learning-history-title">フリーファイトの学習履歴</h2>
+      <p id="learning-empty" hidden>NPC・オンライン対戦の記録がまだありません。</p>
+      <ol id="learning-history" role="list"></ol>
+      <button type="button" id="learning-older" hidden>過去の公開対戦を表示</button>
+    </section>
+    <section id="learning-review" aria-labelledby="learning-review-title" hidden>
+      <button type="button" id="learning-back">学習履歴に戻る</button>
+      <h2 id="learning-review-title">判断とNPCへの反映</h2>
+      <p id="learning-review-match"></p>
+      <p id="learning-review-rules"></p>
+      <p id="learning-review-shared" hidden></p>
+      <ol id="learning-judgments" role="list"></ol>
+      <button type="button" id="learning-more" hidden>さらに表示</button>
+    </section>
+    <p id="learning-message" role="status"></p>
+    <div class="learning-actions" id="learning-local-actions" hidden>
+      <button type="button" id="learning-export">JSONを書き出す</button>
+      <button type="button" id="learning-import">JSONを読み込む</button>
+      <input type="file" accept=".json,application/json" hidden>
+    </div>
   </main>
   <script src="../assets/card-catalog.js" data-card-folder="../VGカードリスト/"></script>
   <script src="../VGミッションファイト/mission-data.js"></script>
@@ -65,7 +90,7 @@ function loopbackRequest(request, listenHost) {
     /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(request.headers.host || '');
 }
 
-function send(request, response, content, mime) {
+function send(request, response, content, mime, headers = {}) {
   response.writeHead(200, {
     'Content-Type':Buffer.isBuffer(content) ? mime : mime + '; charset=utf-8',
     'Content-Length':Buffer.byteLength(content),
@@ -73,7 +98,8 @@ function send(request, response, content, mime) {
     'Cross-Origin-Resource-Policy':'same-origin',
     'X-Content-Type-Options':'nosniff',
     'X-Frame-Options':'SAMEORIGIN',
-    'X-Robots-Tag':'noindex, nofollow'
+    'X-Robots-Tag':'noindex, nofollow',
+    ...headers
   });
   response.end(request.method === 'HEAD' ? undefined : content);
   return true;
@@ -113,16 +139,22 @@ async function readPublicScreenshot(request, response, id) {
 export async function serveDevelopmentTools(request, response, path, listenHost) {
   if (path.startsWith(privateSources)) requireValid(false, 'ページが見つかりません。', 404);
   const report = path === reportPath || path.startsWith(reportPath + '/');
-  if (!report && path !== indexPath && path !== pathBase && !path.startsWith(pathBase + '/')) return false;
+  if (!report && path !== indexPath && path !== serverStatusPath && path !== pathBase && !path.startsWith(pathBase + '/')) return false;
 
   const allowed = loopbackRequest(request, listenHost);
   if (path === indexPath && !allowed) return false;
   requireValid(allowed, 'ページが見つかりません。', 404);
   requireValid(['GET', 'HEAD'].includes(request.method), '使えない操作です。', 405);
+  if (path === serverStatusPath) {
+    const origin = request.headers.origin;
+    const preview = origin === 'null' || /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(origin || '');
+    const headers = {'Vary':'Origin'};
+    if (preview) headers['Access-Control-Allow-Origin'] = origin;
+    return send(request, response, 'VG development server', 'text/plain', headers);
+  }
   if (path === indexPath) {
     const index = await readFile(new URL('../登録・開発/index.html', import.meta.url), 'utf8');
-    const page = index.replace(/<template id="local-development-tools">([\s\S]*?)<\/template>/,
-      (_, links) => links.replaceAll('href="http://127.0.0.1:8080/登録・開発/', 'href="登録・開発/'));
+    const page = index.replace(/<template id="local-development-tools">([\s\S]*?)<\/template>/, '$1');
     return send(request, response, page, 'text/html');
   }
   if (report) {

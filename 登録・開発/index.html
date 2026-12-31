@@ -24,8 +24,8 @@
         href="登録・開発/VG-Term-register.html"><strong>能力処理設定</strong><span>カードの能力を選び、処理内容や共通用語を登録します。</span></a></div>
     <template id="local-development-tools">
       <section class="tools" aria-label="対戦データと不具合報告">
-        <a href="http://127.0.0.1:8080/登録・開発/learning-history"><strong>NPCの学習データ</strong><span>対戦ごとの判断とNPCへの反映を確認します。</span></a>
-        <a href="http://127.0.0.1:8080/登録・開発/bug-reports"><strong>不具合報告</strong><span>公開サイトから届いた報告と添付画像を確認します。</span></a>
+        <a href="登録・開発/learning-history"><strong>NPCの学習データ</strong><span>対戦ごとの判断とNPCへの反映を確認します。</span></a>
+        <a href="登録・開発/bug-reports"><strong>不具合報告</strong><span>公開サイトから届いた報告と添付画像を確認します。</span></a>
       </section>
     </template>
     <section class="tools">
@@ -40,7 +40,36 @@
   <script>
     if (location.protocol === 'file:' || ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname)) {
       const tools = document.querySelector('#local-development-tools');
-      if (tools) tools.replaceWith(tools.content);
+      if (tools) {
+        const origin = 'http://127.0.0.1:8080/';
+        const status = document.createElement('p');
+        status.setAttribute('role', 'status');
+        const links = [...tools.content.querySelectorAll('a')];
+        const buttons = links.map(link => {
+          const destination = new URL(link.getAttribute('href'), origin);
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.append(...link.childNodes);
+          link.replaceWith(button);
+          button.addEventListener('click', async () => {
+            buttons.forEach(item => { item.disabled = true; });
+            status.textContent = '開発サーバーに接続しています…';
+            try {
+              const response = await fetch(new URL('登録・開発/server-status', origin), {
+                cache: 'no-store', signal: AbortSignal.timeout(3000)
+              });
+              if (!response.ok || await response.text() !== 'VG development server') throw new Error();
+              location.assign(destination);
+            } catch {
+              status.textContent = '開発サーバーに接続できません。VS Codeの「タスクの実行」で「VG 開発サーバー」を起動してから、もう一度押してください。';
+            } finally {
+              buttons.forEach(item => { item.disabled = false; });
+            }
+          });
+          return button;
+        });
+        tools.replaceWith(tools.content, status);
+      }
     }
   </script>
 </body>
