@@ -47,8 +47,18 @@ dialog.skill-activation[open]{display:grid;grid-template-columns:clamp(84px,25vw
 @media(max-height:500px) and (orientation:landscape){#field{top:8px;height:calc(100dvh - 80px)}.hand{left:auto;right:10px;transform:none;width:200px;bottom:70px;height:100px}.phase{max-width:22%}.hud{font-size:9px}.notice{max-width:25%}}
 
 /* Gの中心を画面中心へ。盤面の上下・左右はこの一点から点対称。 */
-#field{top:50%;left:50%;transform:translate(-50%,-50%);width:var(--battle-field-width);height:auto;aspect-ratio:1360 / 962;max-width:none;max-height:none}
-.battle-background{display:block;width:100%;height:100%;pointer-events:none}
+#field{top:50%;left:50%;transform:translate(-50%,-50%);width:var(--battle-field-width);height:auto;aspect-ratio:var(--mat-width,1360) / 962;max-width:none;max-height:none}
+.battle-mat{position:absolute;inset:0;pointer-events:none}
+.battle-background{display:block;position:absolute;top:0;left:0;width:calc(100% * var(--mat-width-scale));height:100%}
+.battle-background:not([data-mat-piece="center"]){display:none}
+#field[data-arm-layout] .battle-mat{background:#2a221f repeating-linear-gradient(45deg,transparent 0 38px,#50433b35 39px 41px,transparent 42px 73px)}
+#field[data-arm-layout] .battle-background{display:block}
+#field[data-arm-layout] [data-mat-piece="left"]{clip-path:inset(0 58% 0 0)}
+#field[data-arm-layout] [data-mat-piece="center"]{left:var(--mat-left-lane);clip-path:inset(0 42%)}
+#field[data-arm-layout] [data-mat-piece="right"]{left:var(--mat-arm-lanes);clip-path:inset(0 0 0 58%)}
+@media (orientation:landscape) and (min-height:501px){
+  #field[data-arm-layout]{width:min(72vw,calc(var(--battle-field-width) / var(--mat-width-scale)))}
+}
 .battle-sky {position:absolute;inset:0;background:#031009;pointer-events:none}
 .star-vader-sky {
   position:absolute;
@@ -72,6 +82,7 @@ dialog.skill-activation[open]{display:grid;grid-template-columns:clamp(84px,25vw
   background-color:rgb(128 68 73 / .78);
   transition:background-color .7s ease-out;
 }
+.arena.star-vader-field #field[data-arm-layout] .battle-mat{background:rgb(128 68 73 / .78)}
 .arena.star-vader-field .battle-background {
   opacity:0;
   transition:opacity .7s ease-out;
@@ -149,6 +160,7 @@ body:has(.arena[data-blangdmire-source]) .energy-spark {display:none}
 }
 .online-guard-option{display:flex;align-items:center;gap:.5rem;padding:.35rem}
 #field {
+  --mat-width-scale:1;
   --field-card-width:7.68%;
   --field-card-height:15.85%;
 }
@@ -181,7 +193,7 @@ body:has(.arena[data-blangdmire-source]) .energy-spark {display:none}
 #detail.card-dialog #detail-card-action:focus-visible,#detail .card-option:focus-visible{outline:3px solid white;outline-offset:4px}
 #field .unit.rested :is(.unit-face,.unit-under){transform:rotate(90deg)}
 .board-pile{position:absolute;transform:translate(-50%,-50%) rotate(var(--facing));background:none;border:0;padding:0;cursor:pointer;color:white}
-.board-pile.damage{--damage-pile-width:11.3;width:calc(var(--damage-pile-width) * 1%);height:25%}
+.board-pile.damage{--damage-pile-width:calc(11.3 * var(--mat-width-scale));width:calc(var(--damage-pile-width) * 1%);height:25%}
 .board-pile.drop{width:var(--field-card-width);height:var(--field-card-height)}
 .board-pile img{position:absolute;left:50%;object-fit:contain;transform:translate(-50%,-50%);width:90%;height:96%}
 .board-pile > .portrait-pile-art{position:absolute;left:50%;width:100%;height:100%;transform:translate(-50%,-50%)}
@@ -191,13 +203,15 @@ body:has(.arena[data-blangdmire-source]) .energy-spark {display:none}
 .portrait-pile-art.sideways-art img{width:100cqh;height:100cqw;transform:translate(-50%,-50%) rotate(90deg)}
 .board-pile span,.g-zone-orders .order-stack-count{position:absolute;bottom:0;right:0;background:#111e;border-radius:.25em;padding:0 .3em;font-size:clamp(9px,1.4vh,16px);transform:rotate(var(--facing))}
 .g-zone-orders .order-stack-count{border:1px solid #abb8b0;color:#fff;pointer-events:auto}
-.check-flight{position:absolute;width:7%;height:14%;z-index:8;pointer-events:none;transform-style:preserve-3d;visibility:hidden}
+.check-flight{position:absolute;width:calc(7% * var(--mat-width-scale,1));height:14%;z-index:8;pointer-events:none;transform-style:preserve-3d;visibility:hidden}
 .check-flight > :is(img,picture){width:100%;height:100%;position:absolute;inset:0;object-fit:contain;backface-visibility:hidden;border-radius:4%}
 .check-flight .check-face{transform:rotateY(180deg)}
 .online-check-card.check-flight{padding:0;border:0;background:none;visibility:visible;pointer-events:auto}
-.board-pile.hidden-pile{width:9%;height:16%;cursor:default}.hidden-pile img{top:50%}
+.board-pile.hidden-pile{width:calc(9% * var(--mat-width-scale));height:16%;cursor:default}.hidden-pile img{top:50%}
 button.board-pile.hidden-pile{cursor:pointer}
-.guardian-play{position:absolute;left:50%;top:50%;width:12%;height:14%;transform:translate(-50%,-50%);z-index:7;pointer-events:none}
+.board-pile.arm-card{width:var(--field-card-width);height:var(--field-card-height)}
+.arm-card img{top:50%;width:100%;height:100%}
+.guardian-play{position:absolute;left:var(--mat-center,50%);top:50%;width:calc(12% * var(--mat-width-scale));height:14%;transform:translate(-50%,-50%);z-index:7;pointer-events:none}
 .guardian-play img{position:absolute;top:50%;height:100%;max-width:100%;object-fit:contain;transform:translate(-50%,-50%) rotate(calc(var(--facing) + 90deg));animation:guard-call .32s ease-out}
 .guardian-play.guard-selection::before,.guardian-play.guard-selection img{animation:none}
 .guard-shield{position:absolute;inset:5% 15%;filter:drop-shadow(0 0 5px #9cffff)}
@@ -242,6 +256,7 @@ button.board-pile.hidden-pile{cursor:pointer}
 @media(orientation:portrait){.fight-power{top:10%;width:auto;max-width:60vw;display:flex;gap:1em}.fight-power div+div{border:0;margin:0;padding:0}.fight-power small{max-width:20vw}}
 
 .fight-power[hidden],.fight-power [hidden]{display:none}
+#attack-power-warning{margin:.4em 0 0;color:#ffb5a5;font-weight:bold;overflow-wrap:anywhere}
 .guard-decision{display:grid;gap:.4em}
 .guard-decision>span{font-weight:bold}
 .guard-decision[data-outcome="possible"]>span{color:#a8f4c6}
@@ -254,22 +269,22 @@ button.board-pile.hidden-pile{cursor:pointer}
 
 .unit.can-boost .unit-face{outline:2px dashed gold}
 
-.board-pile.order-pile{width:11%;height:15%;pointer-events:none}
+.board-pile.order-pile{width:calc(11% * var(--mat-width-scale));height:15%;pointer-events:none}
 .order-card{position:absolute;top:50%;width:65%;height:95%;transform:translate(-50%,-50%);padding:0;border:0;background:none;pointer-events:auto}
 .order-card.rested{transform:translate(-50%,-50%) rotate(90deg)}
 .order-pile .order-card img{display:block;position:static;width:100%;height:100%;object-fit:contain;transform:none}
-.board-pile.moon-order-stack{width:6.6%;height:13.8%}
+.board-pile.moon-order-stack{width:calc(6.6% * var(--mat-width-scale));height:13.8%}
 .board-pile.g-zone{width:var(--field-card-width);height:15%}
 .board-pile.g-zone img{top:50%;width:100%;height:100%}
 .board-pile:is(.magic-order-pile,.gauge-order-card,.resting-order-card,.g-zone-orders,.gauge){width:var(--field-card-width);height:var(--field-card-height)}
 .board-pile:is(.magic-order-pile,.gauge-order-card,.resting-order-card,.moon-order-stack,.g-zone-orders) .order-card,.board-pile.gauge > img{width:100%;height:100%}
 .magic-order-pile, .generator-by-magic {
   /* 盤面の横に収まる間隔とし、横向きのカードにも余白を残す。 */
-  --magic-order-gap: min(12%, calc((50vw - 41.35% - .5rem) / (var(--magic-order-lanes) - 1)));
+  --magic-order-gap: min(calc(12% * var(--mat-width-scale,1)), calc((50vw - 41.35% - .5rem) / (var(--magic-order-lanes) - 1)));
   --magic-order-offset: calc(var(--magic-order-gap) * var(--magic-order-lane));
 }
-.magic-order-pile[data-side="player"] {left:calc(14.15% - var(--magic-order-offset));top:58.8%;}
-.magic-order-pile[data-side="opponent"] {left:calc(85.85% + var(--magic-order-offset));top:41.2%;}
+.magic-order-pile[data-side="player"] {left:calc(var(--mat-order-left,14.15%) - var(--magic-order-offset));top:58.8%;}
+.magic-order-pile[data-side="opponent"] {left:calc(var(--mat-order-right,85.85%) + var(--magic-order-offset));top:41.2%;}
 .magic-barrier-pile[data-side="player"] {top:75.3%;}
 .magic-barrier-pile[data-side="opponent"] {top:24.7%;}
 
@@ -281,8 +296,8 @@ button.board-pile.hidden-pile{cursor:pointer}
   aspect-ratio:1.46;
   z-index:1;
 }
-#field .generator-by-magic.generator-player {left:calc(14.15% - var(--magic-order-offset));top:75.3%;}
-#field .generator-by-magic.generator-opponent {left:calc(85.85% + var(--magic-order-offset));top:24.7%;}
+#field .generator-by-magic.generator-player {left:calc(var(--mat-order-left,14.15%) - var(--magic-order-offset));top:75.3%;}
+#field .generator-by-magic.generator-opponent {left:calc(var(--mat-order-right,85.85%) + var(--magic-order-offset));top:24.7%;}
 
 #phase-banner{position:absolute;z-index:12;inset:39% 0 auto;text-align:center;pointer-events:none;padding:1em;background:linear-gradient(90deg,transparent,#fff2ddec 30% 70%,transparent);border-block:3px solid #fd5185;color:#161420;animation:phase-in .3s ease-out}
 #phase-banner small,#phase-banner strong{display:block;font-weight:900;font-style:italic}#phase-banner small{color:#ab174c}#phase-banner strong{font-size:clamp(24px,5vw,72px)}
@@ -410,7 +425,7 @@ button.board-pile.hidden-pile{cursor:pointer}
 @media (prefers-reduced-motion:reduce) {
   .unit.is-locked::before,.unit.is-locked::after {animation:none}
 }
-.circle-stack{position:absolute;width:7.68%;height:15.85%;transform:translate(-50%,-50%);pointer-events:none}
+.circle-stack{position:absolute;width:var(--field-card-width);height:var(--field-card-height);transform:translate(-50%,-50%);pointer-events:none}
 .circle-markers>*{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .circle-markers>span{border:1px solid #80c596;border-radius:4%;background:radial-gradient(ellipse,#809b4f,#223e24 60%,#11271e)}
 .circle-markers>.scale-marker{border-color:#88b8dc;background:radial-gradient(ellipse,#819ee7,#344063 60%,#192337)}
@@ -751,6 +766,7 @@ dialog.card-target-picker::backdrop {background:transparent;}
   .fight-status .fight-power{display:flex;flex-wrap:wrap;gap:.6em}
   .fight-status .fight-power div{flex:1;min-width:0}
   .fight-status .fight-power .guard-decision{flex-basis:100%;border-top:1px solid #82909c;padding-top:.35em}
+  #attack-power-warning{flex-basis:100%}
   .fight-status .fight-power[hidden]{display:none}
 }
 .unit[aria-pressed="true"]{outline:3px solid #6fffb0;filter:drop-shadow(0 0 10px #3fff8e)}
@@ -767,7 +783,7 @@ dialog.card-target-picker::backdrop {background:transparent;}
 .fight-status .phase>span{line-height:1.6;overflow-wrap:anywhere}
 
 /* バインドはライドデッキの下、除外は右隣。空のときは表示しない。 */
-.board-pile.removed,.board-pile.bind{width:9%;height:16%}
+.board-pile.removed,.board-pile.bind{width:calc(9% * var(--mat-width-scale));height:16%}
 
 /* 盤面の左右に、除外カード1枚分の表示余地を確保する。 */
 @media (orientation:portrait){.arena #field{width:88%;justify-self:center}}
@@ -821,19 +837,20 @@ dialog.card-target-picker::backdrop {background:transparent;}
   .fight-status .phase h1 { font-size: clamp(15px, 2.3vw, 22px); }
   .fight-status .phase span { line-height: 1.3; }
   .fight-status .fight-power { font-size: 10px; }
-  .fight-status:has(.guard-decision) {width:100%;}
-  .fight-status .fight-power:has(.guard-decision) {
+  .fight-status:has(.guard-decision,#attack-power-warning:not([hidden])) {width:100%;}
+  .fight-status .fight-power:has(.guard-decision,#attack-power-warning:not([hidden])) {
     display:grid;
     grid-template-columns:repeat(2,minmax(0,1fr));
     gap:.45em;
   }
-  .fight-power:has(.guard-decision) > div { margin:0;padding:0;border:0; }
-  .fight-power:has(.guard-decision) > :is(#power-player,#power-opponent) small {
+  .fight-power:has(.guard-decision,#attack-power-warning:not([hidden])) > div { margin:0;padding:0;border:0; }
+  .fight-power:has(.guard-decision,#attack-power-warning:not([hidden])) > :is(#power-player,#power-opponent) small {
     overflow:hidden;
     text-overflow:ellipsis;
     white-space:nowrap;
   }
   .fight-power:has(.guard-decision) > .guard-decision {grid-area:1/1/2/-1;padding-bottom:.35em;border-bottom:1px solid #82909c}
+  #attack-power-warning{grid-area:1/1/2/-1;margin:0}
   .hud { padding: 5px 8px; font-size: 10px; max-width: var(--side-width); }
   .hud b { letter-spacing: 1px; }
   .opponent { right: 8px; top: 8px; }

@@ -196,6 +196,14 @@ export function createOnlineAbilities(engine, catalog) {
     const checks = {player:[], opponent:[]};
     const announcements = [];
     const note = text => { announcements.push(text); };
+    let attackPowerReading;
+    function recordAttackPower(reading) {
+      const {attackSide, slot, targetSlot, units} = reading || {};
+      if (!attackSide) return;
+      const from = attackSide === 'player' ? slot : targetSlot;
+      const to = attackSide === 'player' ? targetSlot : slot;
+      attackPowerReading = {to,strength:units[attackSide][from],defense:units[opposing(attackSide)][to]};
+    }
     // 回答後は同じ処理をやり直すので、公開済みの演出にも同じ番号を割り当てる。
     const history = room.automatic.presentation || [];
     const firstCue = previous?.firstCue ?? (history.at(-1)?.seq || 0) + 1;
@@ -247,7 +255,7 @@ export function createOnlineAbilities(engine, catalog) {
         })};
       if (choiceNumber >= answers.length) {
         const board = boardOf(battle, checks, announcements, true);
-        if (guard && board.attack) Object.assign(board.attack, {to:guard.target, strength:guard.strength, defense:guard.defense});
+        if (board.attack) Object.assign(board.attack, guard ? {to:guard.target,strength:guard.strength,defense:guard.defense} : attackPowerReading);
         throw new BattleInput(prompt, board);
       }
       const values = answers[choiceNumber++];
@@ -401,10 +409,14 @@ export function createOnlineAbilities(engine, catalog) {
       },
       boost: (side, slot) => cue('boost', {side, slot}),
       guard({guardians, guardIndices, guardSources, defendingSide, declared, guarded}) {
+        recordAttackPower(guarded);
         cue('guard', {guardians:[...guardians], guardIndices:[...guardIndices], side:defendingSide, declared, guarded,
           sources:guardSources.map(({source, slot, index}) => ({source, slot, index}))});
       },
-      guardResult:blocked => cue('guardResult', {blocked:!!blocked}),
+      guardResult(blocked) {
+        attackPowerReading = undefined;
+        cue('guardResult', {blocked:!!blocked});
+      },
       retire:({side, id, from}) => cue('toDrop', {side, id, zone:'field', slot:from}),
       heal:(side, index, id) => cue('toDrop', {side, id, zone:'damage', index}),
       async chooseGuards(slot, incoming, target, side) {
@@ -442,6 +454,7 @@ export function createOnlineAbilities(engine, catalog) {
         note(data.label + ' ・ ' + cardName(data.id));
         const check = cue('check', data);
         const {reading, damageIndex, unitStats} = await apply();
+        recordAttackPower(reading);
         cue('checkResult', {check, id:data.id, side:data.side, reading, damageIndex, unitStats,
           ...(data.skipTrigger && {skipTrigger:true})});
       }

@@ -24,6 +24,10 @@
   dialog.append(actions);
   const board = field.closest('.arena');
   const powerPanel = document.querySelector('.fight-power');
+  const attackPowerWarning = document.querySelector('#attack-power-warning');
+  const matWidth = 1360, matHeight = 962;
+  const armLaneWidth = matWidth * .0768;
+  let matLayout = {left:0,right:0,width:matWidth};
   // セリフはフォーカス位置に関係なくEnterで次へ。選択肢やカード操作とは分離する。
   document.addEventListener('keydown', event => {
     if(event.key!=='Enter'||event.isComposing||event.keyCode===229)return;
@@ -657,14 +661,14 @@
       await Promise.allSettled([back.decode(), face.decode()]);
       flyer.style.visibility = 'visible';
       const pose = (left, top, flip, scale) => ({
-        left, top, transform: 'translate(-50%,-50%) rotate(' + (own ? 0 : 180) +
+        left:matLeft(left)+'%', top, transform: 'translate(-50%,-50%) rotate(' + (own ? 0 : 180) +
           'deg) rotateY(' + flip + 'deg) scale(' + scale + ')'
       });
-      const shown = pose(own ? '69%' : '31%', own ? '76%' : '24%', 180, 1.15);
+      const shown = pose(own ? 69 : 31, own ? '76%' : '24%', 180, 1.15);
       await flyer.animate([
-        pose(own ? '80.9%' : '19.1%', own ? '69.1%' : '30.9%', 0, 1),
+        pose(own ? 80.9 : 19.1, own ? '69.1%' : '30.9%', 0, 1),
         {...shown, offset: .48}, {...shown, offset: .72},
-        pose('50%', own ? '99%' : '1%', 180, .75)
+        pose(50, own ? '99%' : '1%', 180, .75)
       ], {duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : duration,
           easing: 'ease-in-out', fill: 'both'}).finished;
     } finally {
@@ -1376,7 +1380,13 @@
     if (cancelLabel) guide.append(button(cancelLabel,()=>picker.close()));
     picker.addEventListener('cancel', event => event.preventDefault());
     const targets=options.map(option=>{const target=button('',()=>{selected=option;picker.close();});target.className='call-slot ability-target-hit';target.style.borderRadius='50%';target.style.transform='translate(-50%,-50%)';target.setAttribute('aria-label',MissionAbilities.slots[option.slot]+'を選択');picker.append(target);return {option,target};});
-    const layout=()=>{const rect=field.getBoundingClientRect();for(const {option,target} of targets){const [x,y]=positions[option.slot],d=option.side==='opponent'?-1:1;Object.assign(target.style,{left:rect.left+rect.width*(680+d*(x-480))/1360+'px',top:rect.top+rect.height*(481+d*(y-45))/962+'px',width:rect.width*.116+'px',height:rect.width*.116+'px'});}};
+    const layout=()=>{
+      const rect=field.getBoundingClientRect(), size=rect.width*matWidth/matLayout.width*.116;
+      for(const {option,target} of targets){
+        const point=abilityPoint(option.side||'player',option.slot);
+        Object.assign(target.style,{left:point.x+'px',top:point.y+'px',width:size+'px',height:size+'px'});
+      }
+    };
     board.append(picker);window.addEventListener('resize',layout);window.addEventListener('scroll',layout,true);
     const abort=()=>picker.close();
     try{if(signal?.aborted)return null;picker.showModal();signal?.addEventListener('abort',abort,{once:true});layout();targets[0]?.target.focus();await new Promise(resolve=>picker.addEventListener('close',resolve,{once:true}));return selected;}
@@ -1421,10 +1431,20 @@
   function orderPosition(side, [left, top]) {
     return side === 'player' ? [left, top] : [100 - left, 100 - top];
   }
+  function matLeft(percent) {
+    if (matLayout.width === matWidth) return percent;
+    const x = percent * matWidth / 100;
+    // 装備列は中央のサークルと左右のリアガード列の間に挿入する。
+    const offset = x < matWidth * .42 ? 0 : x > matWidth * .58 ? matLayout.left + matLayout.right : matLayout.left;
+    return (x + offset) / matLayout.width * 100;
+  }
+  function placeOnMat(element, [left, top]) {
+    element.dataset.matLeft = left;
+    element.style.left = matLeft(left) + '%';
+    element.style.top = top + '%';
+  }
   function placeOrderPile(pile, position) {
-    const [left, top] = orderPosition(pile.dataset.side, position);
-    pile.style.left = left + '%';
-    pile.style.top = top + '%';
+    placeOnMat(pile,orderPosition(pile.dataset.side,position));
   }
   function damageCardOffset(index) {
     return 20 + index * 10.9;
@@ -1476,7 +1496,7 @@
     }
     if (zone === 'damage') {
       const {left, top} = damagePosition(d,index);
-      return {x:rect.left+rect.width*left/100,y:rect.top+rect.height*top/100};
+      return {x:rect.left+rect.width*matLeft(left)/100,y:rect.top+rect.height*top/100};
     }
     if (zone === 'gDeck') position = orderPositions.center;
     if (zone === 'gauge' && gaugeOrderName(orders)) position = gaugeStackPosition(who);
@@ -1487,39 +1507,76 @@
     }));
     if (position) {
       const [left, top] = orderPosition(side, position);
-      return {x:rect.left+rect.width*left/100,y:rect.top+rect.height*top/100};
+      return {x:rect.left+rect.width*matLeft(left)/100,y:rect.top+rect.height*top/100};
     }
     if(zone==='soul')zone='vanguard';
-    if(positions[zone]){const [x,y]=positions[zone];return {x:rect.left+rect.width*(680+d*(x-480))/1360,y:rect.top+rect.height*(481+d*(y-45))/962};}
+    if(positions[zone]){
+      const [left,top]=circlePosition(side,zone);
+      return {x:rect.left+rect.width*matLeft(left)/100,y:rect.top+rect.height*top/100};
+    }
     const offsets={deck:[30.9,19.1],rideDeck:[40.85,19.1],drop:[30.9,37.5],gauge:[20,37.5],bind:[40.85,37.5],removed:[50.8,19.1],guardian:[0,-4]};
-    const [x,y]=offsets[zone]||offsets.drop;return {x:rect.left+rect.width*(.5+d*x/100),y:rect.top+rect.height*(.5+d*y/100)};
+    const [x,y]=offsets[zone]||offsets.drop;return {x:rect.left+rect.width*matLeft(50+d*x)/100,y:rect.top+rect.height*(.5+d*y/100)};
+  }
+  function armDirection(side,armSide) {
+    return (side==='player'?1:-1) * (armSide==='left'?1:-1);
+  }
+  function updateArmLayout(equipment) {
+    const directions = equipment.map(({side,armSide})=>armDirection(side,armSide));
+    const left=directions.includes(-1)?armLaneWidth:0, right=directions.includes(1)?armLaneWidth:0;
+    if (left===matLayout.left && right===matLayout.right) return;
+    const width = matWidth + left + right;
+    matLayout = {left,right,width};
+    const scale = matWidth / width;
+    field.toggleAttribute('data-arm-layout',left+right>0);
+    field.style.setProperty('--mat-width',width);
+    field.style.setProperty('--mat-width-scale',scale);
+    field.style.setProperty('--mat-left-lane',left/width*100+'%');
+    field.style.setProperty('--mat-arm-lanes',(left+right)/width*100+'%');
+    field.style.setProperty('--mat-center',matLeft(50)+'%');
+    field.style.setProperty('--mat-order-left',matLeft(14.15)+'%');
+    field.style.setProperty('--mat-order-right',matLeft(85.85)+'%');
+    field.style.setProperty('--field-card-width',7.68*scale+'%');
+    for (const element of field.querySelectorAll('[data-mat-left]')) element.style.left=matLeft(Number(element.dataset.matLeft))+'%';
+    for (const card of field.querySelectorAll('.arm-card')) positionArm(card);
+    const arrow = field.querySelector('.attack-arrow');
+    if (arrow) drawAttackArrow(arrow.dataset.side,arrow.dataset.from,arrow.dataset.targets.split(','));
   }
   function armPosition(side,armSide){
-    const center=circleCenter(side,'vanguard'),direction=side==='player'?1:-1;
-    return {left:parseFloat(center.left)+direction*(armSide==='left'?-7.1:7.1),top:parseFloat(center.top)};
+    const spacing = (positions.frontRight[0] - positions.vanguard[0] + armLaneWidth) / 2;
+    return {left:matLeft(50)+armDirection(side,armSide)*spacing/matLayout.width*100,
+      top:circlePosition(side,'vanguard')[1]};
   }
-  function renderArms(side,arms){
-    for(const [armSide,{id}] of Object.entries(arms||{})){
-      const card=cards.get(id);
-      if(!card)continue;
-      const position=armPosition(side,armSide);
-      const pile=document.createElement('div');
-      pile.className='board-pile hidden-pile';
-      pile.style.left=position.left+'%';pile.style.top=position.top+'%';
-      pile.style.setProperty('--facing',side==='player'?'0deg':'180deg');
-      const control=button('',()=>details(card));
-      control.setAttribute('aria-label',card.name);
-      const image=new Image();setCardImage(image,card.image);image.alt=card.name;
-      control.append(image);pile.append(control);field.append(pile);
-    }
+  function positionArm(card) {
+    const {left,top}=armPosition(card.dataset.side,card.dataset.armSide);
+    card.style.left=left+'%';card.style.top=top+'%';
+  }
+  function armCard(side,armSide) {
+    return field.querySelector('.arm-card[data-side="'+side+'"][data-arm-side="'+armSide+'"]');
+  }
+  function renderArm(side,armSide,id) {
+    const card=cards.get(id);
+    if (!card) return;
+    armCard(side,armSide)?.remove();
+    const pile=button('',()=>details(card));
+    pile.className='board-pile arm-card';
+    Object.assign(pile.dataset,{side,armSide,cardId:id});
+    pile.setAttribute('aria-label',card.name+'（'+(armSide==='left'?'左神装備':'右神装備')+'）');
+    pile.style.setProperty('--facing',side==='player'?'0deg':'180deg');
+    positionArm(pile);
+    const image=new Image();setCardImage(image,card.image);image.alt='';
+    pile.append(image);field.append(pile);
   }
   function fieldUnit(side, slot) {
     return field.querySelector('[data-unit-side="'+side+'"][data-unit-slot="'+slot+'"]');
   }
-  function circleCenter(side, slot) {
+  function circlePosition(side,slot) {
     const [x,y] = positions[slot];
     const direction = side === 'player' ? 1 : -1;
-    return {left:(680+direction*(x-480))/1360*100+'%', top:(481+direction*(y-45))/962*100+'%'};
+    return [50+direction*(x-480)/matWidth*100,50+direction*(y-45)/matHeight*100];
+  }
+  function circleCenter(side, slot) {
+    const [left,top]=circlePosition(side,slot);
+    return {left:matLeft(left)+'%',top:top+'%'};
   }
   function playStarVaderPlacementLines(duration) {
     if (isBlangdmireField() || !board.classList.contains('star-vader-field')) return;
@@ -1539,7 +1596,7 @@
     unit.dataset.unitSide = side;
     unit.dataset.unitSlot = slot;
     unit.dataset.cardId = id;
-    Object.assign(unit.style, circleCenter(side,slot));
+    placeOnMat(unit,circlePosition(side,slot));
     const image = new Image();
     image.className = 'unit-face';
     setCardImage(image, card.image);
@@ -1569,6 +1626,7 @@
     if (sourceZone==='guardian') {
       return field.querySelector('.guardian-play[data-side="'+side+'"] img[data-guardian-index="'+sourceIndex+'"]');
     }
+    if (sourceZone==='arms') return armCard(side,slot.split(':')[1])?.querySelector('img');
     if (positions[slot]) {
       const unit=fieldUnit(side,slot);
       if (unit?.dataset.cardId===id) return unit.querySelector('.unit-face');
@@ -1637,6 +1695,7 @@
   }
   function clearAttackArrow() {
     field.querySelector('.attack-arrow')?.remove();
+    attackPowerWarning.hidden = true;
   }
   function setPresentedLock(unit, locked) {
     const card = cards.get(unit.dataset.cardId);
@@ -1794,8 +1853,8 @@
         }
         const target = targets.get(motion), destination = target?.getBoundingClientRect();
         const pileMotion = to === 'drop' || to === 'damage';
-        const pileSize = pileMotion || to === 'gauge' ? fieldCardSize(rect) : null;
-        const width = destination?.width ?? pileSize?.width ?? rect.width*.077;
+        const pileSize = pileMotion || to === 'gauge' || to === 'arms' ? fieldCardSize(rect) : null;
+        const width = destination?.width ?? pileSize?.width ?? rect.width*(matWidth/matLayout.width)*.077;
         const height = destination?.height ?? pileSize?.height ?? width*1.45;
         if (shuffle) {
           if (isBlangdmireField()) return;
@@ -1814,7 +1873,8 @@
         const landedSource = parked && parked.id === id ? parked.img : null;
         const unit = !landedSource && positions[from] ? fieldUnit(side,from) : null;
         const source = unit && (unit.dataset.cardId === id || !id && motion.faceDown) ? unit : null;
-        const sourceRect = landedSource?.getBoundingClientRect() || source?.querySelector('.unit-face')?.getBoundingClientRect();
+        const sourceRect = landedSource?.getBoundingClientRect() || source?.querySelector('.unit-face')?.getBoundingClientRect() ||
+          (from === 'arms' ? armCard(side,motion.armSide)?.getBoundingClientRect() : null);
         const a = motion.sourcePoint || (sourceRect
           ? {x:sourceRect.left+sourceRect.width/2, y:sourceRect.top+sourceRect.height/2}
           : orderOrigins.get(motion) || abilityPoint(from==='prison'?(motion.prisonSide||side):side,from,from==='arms'?motion.armSide:motion.index,id));
@@ -1893,11 +1953,18 @@
         const first = replacement ? motions[index++] : motion;
         const group = [first];
         while (first.batch && motions[index]?.batch === first.batch) group.push(motions[index++]);
+        const newArms = group.filter(move=>move.to==='arms');
+        if (newArms.length) {
+          const equipped = [...field.querySelectorAll('.arm-card')].map(card=>card.dataset);
+          updateArmLayout([...equipped,...newArms]);
+        }
         const results = await Promise.allSettled(group.map(move=>playMotion(move,replacement)));
         const failure = results.find(result=>result.status==='rejected');
         if (failure) throw failure.reason;
         const arrivals = new Map();
         for (const move of replacement ? [replacement,...group] : group) {
+          if (move.from === 'arms') armCard(move.side,move.armSide)?.remove();
+          if (move.to === 'arms') renderArm(move.side,move.armSide,move.id);
           if (move.pileIndex !== undefined && ['damage','drop','removed','bind','gauge'].includes(move.to)) {
             arrivals.set(move.side+'|'+move.to,move);
           }
@@ -2060,7 +2127,7 @@
   function showPlacementTargets(index, ride, fromDeck = false, discard) {
     const labels = {vanguard:'ヴァンガード',frontLeft:'左前列',frontRight:'右前列',backLeft:'左後列',backRight:'右後列',backCenter:'中央後列'};
     document.querySelector('#battleStatus').textContent = ride ? '光っているサークルを選んでライド' : '光っているサークルを選んでコール';
-    for (const [slot,[x,y]] of Object.entries(positions)) {
+    for (const slot of Object.keys(positions)) {
       if ((slot === 'vanguard') !== ride || (!ride && battle.state.player.locked.has(slot))) continue;
       const target = button('', async () => {
         const options = ride ? [] : battle.dressOptions(index, slot);
@@ -2082,8 +2149,7 @@
       });
       target.className = ride ? 'call-slot ride-target' : 'call-slot';
       target.setAttribute('aria-label', labels[slot] + (ride ? 'にライド' : 'にコール'));
-      target.style.left = (680+x-480)/1360*100+'%';
-      target.style.top = (481+y-45)/962*100+'%';
+      placeOnMat(target,circlePosition('player',slot));
       field.append(target);
     }
   }
@@ -2123,8 +2189,7 @@
       pile.setAttribute('aria-label', direction === 1 ? '自分のライドデッキを見る（' + ids.length + '枚）' : '相手のライドデッキの表向きのカードを見る');
       pile.setAttribute('aria-haspopup', 'dialog');
     }
-    pile.style.left = (50 + direction * (ride ? 40.85 : 30.9)) + '%';
-    pile.style.top = (50 + direction * 19.1) + '%';
+    placeOnMat(pile,[50+direction*(ride?40.85:30.9),50+direction*19.1]);
     pile.style.setProperty('--facing',direction === 1 ? '0deg' : '180deg');
     const image = new Image();
     const publicTop=ride&&faceUp?.size?cards.get(ids[[...faceUp].at(-1)]):null;
@@ -2212,11 +2277,10 @@
       placeOrderPile(pile, gaugeStackPosition(who));
     } else if (damage) {
       const {left, top} = damagePosition(direction);
-      pile.style.left = left + '%';
-      pile.style.top = top + '%';
+      placeOnMat(pile,[left,top]);
     } else {
-      pile.style.left = (50 + direction * (zone==='bind'?40.85:zone==='removed'?50.8:zone==='gauge'?20:30.9)) + '%';
-      pile.style.top = (50 + direction * (zone==='removed'?19.1:37.5)) + '%';
+      placeOnMat(pile,[50+direction*(zone==='bind'?40.85:zone==='removed'?50.8:zone==='gauge'?20:30.9),
+        50+direction*(zone==='removed'?19.1:37.5)]);
     }
     pile.style.setProperty('--facing',direction === 1 ? '0deg' : '180deg');
     const visible = damage ? ids : ids.slice(-1);
@@ -2454,8 +2518,9 @@
     if (!bounds.width || !bounds.height) return;
     function slotBounds(position,width,height) {
       const [left,top] = orderPosition(side,position);
-      return new DOMRect(bounds.left+bounds.width*(left-width/2)/100,bounds.top+bounds.height*(top-height/2)/100,
-        bounds.width*width/100,bounds.height*height/100);
+      const scaledWidth = width * matWidth / matLayout.width;
+      return new DOMRect(bounds.left+bounds.width*(matLeft(left)-scaledWidth/2)/100,bounds.top+bounds.height*(top-height/2)/100,
+        bounds.width*scaledWidth/100,bounds.height*height/100);
     }
     const orderFrame = slotBounds(orderPositions.center,11,15.6);
     const outsideSlot = slotBounds(orderPositions.besideGZone,11.3,15.85);
@@ -2537,7 +2602,7 @@
         await Promise.allSettled([...flyer.querySelectorAll('img')].map(image => image.decode()));
         status.textContent = caption;
         const start = {
-          left: (50 + direction * 30.9) + '%',
+          left: matLeft(50 + direction * 30.9) + '%',
           top: (50 + direction * 19.1) + '%',
           transform: 'translate(-50%,-50%) rotate(' + facing + 'deg) rotateY(0deg)'
         };
@@ -2585,7 +2650,7 @@
   }
   function checkPosition(direction) {
     return {
-      left:(50 + direction * 30.9) + '%',
+      left:matLeft(50 + direction * 30.9) + '%',
       top:(50 + direction * (103 - 45) / 962 * 100) + '%'
     };
   }
@@ -2598,7 +2663,7 @@
   async function landCheck(flyer, direction, index, faceDown) {
     const start = checkRevealPosition(direction, faceDown);
     const {left, top} = damagePosition(direction,index);
-    const landing = {...start, left:left + '%', top:top + '%', width:'var(--field-card-width)', height:'var(--field-card-height)'};
+    const landing = {...start, left:matLeft(left) + '%', top:top + '%', width:'var(--field-card-width)', height:'var(--field-card-height)'};
     const slide = flyer.animate([start, landing], {
       duration:matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 520,
       easing:'ease-out', fill:'both'
@@ -2682,6 +2747,7 @@
         }
       }
       const blocked = yield;
+      attackPowerWarning.hidden = true;
       if (guardians.length) {
         const result = blocked ? 'ガード成功' : 'ガード貫通';
         guard.dataset.result = blocked ? 'blocked' : 'pierced';
@@ -2950,12 +3016,13 @@
     const unit=(who,key)=>field.querySelector('[data-unit-side="'+who+'"][data-unit-slot="'+key+'"]');
     const from=unit(side,slot);
     if(!from) return;
-    const x=parseFloat(from.style.left)*13.6, y=parseFloat(from.style.top)*9.62;
+    const x=parseFloat(from.style.left)*matLayout.width/100, y=parseFloat(from.style.top)*matHeight/100;
     const ns='http://www.w3.org/2000/svg', svg=document.createElementNS(ns,'svg');
-    svg.setAttribute('viewBox','0 0 1360 962');svg.setAttribute('aria-hidden','true');svg.classList.add('attack-arrow');
+    svg.setAttribute('viewBox','0 0 '+matLayout.width+' '+matHeight);svg.setAttribute('aria-hidden','true');svg.classList.add('attack-arrow');
+    Object.assign(svg.dataset,{side,from:slot,targets:targets.join(',')});
     for(const target of targets){
       const to=unit(enemy,target);if(!to)continue;
-      const dx=parseFloat(to.style.left)*13.6-x, dy=parseFloat(to.style.top)*9.62-y;
+      const dx=parseFloat(to.style.left)*matLayout.width/100-x, dy=parseFloat(to.style.top)*matHeight/100-y;
       const length=Math.hypot(dx,dy)-50,path=document.createElementNS(ns,'path');
       path.setAttribute('transform','translate('+x+' '+y+') rotate('+Math.atan2(dy,dx)*180/Math.PI+')');
       path.setAttribute('d','M45 -4 H'+(length-24)+' v-10 L'+length+' 0 l-24 14 v-10 H45 Z');
@@ -3045,6 +3112,18 @@
     selectedBooster = null;
     updateSelection();
   }
+  function previewAttack(targetSlot) {
+    if (!selected) {displayPower(null);return;}
+    const target = targetSlot && fieldUnit('opponent',targetSlot);
+    const available = target?.classList.contains('can-target') ? target :
+      field.querySelector('.can-target[data-unit-slot="vanguard"]') || field.querySelector('.can-target');
+    const to = available?.dataset.unitSlot;
+    if (!to) {displayPower(null);return;}
+    const {player,opponent} = battle.state;
+    const boost = selectedBooster ? battle.power(player,selectedBooster) : 0;
+    displayPower({slot:selected,targetSlot:to,attackSide:'player',
+      units:{player:{[selected]:battle.power(player,selected)+boost},opponent:{[to]:battle.power(opponent,to)}}});
+  }
   function updateSelection() {
     const available = selected && battle.booster(selected);
     for (const unit of field.querySelectorAll('.unit')) {
@@ -3058,7 +3137,7 @@
         !battle.state.opponent.locked.has(targetSlot) && !targetSlot.startsWith('back'));
     }
     document.querySelector('#battleStatus').textContent = available && !selectedBooster ? '真後ろを選んでブースト、または相手の前列を選んで攻撃' : selected ? '攻撃する相手の前列ユニットを選択' : '攻撃する自分の前列ユニットを選択';
-    displayPower(null);
+    previewAttack();
   }
   let statsRenderBattle;
   function unitStatKey(element) {
@@ -3090,6 +3169,8 @@
   }
   function displayPower(reading,previousStats,unitStats = reading?.unitStats) {
     powerPanel.hidden = !selected && !reading;
+    attackPowerWarning.hidden = reading?.attackSide !== 'player' ||
+      !(reading.units.player[reading.slot] < reading.units.opponent[reading.targetSlot]);
     const animations=[];
     for (const side of ['opponent','player']) {
       const slot = side === 'player' ? (reading?.slot || selected) : reading?.targetSlot;
@@ -3254,7 +3335,7 @@
     header.querySelector('h1').textContent = result ? '結果' : phaseNames[phase] ||
       ({setup:'準備',start:'ターン開始',stand:'スタンド',draw:'ドロー'}[phase] || phase);
   }
-  function renderCircleStack(side, slot, center, attached, occupied) {
+  function renderCircleStack(side, slot, attached, occupied) {
     const who = battle.state[side], enemy = battle.state[side === 'player' ? 'opponent' : 'player'];
     const markers = (who.markers?.[slot] || []).flatMap(id => {
       const card = cards.get(id);
@@ -3286,7 +3367,7 @@
       layers.className = 'circle-stack circle-markers' + (side === 'opponent' ? ' opponent-markers' : '');
       if (occupied) layers.setAttribute('aria-hidden', 'true');
       else layers.setAttribute('aria-label', title);
-      Object.assign(layers.style, center);
+      placeOnMat(layers,circlePosition(side,slot));
       for (const {card, context} of markers) {
         const layer = card ? new Image() : document.createElement('span');
         if (card) { setCardImage(layer, card.image); layer.alt = ''; }
@@ -3323,6 +3404,8 @@
     renderGenerators();
     field.querySelectorAll('.unit, .board-pile, .call-slot, .circle-stack').forEach(el=>el.remove()); hand.replaceChildren();
     const state = battle.state;
+    const sides = [['player',1],['opponent',-1]];
+    updateArmLayout(sides.flatMap(([side])=>Object.keys(state[side].arms || {}).map(armSide=>({side,armSide}))));
     const hands = previewHands || {player:state.player.hand, opponent:state.opponent.hand};
     const visibleResult = !previewHands && visibleFightResults.has(battle) ? state.result : '';
     renderTurnHeader(state.turn, previewHands ? 0 : state.turnNumber, previewHands ? 'setup' : state.phase,
@@ -3338,7 +3421,7 @@
     rideButton.hidden=!playable || state.phase!=='ride' || !battle.hasRideOption();
     if(playable && state.phase==='main') document.querySelector('#battleStatus').textContent='カードを選んで能力を使用／手札からコール／リアガードを前後に移動';
     if(playable && state.phase==='ride') document.querySelector('#battleStatus').textContent='ライドするかスキップしてください';
-    for (const [side, direction] of [['player',1],['opponent',-1]]) {
+    for (const [side, direction] of sides) {
       const data = state[side];
       const hud = document.querySelector('.' + side + '.hud');
       let soulButton = hud.querySelector('.soul-button');
@@ -3377,7 +3460,7 @@
       if(crestButton)crestButton.hidden=!data.ahshaCrest;
       renderGZone(side,data);
       renderOrders(data.order,direction);
-      renderArms(direction===1?'player':'opponent',data.arms);
+      for (const [armSide,{id}] of Object.entries(data.arms || {})) renderArm(side,armSide,id);
       hiddenPile(data.deck,direction,false);
       if (mission?.learnRules?.useRideDeck !== false) hiddenPile(data.rideDeck,direction,true,data.rideDeckFaceUp);
       renderPile(data.damage,'damage',direction,data.damageDown);
@@ -3387,7 +3470,6 @@
       for (const slot of Object.keys(positions)) {
         if (slot==='vanguard' && openingStage==='waiting') continue;
         const card = cards.get(data.field[slot]);
-        const center = circleCenter(side,slot);
         const attachmentGroups = [
           [data.fusedUnits?.[slot], '魔獣合成'],
           [data.dressUnits?.[slot]?.cards, 'ドレス元'],
@@ -3397,7 +3479,7 @@
           const material = cards.get(id);
           return material ? [{card:material, label:material.name, context}] : [];
         }));
-        const openStack = slot==='vanguard'&&!data.heart?undefined:renderCircleStack(side, slot, center, attached, !!card && !data.locked.has(slot));
+        const openStack = slot==='vanguard'&&!data.heart?undefined:renderCircleStack(side, slot, attached, !!card && !data.locked.has(slot));
         if (!card) continue;
         const locked = data.locked.has(slot);
         const faceDownStarter = slot === 'vanguard' && openingStage === 'faceDown';
@@ -3416,12 +3498,10 @@
           if(main){
             const target=battle.rearMoveTarget(slot);
             const move=target ? () => {
-              const [tx,ty]=positions[target];
               const swap=!!data.field[target];
               const move=button('',()=>moveRearOnBoard(slot,target));
               move.className='call-slot rear-move-target';
-              move.style.left=(680+tx-480)/1360*100+'%';
-              move.style.top=(481+ty-45)/962*100+'%';
+              placeOnMat(move,circlePosition(side,target));
               move.setAttribute('aria-label',swap?'前後のリアガードを入れ替える':'リアガードを移動');
               field.append(move);
               document.querySelector('#battleStatus').textContent=swap?'光っているサークルを選んで前後を入れ替え':'光っているサークルを選んで移動';
@@ -3439,6 +3519,7 @@
             return;
           }
           if (!selected || slot.startsWith('back')) return;
+          previewAttack(slot);
           if (onlineFight) return onlineFight.send({type:'attack', from:selected, to:slot, boost:!!selectedBooster});
           const sequence = await resolveAttack(view=>battle.attack(selected,!!selectedBooster,slot,undefined,chooseTrigger,view));
           if (state.result) return finish();
@@ -3454,11 +3535,19 @@
         el.className = 'unit' + (direction < 0 ? ' opponent-unit' : '');
         el.classList.toggle('is-locked', locked);
         el.dataset.unitSide = side; el.dataset.unitSlot = slot; el.dataset.cardId = card.cardId;
+        if (playable && state.phase === 'battle' && side === 'opponent' && !locked && !slot.startsWith('back')) {
+          const compareTarget = () => { if (!board.inert && selected) previewAttack(slot); };
+          const compareDefault = () => { if (!board.inert && selected) previewAttack(); };
+          el.addEventListener('pointerenter',compareTarget);
+          el.addEventListener('focus',compareTarget);
+          el.addEventListener('pointerleave',compareDefault);
+          el.addEventListener('blur',compareDefault);
+        }
         if (locked && !el.disabled) el.title = card.name + '（呪縛）';
         else if(battle.skills?.isFriend(data,slot))el.title=card.name+'（友達）';
         if (direction === 1) el.dataset.slot = slot;
         if (data.rested.has(slot)) el.classList.add('rested');
-        Object.assign(el.style, center);
+        placeOnMat(el,circlePosition(side,slot));
         const img = new Image(); img.className = 'unit-face'; setCardImage(img, locked ? backImage : card.image);
         img.alt = locked ? (el.disabled ? '呪縛カード' : card.name + '（呪縛）') : card.name;
         const power = document.createElement('span'); power.className='power'; power.textContent=battle.power(data,slot).toLocaleString();
@@ -3509,8 +3598,12 @@
   const battleSky = board.querySelector('.battle-sky');
   const battleMat = document.createElement('div');
   battleMat.className = 'battle-mat';
-  const background=new Image(); background.src=playmat; background.className='battle-background'; background.alt='対戦盤面';
-  battleMat.append(background);
+  const matPieces = ['left','center','right'].map(piece=>{
+    const image=new Image();image.src=playmat;image.className='battle-background';image.dataset.matPiece=piece;
+    image.alt=piece==='center'?'対戦盤面':'';
+    battleMat.append(image);
+    return image;
+  });
   const blangdmireSky = board.querySelector('.blangdmire-sky');
   const blangdmireMat = document.createElement('span');
   blangdmireMat.className = 'blangdmire-white blangdmire-mat';
@@ -3529,8 +3622,8 @@
     svg.querySelector('[data-zone="ride-deck"]')?.remove();
     const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
     try {
-      background.src = url;
-      await background.decode();
+      for (const image of matPieces) image.src=url;
+      await Promise.all(matPieces.map(image=>image.decode()));
     } finally {
       URL.revokeObjectURL(url);
     }
@@ -3716,6 +3809,7 @@
       const unitStats = onlineUnitStats(reading.unitStats);
       if (onlineFight.state.you === 0) return {...reading,unitStats};
       return {...reading, slot:reading.targetSlot, targetSlot:reading.slot, unitStats,
+        attackSide:reading.attackSide && onlineSide(reading.attackSide),
         units:{player:reading.units.opponent, opponent:reading.units.player}};
     }
 
@@ -3999,7 +4093,7 @@
         drawAttackArrow(side, from, targets || [to]);
         if (Number.isFinite(strength) && Number.isFinite(defense)) {
           displayPower(side === 'player' ? {
-            slot:from, targetSlot:to, units:{player:{[from]:strength}, opponent:{[to]:defense}}
+            slot:from, targetSlot:to, attackSide:side, units:{player:{[from]:strength}, opponent:{[to]:defense}}
           } : {slot:to, targetSlot:from, units:{player:{[to]:defense}, opponent:{[from]:strength}}});
         }
       }

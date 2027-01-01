@@ -284,7 +284,7 @@ const MissionBattle = (() => {
         .filter(entry => entry.target === target)
         .reduce((sum, entry) => sum + (entry.fixedShield ?? shield(entry.id, opponent, entry.dress)) + (entry.shieldBonus || 0), 0);
       let defense = defenseAt();
-      function reading() {
+      function reading(attackPending = true) {
         const unitStats = fieldStats();
         const units = {};
         for (const [side, who] of [['player', player], ['opponent', opponent]]) {
@@ -293,7 +293,8 @@ const MissionBattle = (() => {
         }
         units.player[slot] = strength;
         units.opponent[targetSlot] = defense;
-        return { slot, targetSlot, units, unitStats, hitPrevented:skills?.isHitPrevented(opponent,targetSlot)||false };
+        return {slot,targetSlot,units,unitStats,hitPrevented:skills?.isHitPrevented(opponent,targetSlot)||false,
+          ...(attackPending && {attackSide:abilityContext.side})};
       }
       const declared = reading();
       state.guarding={side:defendingSide,cards:[]};
@@ -607,7 +608,7 @@ const MissionBattle = (() => {
               if (rezaHeal) await resolveRezaHeal(who, view);
             }
             return {
-              reading: orient(reading()),
+              reading: orient(reading(destination === 'hand')),
               damageIndex: finalZone === 'damage' ? who.damage.length : undefined
             };
           }
@@ -616,7 +617,7 @@ const MissionBattle = (() => {
             ...(type && losingDamage && {skipTrigger:true}) }, applyEffect);
           else await applyEffect();
           checks.push({
-            id, label, reading: reading(), side: who === player ? 'player' : 'opponent',
+            id, label, reading: reading(destination === 'hand'), side: who === player ? 'player' : 'opponent',
             damageIndex: finalZone === 'damage' ? who.damage.length : undefined
           });
           if (finalZone === 'damage') await placeCheckedDamage(who,id,view);

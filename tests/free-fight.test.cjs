@@ -1011,6 +1011,7 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   assert.equal(firstCheck.type, 'check');
   assert.equal(firstCheck.label, 'ドライブチェック');
   assert.equal(fight.waitingFor, attacker);
+  assert.equal(fight.attack.strength, fight.presentation.findLast(cue=>cue.type==='guard').guarded.units[attackCue.side].vanguard);
   const chooseVanguard = async () => {
     const pending = await request(guardHost.code, {token:guardSeats[attacker].token});
     const option = pending.prompt.options.findIndex(option => option.label === 'ヴァンガード');
@@ -1032,6 +1033,8 @@ test('能力ありのオンライン対戦で、入力の担当、能力の解�
   ]);
   const [driveResult, firstDamageResult, secondDamageResult] = sequence.filter(cue => cue.type === 'checkResult');
   assert.equal(driveResult.check, firstCheck.seq);
+  assert.equal(driveResult.reading.attackSide, attackCue.side);
+  assert.equal(firstDamageResult.reading.attackSide, undefined);
   assert.deepEqual([firstDamageResult.damageIndex, secondDamageResult.damageIndex], [0, 1]);
   const attackSide = attacker === 0 ? 'player' : 'opponent';
   const defendSide = defender === 0 ? 'player' : 'opponent';
