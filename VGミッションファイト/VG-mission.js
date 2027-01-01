@@ -23,6 +23,7 @@
   const actions = document.createElement('div');
   dialog.append(actions);
   const board = field.closest('.arena');
+  const powerPanel = document.querySelector('.fight-power');
   // セリフはフォーカス位置に関係なくEnterで次へ。選択肢やカード操作とは分離する。
   document.addEventListener('keydown', event => {
     if(event.key!=='Enter'||event.isComposing||event.keyCode===229)return;
@@ -279,7 +280,7 @@
       }
       render('waiting');
       const who=battle.state.player;
-      const exchange=await selectHand(who.hand.map((_,i)=>i),indices=>'引き直す '+indices.length+'枚','手札を確定',{mulligan:true});
+      const exchange=await selectHand(who.hand.map((_,i)=>i),indices=>({label:'引き直す '+indices.length+'枚'}),'手札を確定',{mulligan:true});
       // 元の手札位置を保持してから取り除く。移動中の複製と元カードを二重表示しない。
       const returned=exchange.sort((a,b)=>b-a).map(index=>({
         id:who.hand[index],sourcePoint:abilityPoint('player','hand',index),element:hand.children[index]
@@ -2835,52 +2836,65 @@
     while(!choice) choice=await pickFieldUnit(heading,'player',candidates);
     return choice.index;
   }
-  function selectHand(indices, summary, caption, {mulligan = false, fieldOptions = [], warningForSelection, validSelection, signal, inspectCards} = {}) {
+  function selectHand(indices, describe, caption, {mulligan = false, fieldOptions = [], signal, inspectCards} = {}) {
     const chosen=new Set(), panel=document.createElement('div'), text=document.createElement('span');
-    panel.className='hand-decision';
-    const warning=document.createElement('strong');
-    warning.className='guard-warning-text';warning.setAttribute('role','alert');warning.hidden=true;
+    panel.className=mulligan?'hand-decision':'guard-decision';
+    const message=document.createElement('small');
+    message.className='guard-decision-note';message.hidden=true;
     const elements=Array.from(hand.children),keys=elements.map((_,i)=>i);
     const fieldButtons=[...field.querySelectorAll('button')],disabled=fieldButtons.map(b=>b.disabled);
     for(const o of fieldOptions){const el=field.querySelector('[data-unit-side="player"][data-unit-slot="'+o.slot+'"]');if(el){elements.push(el);keys.push(o.index);}}
     if(fieldOptions.length)fieldButtons.forEach(b=>b.disabled=!elements.includes(b));
     const previous=elements.map(el=>el.onclick);
     const controls=document.querySelector('.controls');
+    const chat=controls.querySelector('.fight-chat-toggle');
+    const allowedControls=[chat,inspectCards && inspectButton].filter(Boolean);
+    const host=mulligan?board:powerPanel;
     // 攻撃演出中の盤面ロックを、手札・インターセプトの選択中だけ解除する。
     // それ以外の操作は無効化し、確定後は呼び出し元のロック状態を復元する。
     const wasBoardInert=board.inert;
-    const chat=controls.querySelector('.fight-chat-toggle');
     const previousInert=new Map([...board.children,controls,field,hand,...controls.children].map(el=>[el,el.inert]));
-    for(const el of board.children)el.inert=el!==hand&&el!==field&&!(chat&&el.contains(chat));
-    controls.inert=!chat;hand.inert=false;
-    if(chat)for(const control of controls.children)control.inert=control!==chat;
+    for(const el of board.children)el.inert=el!==hand&&el!==field&&!el.contains(host)&&!allowedControls.some(control=>el.contains(control));
+    controls.inert=!allowedControls.length;hand.inert=false;
+    for(const control of controls.children)control.inert=!allowedControls.includes(control);
     field.inert=!fieldOptions.length;
     board.inert=false;
     let inspecting = false;
-    const inspect = inspectCards && button('能力を見る（E）', async () => {
+    const previousInspect = {onclick:inspectButton.onclick,disabled:inspectButton.disabled};
+    async function inspect() {
       if (dialog.open) return;
       inspecting = true;
       try {
         inspectCards();
         await waitForDetailClose();
       } finally { inspecting = false; }
-    });
-    inspect?.setAttribute('aria-haspopup', 'dialog');
-    function inspectByKey(event) {
-      if (!isInspectKey(event)) return;
+    }
+    let confirm,exchange,confirmInsufficient=false,warningConfirmed=false;
+    const confirmCaption=mulligan?caption:caption+'（Enter）';
+    function guardKeys(event) {
+      if (document.querySelector('dialog[open]')) return;
+      if (inspectCards && isInspectKey(event)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        inspectButton.click();
+        return;
+      }
+      if (event.key!=='Enter'||event.isComposing||event.keyCode===229||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||
+          event.target?.closest?.('input, textarea, select, a, [contenteditable]')) return;
+      const focusedButton=event.target?.closest?.('button');
+      if (focusedButton && focusedButton!==confirm && !elements.includes(focusedButton)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      inspect.click();
+      if (!event.repeat && !confirm.disabled) confirm.click();
     }
-    let confirm,exchange,warningConfirmed=false;
     function update(){
-      const selection=[...chosen];
-      text.textContent=summary(selection);
-      const message=warningForSelection?.(selection);
-      warning.textContent=message||'';warning.hidden=!message;
-      panel.classList.toggle('guard-warning',!!message);
-      warningConfirmed=false;confirm.textContent=caption;
-      confirm.disabled=!!validSelection&&!validSelection(selection);
+      const description=describe([...chosen]);
+      text.textContent=description.label;
+      message.textContent=description.message||'';message.hidden=!description.message;
+      if (!mulligan) panel.dataset.outcome=description.outcome;
+      confirmInsufficient=!!description.confirmInsufficient;
+      warningConfirmed=false;confirm.textContent=confirmCaption;
+      confirm.disabled=description.valid===false;
       if(exchange) exchange.disabled=!chosen.size;
     }
     return new Promise(resolve=>{
@@ -2898,28 +2912,33 @@
       const abort=()=>finish(true);
       function finish(cancelled=false){
         signal?.removeEventListener('abort',abort);
-        if (inspect) document.removeEventListener('keydown',inspectByKey,true);
+        if (!mulligan) document.removeEventListener('keydown',guardKeys,true);
         if (inspecting && dialog.open) dialog.close();
+        if (inspectCards) Object.assign(inspectButton,previousInspect);
         elements.forEach((el,i)=>{el.disabled=false;el.removeAttribute('aria-pressed');el.onclick=previous[i];});
         fieldButtons.forEach((b,i)=>b.disabled=disabled[i]);
         panel.remove();for(const [el,inert] of previousInert)el.inert=inert;board.inert=wasBoardInert;resolve(cancelled?null:[...chosen]);
       }
-      confirm=button(caption,()=>{
-        if (!warning.hidden && !warningConfirmed) {
+      confirm=button(confirmCaption,()=>{
+        if (confirmInsufficient && !warningConfirmed) {
           warningConfirmed=true;
-          confirm.textContent='不足したまま確定';
+          confirm.textContent='不足したまま確定（Enter）';
           return;
         }
         if(mulligan) chosen.clear();finish();
       });
-      panel.append(text,warning);
-      if (inspect) {
-        panel.append(inspect);
-        document.addEventListener('keydown',inspectByKey,true);
+      panel.append(text,message);
+      if (inspectCards) {
+        inspectButton.onclick=inspect;
+        inspectButton.disabled=false;
+      }
+      if (!mulligan) {
+        confirm.setAttribute('aria-keyshortcuts','Enter');
+        document.addEventListener('keydown',guardKeys,true);
       }
       panel.append(confirm);
       if(mulligan){exchange=button('選択したカードを交換',()=>finish());panel.append(exchange);}
-      board.append(panel);update();
+      host.append(panel);update();
       if(signal?.aborted)abort();
       else signal?.addEventListener('abort',abort,{once:true});
     });
@@ -2990,30 +3009,30 @@
     const placed = field.querySelector('.guard-stage, .online-combat-card.guardian-play');
     const existing = battle.state.player.guardian ?? battle.state.guarding?.cards.map(entry=>entry.id) ?? [];
     if (placed) placed.hidden = true;
-    const guardReading = indices => {
-      const defense=base+incoming.options.reduce((sum,c)=>sum+(indices.includes(c.index)?c.shield:0),0);
-      const perfect=incoming.hitPrevented||incoming.options.some(c=>indices.includes(c.index)&&c.perfectGuard);
-      return {defense,perfect};
-    };
-    const validSelection = indices => battle.validGuardSelection(incoming.options,indices);
-    const warningForSelection = indices => {
-      if(!validSelection(indices))return incoming.options.some(o=>o.gradeGroup&&indices.includes(o.index))?'手札から異なるグレードを3種類以上同時に選んでください。':'手札から2枚以上同時に選んでください。';
-      const {defense,perfect}=guardReading(indices);
-      if (perfect || defense>incoming.strength || (!indices.length&&!incoming.additional)) return '';
-      return 'ガード値不足！ 攻撃 '+incoming.strength.toLocaleString()+' / 防御 '+defense.toLocaleString()+'（能力解決前）';
-    };
     try {
       return await selectHand(incoming.options.map(c=>c.index),indices=>{
-        const {defense,perfect}=guardReading(indices);
         const selected = indices.map(index=>incoming.options.find(option=>option.index===index));
+        const defense = base + selected.reduce((sum,option)=>sum+option.shield,0);
+        const valid = battle.validGuardSelection(incoming.options,indices);
+        const possible = defense > incoming.strength || incoming.hitPrevented;
+        const perfect = selected.some(option=>option.perfectGuard);
         renderGuardianStack([...existing,...selected.filter(option=>option.source!=='blitz').map(option=>option.id)],'player','guard-selection');
         displayPower({slot:target,targetSlot:slot,units:{player:{[target]:defense},opponent:{[slot]:incoming.strength}}});
-        const guardName = incoming.additional ? '追加ガード' : 'ガード';
-        const targetName = incoming.multipleTargets ? cards.get(battle.state.player.field[target])?.name + 'へのガード　' : '';
-        return targetName + guardName + ' ' + indices.length + '枚　防御 ' + defense.toLocaleString() +
-          (perfect ? '（完全ガード能力あり）' : '');
+        const status = !valid ? 'ガード条件未達' : possible ? 'ガード可能' : 'ガード不足';
+        const count = incoming.additional ? '追加 ' + indices.length + '枚' : indices.length + '枚選択';
+        let message = perfect && !incoming.hitPrevented ? '完全ガード能力あり' : '';
+        if (!valid) {
+          const handGuards=selected.filter(option=>option.source==='hand');
+          const requiredGrades=Math.max(0,...handGuards.map(option=>option.gradeGroup||0));
+          const requiredCards=Math.max(0,...handGuards.map(option=>option.handGroup||0));
+          message=new Set(handGuards.map(option=>option.grade)).size<requiredGrades
+            ? '異なるグレードの手札を'+requiredGrades+'種類以上選択'
+            : '手札を'+requiredCards+'枚以上選択';
+        }
+        return {label:status+'・'+count, message, valid, outcome:valid&&possible?'possible':'short',
+          confirmInsufficient:valid&&!possible&&!perfect&&(indices.length>0||incoming.additional)};
       },incoming.additional?'追加ガードを確定':'ガードを確定', {
-        fieldOptions:incoming.options.filter(o=>o.source==='field'), warningForSelection, validSelection, signal,
+        fieldOptions:incoming.options.filter(o=>o.source==='field'), signal,
         inspectCards:() => showGuardCards(slot, target)
       });
     } finally {
@@ -3070,7 +3089,7 @@
     ],{duration:950,easing:'ease-out',fill:'both'}).finished.catch(()=>{}).finally(()=>gain.remove());
   }
   function displayPower(reading,previousStats,unitStats = reading?.unitStats) {
-    document.querySelector('.fight-power').hidden = !selected && !reading;
+    powerPanel.hidden = !selected && !reading;
     const animations=[];
     for (const side of ['opponent','player']) {
       const slot = side === 'player' ? (reading?.slot || selected) : reading?.targetSlot;
@@ -3615,7 +3634,7 @@
         if (!dealt) await dealOpening(next, signal);
         if (signal.aborted) return null;
         const keys = next.players[next.you].piles.hand.map(card => card.key);
-        const selected = await selectHand(keys.map((_, index) => index), indices => '引き直す ' + indices.length + '枚',
+        const selected = await selectHand(keys.map((_, index) => index), indices => ({label:'引き直す ' + indices.length + '枚'}),
           '手札を確定', {mulligan:true, signal});
         return selected && {type:'mulligan', keys:selected.map(index => keys[index])};
       }
