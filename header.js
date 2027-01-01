@@ -2,7 +2,7 @@
 (() => {
   const assets = new URL('assets/', document.currentScript.src);
   const report = document.createElement('script');
-  report.src = new URL('bug-report.js?v=2', assets);
+  report.src = new URL('bug-report.js?v=3', assets);
   document.head.append(report);
 
   const button = document.querySelector('.menu-button');

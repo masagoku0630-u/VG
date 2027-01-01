@@ -1,11 +1,14 @@
 import {readFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
-import {requireValid} from '../free-fight-game.mjs';
+import {Readable} from 'node:stream';
+import {readBody, requireValid} from '../free-fight-game.mjs';
 
 const pathBase = '/登録・開発/learning-history';
 const reportPath = '/登録・開発/bug-reports';
 const reportScreenshotPath = reportPath + '/screenshot/';
+const reportStatusPath = reportPath + '/status/';
+const reportIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const indexPath = '/登録・開発/index.html';
 const serverStatusPath = '/登録・開発/server-status';
 const privateSources = '/free-fight-development/';
@@ -70,7 +73,7 @@ const reportsDocument = `<!doctype html>
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>不具合報告 | 登録・開発</title>
   <link rel="stylesheet" href="../admin.css">
-  <link rel="stylesheet" href="bug-reports/style.css?v=screenshot">
+  <link rel="stylesheet" href="bug-reports/style.css?v=status">
 </head>
 <body>
   <main class="bug-inbox">
@@ -80,7 +83,7 @@ const reportsDocument = `<!doctype html>
     <ul id="bug-list" aria-label="受信した不具合報告"></ul>
     <button id="bug-more" type="button" hidden>さらに読み込む</button>
   </main>
-  <script src="bug-reports/view.js?v=screenshot"></script>
+  <script src="bug-reports/view.js?v=status"></script>
 </body>
 </html>`;
 
@@ -105,13 +108,13 @@ function send(request, response, content, mime, headers = {}) {
   return true;
 }
 
-async function fetchPublicData(request, upstream) {
+async function fetchPublicData(request, upstream, options = {}) {
   requireValid(!['cross-site', 'same-site'].includes(request.headers['sec-fetch-site']), 'ページが見つかりません。', 404);
   const token = (process.env.VG_LEARNING_HISTORY_TOKEN ||
     await readFile(join(homedir(), '.vg', 'learning-history-token'), 'utf8').catch(() => '')).trim();
   requireValid(/^[A-Za-z0-9_-]{43}$/.test(token), '公開サイトの開発者認証を設定してください。', 503);
   return fetch(upstream, {
-    headers:{Authorization:'Bearer ' + token}, redirect:'error', signal:AbortSignal.timeout(8000)
+    ...options, headers:{...options.headers, Authorization:'Bearer ' + token}, redirect:'error', signal:AbortSignal.timeout(8000)
   }).catch(() => null);
 }
 
@@ -127,13 +130,29 @@ async function readPublicData(request, response, endpoint, label) {
 }
 
 async function readPublicScreenshot(request, response, id) {
-  requireValid(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id), '添付画像が見つかりません。', 404);
+  requireValid(reportIdPattern.test(id), '添付画像が見つかりません。', 404);
   const upstream = new URL('bug-reports/screenshot/' + id, remoteApi);
   const result = await fetchPublicData(request, upstream);
   requireValid(result?.status !== 404, '添付画像が見つかりません。', 404);
   const mime = result?.headers.get('Content-Type');
   requireValid(result?.ok && ['image/png', 'image/jpeg', 'image/webp'].includes(mime), '添付画像を読み込めませんでした。', 502);
   return send(request, response, Buffer.from(await result.arrayBuffer()), mime);
+}
+
+async function setPublicReportStatus(request, response, id) {
+  requireValid(reportIdPattern.test(id), '報告が見つかりません。', 404);
+  requireValid(request.headers.origin === 'http://' + request.headers.host &&
+    !['cross-site', 'same-site'].includes(request.headers['sec-fetch-site']), 'ページが見つかりません。', 404);
+  const body = await readBody(new Request('http://localhost/', {
+    method:'POST', headers:request.headers, body:Readable.toWeb(request), duplex:'half'
+  }), 8192);
+  const result = await fetchPublicData(request, new URL('bug-reports/status/' + id, remoteApi), {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+  });
+  const data = await result?.json().catch(() => null);
+  requireValid(result?.ok && data, data?.message || '対応状況を保存できませんでした。',
+    [400, 404, 409, 413].includes(result?.status) ? result.status : 502);
+  return send(request, response, JSON.stringify(data), 'application/json');
 }
 
 export async function serveDevelopmentTools(request, response, path, listenHost) {
@@ -144,6 +163,10 @@ export async function serveDevelopmentTools(request, response, path, listenHost)
   const allowed = loopbackRequest(request, listenHost);
   if (path === indexPath && !allowed) return false;
   requireValid(allowed, 'ページが見つかりません。', 404);
+  if (path.startsWith(reportStatusPath)) {
+    requireValid(request.method === 'POST', '使えない操作です。', 405);
+    return setPublicReportStatus(request, response, path.slice(reportStatusPath.length));
+  }
   requireValid(['GET', 'HEAD'].includes(request.method), '使えない操作です。', 405);
   if (path === serverStatusPath) {
     const origin = request.headers.origin;

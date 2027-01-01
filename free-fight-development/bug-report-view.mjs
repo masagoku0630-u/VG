@@ -6,6 +6,55 @@ const dates = new Intl.DateTimeFormat('ja-JP', {dateStyle:'medium', timeStyle:'s
 const modes = {online:'オンラインファイト', npc:'NPCファイト', mission:'ミッションファイト'};
 let next = null;
 
+function responseForm(report, badge) {
+  const form = document.createElement('form');
+  form.className = 'bug-response-form';
+  form.innerHTML = `<label>対応状況
+    <select name="status"><option value="open">未対応</option><option value="resolved">対応済み</option></select>
+    </label>
+    <label>${report.trackable ? '報告者への返信' : '対応内容'}<textarea name="response" rows="3" maxlength="1000"></textarea></label>
+    <p class="bug-response-note"></p>
+    <button type="submit">対応を保存</button>
+    <p role="status"></p>`;
+  const select = form.elements.status;
+  const response = form.elements.response;
+  const note = form.querySelector('.bug-response-note');
+  const message = form.querySelector('[role="status"]');
+  note.textContent = report.trackable ? '状況や返信を保存すると、報告者のサイト内通知に表示されます。対応済みにする場合は返信が必要です。' :
+    'この報告は通知機能の追加前に届きました。対応状況と記録を受信箱に保存できます。';
+
+  function showStatus(state) {
+    badge.dataset.status = select.value = state.status;
+    badge.textContent = state.status === 'resolved' ? '対応済み' : '未対応';
+    response.value = state.response;
+    report.revision = state.revision;
+    response.required = state.status === 'resolved';
+  }
+  showStatus({status:report.status ?? 'open', response:report.response ?? '', revision:report.revision ?? 0});
+  select.addEventListener('change', () => { response.required = select.value === 'resolved'; });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const payload = {status:select.value, response:response.value, revision:report.revision};
+    for (const field of form.elements) field.disabled = true;
+    message.textContent = '保存中…';
+    try {
+      const url = new URL('bug-reports/status/' + encodeURIComponent(report.id), location.href);
+      const result = await fetch(url, {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload), signal:AbortSignal.timeout(10000)
+      });
+      const state = await result.json();
+      if (!result.ok) throw new Error(state.message);
+      showStatus(state);
+      message.textContent = '保存しました。';
+    } catch (error) {
+      message.textContent = error.message || '対応状況を保存できませんでした。';
+    } finally {
+      for (const field of form.elements) field.disabled = false;
+    }
+  });
+  return form;
+}
+
 function reportItem(report) {
   const item = document.createElement('li');
   const details = document.createElement('details');
@@ -15,7 +64,9 @@ function reportItem(report) {
   title.textContent = report.title;
   time.dateTime = new Date(report.receivedAt).toISOString();
   time.textContent = dates.format(report.receivedAt);
-  summary.append(title, time);
+  const badge = document.createElement('span');
+  badge.className = 'bug-handling-status';
+  summary.append(title, badge, time);
   if (report.hasScreenshot) {
     const attached = document.createElement('span');
     attached.className = 'bug-screenshot-indicator';
@@ -62,7 +113,7 @@ function reportItem(report) {
     field.append(image, message, link);
     fields.append(term, field);
   }
-  details.append(summary, fields);
+  details.append(summary, fields, responseForm(report, badge));
   item.append(details);
   return item;
 }

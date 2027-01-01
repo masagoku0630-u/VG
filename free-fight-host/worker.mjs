@@ -3,12 +3,14 @@ import {hostedFiles} from './hosted-files.generated.mjs';
 import {createOnlineAbilities} from '../free-fight-abilities.mjs';
 import {onlineBattleEngine} from './battle-engine.generated.mjs';
 import {hostedCardArt} from './card-art.generated.mjs';
-import {readBugReports, readReportScreenshot, submitBugReport} from './bug-reports.mjs';
+import {readBugReports, readReportScreenshot, submitBugReport, readBugReportUpdates, updateBugReport} from './bug-reports.mjs';
 
 const apiPath = '/free-fight-api/';
 const developmentPath = apiPath + 'development-learning';
 const reportsPath = apiPath + 'bug-reports';
 const screenshotPath = reportsPath + '/screenshot/';
+const updateStatusPath = reportsPath + '/status/';
+const reportUpdatesPath = reportsPath + '/updates';
 const allowedOrigin = 'https://masagoku0630-u.github.io';
 const abilities = createOnlineAbilities(onlineBattleEngine, JSON.parse(hostedFiles['/VGカードリスト/cards_data.json'].content));
 
@@ -140,16 +142,22 @@ export default {
     catch { return fail('URLの形式が違います。', 400); }
     const isReportList = path === reportsPath && ['GET', 'HEAD'].includes(request.method);
     const isScreenshot = path.startsWith(screenshotPath);
-    if (path === developmentPath || isReportList || isScreenshot) {
+    const isReportStatus = path.startsWith(updateStatusPath);
+    if (path === developmentPath || isReportList || isScreenshot || isReportStatus) {
       try {
         if (!developmentAuthorized(request, env.VG_LEARNING_HISTORY_TOKEN)) return fail('ページが見つかりません。', 404);
-        if (request.method !== 'GET') return fail('使えない操作です。', 405);
+        if (request.method !== (isReportStatus ? 'POST' : 'GET')) return fail('使えない操作です。', 405);
         const db = env.DB.withSession?.('first-primary') || env.DB;
+        if (isReportStatus) {
+          const report = await updateBugReport(request, db, path.slice(updateStatusPath.length));
+          return Response.json(report, {headers:{'Cache-Control':'private, no-store'}});
+        }
         if (isScreenshot) return await readReportScreenshot(db, path.slice(screenshotPath.length));
         const body = isReportList ? await readBugReports(url, db) : await developmentHistory(url, db);
         return Response.json(body, {headers:{'Cache-Control':'private, no-store'}});
       } catch (error) {
         if (error instanceof RequestError) return fail(error.message, error.status);
+        if (isReportStatus) return fail('対応状況を保存できませんでした。', 500);
         return fail(isReportList || isScreenshot ? '不具合報告を読み込めませんでした。' : '学習履歴を読み込めませんでした。', 500);
       }
     }
@@ -157,17 +165,19 @@ export default {
       const origin = request.headers.get('Origin');
       if (origin && ![url.origin, allowedOrigin].includes(origin)) return fail('このサイトからは接続できません。', 403);
       if (path === apiPath + 'npc-learning' && origin !== allowedOrigin) return fail('このサイトからは接続できません。', 403);
-      if (path === reportsPath && !origin) return fail('このサイトからは接続できません。', 403);
+      const isPublicReport = path === reportsPath || path === reportUpdatesPath;
+      if (isPublicReport && !origin) return fail('このサイトからは接続できません。', 403);
       if (request.method === 'OPTIONS') {
         return withCors(new Response(null, {status:204, headers:{
-          'Access-Control-Allow-Methods':path === reportsPath ? 'POST, OPTIONS' : 'GET, POST, OPTIONS',
-          'Access-Control-Allow-Headers':path === reportsPath ? 'Content-Type' : 'Authorization, Content-Type',
+          'Access-Control-Allow-Methods':isPublicReport ? 'POST, OPTIONS' : 'GET, POST, OPTIONS',
+          'Access-Control-Allow-Headers':isPublicReport ? 'Content-Type' : 'Authorization, Content-Type',
           'Access-Control-Max-Age':'600'
         }}), origin);
       }
       try {
         const db = env.DB.withSession?.('first-primary') || env.DB;
         if (path === reportsPath) return withCors(await submitBugReport(request, db, origin, env.VG_LEARNING_HISTORY_TOKEN), origin);
+        if (path === reportUpdatesPath) return withCors(await readBugReportUpdates(request, db), origin);
         return withCors(await fightRequest(request, path.slice(apiPath.length), roomStore(db), abilities), origin);
       } catch (error) {
         if (error instanceof RequestError) return withCors(fail(error.message, error.status), origin);

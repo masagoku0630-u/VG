@@ -5,7 +5,7 @@
 
   const stylesheet = document.createElement('link');
   stylesheet.rel = 'stylesheet';
-  stylesheet.href = new URL('bug-report.css?v=2', document.currentScript.src);
+  stylesheet.href = new URL('bug-report.css?v=3', document.currentScript.src);
   document.head.append(stylesheet);
 
   const existing = [...document.querySelectorAll('[data-bug-report]')];
@@ -43,19 +43,154 @@
       <p class="bug-report-note">パスコードや個人情報は、本文や画像に含めないでください。</p>
       <button type="submit">報告を送信</button>
     </form>
-    <p class="bug-report-status" role="status" aria-atomic="true"></p>`;
+    <p class="bug-report-status" role="status" aria-atomic="true"></p>
+    <p class="bug-report-receipt" hidden>
+      <a target="_blank" rel="noopener noreferrer">返信を確認するリンク（控え）</a><br>
+      このリンクを保管すると、別のブラウザーでも返信を確認できます。
+    </p>`;
   document.body.append(dialog);
 
   const form = dialog.querySelector('form');
   const close = dialog.querySelector('.bug-report-close');
   const submit = form.querySelector('[type="submit"]');
   const status = dialog.querySelector('[role="status"]');
+  const receiptNote = dialog.querySelector('.bug-report-receipt');
   const fileInput = form.elements.screenshot;
   const preview = form.querySelector('.bug-report-preview');
   const previewImage = preview.querySelector('img');
   const screenshotTypes = ['image/png', 'image/jpeg', 'image/webp'];
   const imageLimit = 1_500_000;
-  let id, context, previewUrl, pending = false;
+  let id, receipt, context, previewUrl, pending = false;
+
+  const storagePrefix = 'vg.bugReportReceipt.';
+  const receipts = new Map();
+  const updates = new Map();
+  const validId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  const validReceipt = /^[0-9a-f]{64}$/;
+  const updatesButton = document.createElement('button');
+  updatesButton.type = 'button';
+  updatesButton.className = 'bug-report-trigger bug-report-updates';
+  updatesButton.setAttribute('aria-haspopup', 'dialog');
+  updatesButton.setAttribute('aria-live', 'polite');
+  existing[0].after(updatesButton);
+  const updatesDialog = document.createElement('dialog');
+  updatesDialog.className = 'bug-report-dialog';
+  updatesDialog.setAttribute('aria-labelledby', 'bug-report-updates-title');
+  updatesDialog.innerHTML = `<header><h2 id="bug-report-updates-title">報告の返信</h2><button type="button">閉じる</button></header>
+    <p role="status"></p><ul class="bug-report-update-list"></ul>`;
+  document.body.append(updatesDialog);
+  const updatesStatus = updatesDialog.querySelector('[role="status"]');
+  const updatesList = updatesDialog.querySelector('ul');
+  let checkingUpdates = false;
+
+  function remember(entry) {
+    receipts.set(entry.id, entry);
+    try {
+      const saved = JSON.parse(localStorage.getItem(storagePrefix + entry.id) || 'null');
+      if (saved?.receipt === entry.receipt) entry.seen = Math.max(entry.seen, saved.seen || 0);
+      localStorage.setItem(storagePrefix + entry.id, JSON.stringify(entry));
+      return true;
+    } catch { return false; }
+  }
+
+  function loadReceipts() {
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (!key.startsWith(storagePrefix)) continue;
+        const entry = JSON.parse(localStorage.getItem(key));
+        if (!validId.test(entry?.id || '') || !validReceipt.test(entry?.receipt || '')) continue;
+        receipts.set(entry.id, entry);
+      }
+    } catch { /* このページでは送信後に控えを表示する。 */ }
+  }
+
+  function renderUpdates() {
+    if (updatesDialog.open) {
+      const rows = [...updates.values()].sort((a, b) => b.receivedAt - a.receivedAt);
+      updatesList.replaceChildren(...rows.map(report => {
+        const entry = receipts.get(report.id);
+        const row = document.createElement('li');
+        const title = document.createElement('strong');
+        const summary = document.createElement('div');
+        const response = document.createElement('p');
+        title.textContent = report.title;
+        summary.textContent = report.status === 'resolved' ? '対応済み' : '未対応';
+        response.textContent = report.response || (report.revision ? '' : '返信はまだありません。');
+        response.hidden = !response.textContent;
+        row.append(title, summary, response);
+        if (report.respondedAt) {
+          const time = document.createElement('time');
+          const date = new Date(report.respondedAt);
+          time.dateTime = date.toISOString();
+          time.textContent = date.toLocaleString('ja-JP');
+          row.append(time);
+        }
+        if (report.revision > entry.seen) remember({...entry, seen:report.revision});
+        return row;
+      }));
+    }
+    const unread = [...updates.values()].filter(row => row.revision > receipts.get(row.id).seen).length;
+    updatesButton.hidden = receipts.size === 0;
+    updatesButton.textContent = unread ? '報告の返信（未読 ' + unread + ' 件）' : '報告の返信';
+    updatesButton.dataset.unread = String(unread > 0);
+  }
+
+  async function refreshUpdates() {
+    if (checkingUpdates || !receipts.size) return;
+    checkingUpdates = true;
+    if (updatesDialog.open) updatesStatus.textContent = '対応状況を読み込み中…';
+    try {
+      const pending = [...receipts.values()];
+      const reports = [];
+      for (let start = 0; start < pending.length; start += 25) {
+        const group = pending.slice(start, start + 25).map(({id, receipt}) => ({id, receipt}));
+        const response = await fetch(service + '/free-fight-api/bug-reports/updates', {
+          method:'POST', credentials:'omit', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({receipts:group}), signal:AbortSignal.timeout(8000)
+        });
+        if (!response.ok) throw new Error();
+        reports.push(...(await response.json()).reports);
+      }
+      updates.clear();
+      for (const row of reports) if (receipts.has(row.id)) updates.set(row.id, row);
+      updatesStatus.textContent = reports.length ? '' : '控えに一致する報告が見つかりませんでした。';
+    } catch { updatesStatus.textContent = '対応状況を読み込めませんでした。時間をおいて開き直してください。'; }
+    finally {
+      checkingUpdates = false;
+      renderUpdates();
+    }
+  }
+
+  function openUpdates() {
+    if (!updatesDialog.open) updatesDialog.showModal();
+    renderUpdates();
+    void refreshUpdates();
+  }
+
+  updatesButton.addEventListener('click', openUpdates);
+  updatesDialog.querySelector('button').addEventListener('click', () => updatesDialog.close());
+  updatesDialog.addEventListener('keydown', event => event.stopPropagation());
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) void refreshUpdates();
+  });
+  window.addEventListener('storage', event => {
+    if (event.key?.startsWith(storagePrefix)) {
+      loadReceipts();
+      renderUpdates();
+      void refreshUpdates();
+    }
+  });
+  setInterval(() => { if (!document.hidden) void refreshUpdates(); }, 60_000);
+  loadReceipts();
+  const receiptLink = location.hash.match(/^#report-receipt=([^.]+)\.([0-9a-f]{64})$/);
+  if (receiptLink && validId.test(receiptLink[1])) {
+    const [, reportId, secret] = receiptLink;
+    if (remember({id:reportId, receipt:secret, seen:0})) history.replaceState(history.state, '', location.pathname + location.search);
+    openUpdates();
+  } else {
+    renderUpdates();
+    void refreshUpdates();
+  }
 
   function showPreview(file) {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -104,6 +239,7 @@
       if (form.hidden) {
         form.hidden = false;
         status.textContent = '';
+        receiptNote.hidden = true;
       }
       context = reportContext();
       dialog.showModal();
@@ -112,7 +248,7 @@
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('keydown', event => event.stopPropagation());
   dialog.addEventListener('cancel', event => { if (pending) event.preventDefault(); });
-  form.addEventListener('input', () => { id = undefined; });
+  form.addEventListener('input', () => { id = receipt = undefined; });
   fileInput.addEventListener('change', () => {
     const file = fileInput.files[0];
     status.textContent = '';
@@ -126,7 +262,7 @@
   });
   preview.querySelector('button').addEventListener('click', () => {
     fileInput.value = '';
-    id = undefined;
+    id = receipt = undefined;
     status.textContent = '';
     showPreview();
     fileInput.focus();
@@ -140,11 +276,12 @@
       return;
     }
     id ||= crypto.randomUUID();
+    receipt ||= Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, '0')).join('');
     pending = submit.disabled = close.disabled = true;
     for (const field of form.elements) if (field !== submit) field.disabled = true;
     status.textContent = '送信中…';
     try {
-      const report = {...fields, ...context, id};
+      const report = {...fields, ...context, id, receipt};
       const options = {method:'POST', credentials:'omit'};
       if (screenshot.size) {
         const attachment = await smallerScreenshot(screenshot).catch(() => null);
@@ -170,9 +307,19 @@
       }
       form.reset();
       showPreview();
-      id = undefined;
       form.hidden = true;
       status.textContent = '報告を受け付けました。';
+      if (result.trackable) {
+        const saved = remember({id, receipt, seen:0});
+        const destination = new URL(github ? '/VG/' : '/VGミッションファイト/free-fight.html?mode=online', location.origin);
+        destination.hash = 'report-receipt=' + id + '.' + receipt;
+        receiptNote.querySelector('a').href = destination;
+        receiptNote.hidden = false;
+        status.textContent += saved ? '対応状況は「報告の返信」でお知らせします。' : '対応状況は下の控えから確認できます。';
+        renderUpdates();
+        void refreshUpdates();
+      }
+      id = receipt = undefined;
     } catch {
       status.textContent = '報告を送信できませんでした。通信を確認して、もう一度お試しください。';
     } finally {

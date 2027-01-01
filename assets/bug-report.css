@@ -51,4 +51,11 @@ dialog.bug-report-dialog {
 .bug-report-dialog button[type="submit"] { border-color: #174a80; background: #174a80; color: #fff; }
 .bug-report-dialog button:disabled { opacity: .62; cursor: wait; }
 .bug-report-dialog :focus-visible, .bug-report-trigger:focus-visible { outline: 3px solid #2469ac; outline-offset: 2px; }
-.bug-report-dialog [hidden], [data-bug-report][hidden], .bug-report-status:empty { display: none; }
+.bug-report-dialog [hidden], [data-bug-report][hidden], .bug-report-updates[hidden], .bug-report-status:empty { display: none; }
+.bug-report-updates { margin-inline-start: .4rem; }
+.bug-report-updates[data-unread="true"] { border-color: #174a80; background: #174a80; color: #fff; }
+.bug-report-receipt { overflow-wrap: anywhere; color: #465a74; }
+.bug-report-update-list { display: grid; gap: .65rem; margin: .8rem 0 0; padding: 0; list-style: none; }
+.bug-report-update-list li { padding: .65rem .85rem; border: 1px solid #c8d3e2; border-radius: .5rem; overflow-wrap: anywhere; }
+.bug-report-update-list li p { white-space: pre-wrap; }
+.bug-report-update-list time { color: #465a74; font-size: .9rem; }
