@@ -200,6 +200,7 @@ export function createOnlineAbilities(engine, catalog) {
     const history = room.automatic.presentation || [];
     const firstCue = previous?.firstCue ?? (history.at(-1)?.seq || 0) + 1;
     const extendedPresentation = !previous || previous.extendedPresentation === true;
+    const guardianPlacement = !previous || previous.guardianPlacement === true;
     const strictChoices = !previous || previous.strictChoices === true;
     const cues = [];
     function cue(type, data = {}) {
@@ -219,11 +220,12 @@ export function createOnlineAbilities(engine, catalog) {
 
     async function choose(side, title, options, settings = {}) {
       const available = options.filter(option => !option.disabled);
-      const {multiple = false, optional = false, skipLabel, validate, guard, callId} = settings;
+      const {multiple = false, optional = false, skipLabel, validate, guard, callId, groupByZone} = settings;
       if (!available.length) return multiple ? [] : null;
       const circles = !guard && available.every(option => !option.id && circleNames[option.slot] && option.zone !== 'field');
       if (available.length === 1 && !optional && !multiple && !(circles && strictChoices)) return available[0];
       const prompt = {index:battleSides.indexOf(side), title, multiple, optional, skipLabel, guard, circles,
+        ...(groupByZone && {groupByZone:true}),
         callId:circles ? callId : undefined,
         options:available.map(option => {
           const publicFaceDown = option.faceDown && (option.zone === 'damage' || option.zone === 'order');
@@ -265,6 +267,7 @@ export function createOnlineAbilities(engine, catalog) {
         const selected = await choose(side, title, options, {
           optional:(!strictChoices || optional) && !options.every(option => option.required),
           skipLabel:finishLabel ?? (optional ? '選ばずに進む' : 'キャンセル'),
+          groupByZone:context?.groupByZone,
           callId:context?.callSource && context.callSource !== 'hand' ? context.callId : undefined
         });
         if (options.some(option => !option.disabled)) {
@@ -391,6 +394,7 @@ export function createOnlineAbilities(engine, catalog) {
         await skillEvent(event, ctx);
       },
       guardianAbilities:ctx => skillEvent('guardianEnter', ctx),
+      guardiansPlaced(data) { if (guardianPlacement) cue('guardiansPlaced', data); },
       playBlitz:execute,
       skillActivation(rule) {
         if (extendedPresentation) cue('skill', rule);
@@ -608,7 +612,7 @@ export function createOnlineAbilities(engine, catalog) {
       room.automatic.board = boardOf(battle, checks, announcements);
     } catch (error) {
       if (!(error instanceof BattleInput)) throw error;
-      room.automatic.pending = {command, answers, randomValues, prompt:error.prompt, firstCue, extendedPresentation, strictChoices};
+      room.automatic.pending = {command, answers, randomValues, prompt:error.prompt, firstCue, extendedPresentation, strictChoices, guardianPlacement};
       room.automatic.board = error.board;
     }
     savePresentation(room, cues, firstCue);

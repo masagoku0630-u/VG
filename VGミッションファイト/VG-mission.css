@@ -199,6 +199,7 @@ body:has(.arena[data-blangdmire-source]) .energy-spark {display:none}
 button.board-pile.hidden-pile{cursor:pointer}
 .guardian-play{position:absolute;left:50%;top:50%;width:12%;height:14%;transform:translate(-50%,-50%);z-index:7;pointer-events:none}
 .guardian-play img{position:absolute;top:50%;height:100%;max-width:100%;object-fit:contain;transform:translate(-50%,-50%) rotate(calc(var(--facing) + 90deg));animation:guard-call .32s ease-out}
+.guardian-play.guard-selection::before,.guardian-play.guard-selection img{animation:none}
 .guard-shield{position:absolute;inset:5% 15%;filter:drop-shadow(0 0 5px #9cffff)}
 .guard-shield i{position:absolute;inset:0;background:linear-gradient(125deg,#dfffffef,#28a3ccc9 48%,#ecffffe8 49%,#287cbaa8 55%);clip-path:polygon(50% 0,50% 100%,18% 78%,3% 48%,3% 12%)}
 .guard-shield i+i{clip-path:polygon(50% 0,97% 12%,97% 48%,82% 78%,50% 100%)}
@@ -250,13 +251,11 @@ button.board-pile.hidden-pile{cursor:pointer}
 .order-card{position:absolute;top:50%;width:65%;height:95%;transform:translate(-50%,-50%);padding:0;border:0;background:none;pointer-events:auto}
 .order-card.rested{transform:translate(-50%,-50%) rotate(90deg)}
 .order-pile .order-card img{display:block;position:static;width:100%;height:100%;object-fit:contain;transform:none}
-.board-pile.gauge{width:7.5%;height:15%}
-.board-pile.order-gauge-stack{width:5.25%;height:13.8%}
 .board-pile.moon-order-stack{width:6.6%;height:13.8%}
 .board-pile.g-zone{width:var(--field-card-width);height:15%}
 .board-pile.g-zone img{top:50%;width:100%;height:100%}
-.board-pile:is(.magic-order-pile,.gauge-order-card,.resting-order-card,.g-zone-orders){width:var(--field-card-width);height:var(--field-card-height)}
-.board-pile:is(.magic-order-pile,.gauge-order-card,.resting-order-card,.moon-order-stack,.g-zone-orders) .order-card,.board-pile.order-gauge-stack img{width:100%;height:100%}
+.board-pile:is(.magic-order-pile,.gauge-order-card,.resting-order-card,.g-zone-orders,.gauge){width:var(--field-card-width);height:var(--field-card-height)}
+.board-pile:is(.magic-order-pile,.gauge-order-card,.resting-order-card,.moon-order-stack,.g-zone-orders) .order-card,.board-pile.gauge > img{width:100%;height:100%}
 .magic-order-pile, .generator-by-magic {
   /* 盤面の横に収まる間隔とし、横向きのカードにも余白を残す。 */
   --magic-order-gap: min(12%, calc((50vw - 41.35% - .5rem) / (var(--magic-order-lanes) - 1)));

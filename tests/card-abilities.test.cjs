@@ -92,7 +92,7 @@ test('インバルディオの起動で置いたヴォルフロントと、ヘ�
     drop:entries([wolf]),gauge:entries([wolf,wolf])},{damage:[]},'main');
   const powerBefore=f.battle.power(f.p,'vanguard');
   const rearPowerBefore=f.battle.power(f.p,'frontLeft');
-  const {skill}=fightEvents(f,(title,options,optional)=>optional?null:first(title,options));
+  const {skill}=fightEvents(f,(title,options,optional)=>optional&&title!=='自己改修ゲージとして置くカード'?null:first(title,options));
   await skill('main',{side:'player',slot:'vanguard'});
   assert.equal(f.p.gauge.length,3);
   assert.equal(f.battle.power(f.p,'vanguard'),powerBefore+10000);
@@ -1959,6 +1959,51 @@ await use(f,'damagePlaced',{damageId:I.orca},first,'systemDamage');assert.equal(
 f=fixture({field:{vanguard:I.rez}},{field:{vanguard:inv},hand:entries([meteor]),drop:entries([I.orca,I.seidi])},'battle');
 const result=await f.battle.attack('vanguard',false,'vanguard',[0],null,{playBlitz:rule=>f.skills.run(rule,first)});assert.ok(result.guardians.includes(I.orca));assert.ok(f.q.drop.includes(I.orca));assert.ok(f.q.drop.includes(meteor));
 
+});
+
+test('自己改修ゲージを置かない場合も能力の残りを解決する',async()=>{
+  const inv='DZ-BT04/008', ev='DZ-BT04/087', system='DZ-BT14/T02';
+  const ride = fixture({field:{vanguard:inv}, soul:entries([ev]), gauge:entries([I.crit])});
+  ride.state.ridden = {side:'player', id:ev, toId:inv, soulIndex:0};
+  const top = ride.p.deck[0];
+  await use(ride,'ridden',{slot:'vanguard'},(title,options,optional,skipLabel)=>{
+    if (title.startsWith('山札の上から')) {
+      assert.equal(optional,true);
+      assert.equal(skipLabel,'置かない');
+      assert.equal(options[0].id,undefined);
+      return null;
+    }
+    return first(title,options);
+  },'evoliaGauge');
+  assert.equal(ride.p.deck[0],top);
+  assert.deepEqual(ride.p.gauge,[]);
+  assert.deepEqual(ride.p.hand,[I.crit]);
+
+  const damage = fixture({field:{vanguard:inv}, drop:entries([I.orca]), order:entries([system])});
+  damage.state.turn='opponent';
+  await use(damage,'damagePlaced',{damageId:I.orca},(title,options,optional,skipLabel)=>{
+    assert.equal(optional,true);
+    assert.equal(skipLabel,'置かない');
+    assert.equal(options.length,1);
+    return null;
+  },'systemDamage');
+  assert.deepEqual(damage.p.drop,[I.orca]);
+  assert.deepEqual(damage.p.gauge,[]);
+  assert.equal(damage.skills.bonus(damage.p,'vanguard','power'),5000);
+});
+
+test('ガードに出すときに永続シールドを適用し、条件の変化も反映する',async()=>{
+  const erger = 'D-BT02/002', trickstar = 'D-SD01/009', surges = 'D-SS05/008';
+  const f = fixture({field:{vanguard:I.starter},remainingMain:[{cardId:I.crit,count:1,positions:[1]},e(I.orca,3)]},
+    {hand:entries([surges,erger]), field:{vanguard:I.rez,frontLeft:erger},
+      dressUnits:{frontLeft:{type:'overDress',cards:[trickstar]}}});
+  const options = f.battle.guardOptions(f.q);
+  assert.equal(options.find(option=>option.id===erger&&option.source==='hand').shield,5000);
+  assert.equal(options.find(option=>option.slot==='frontLeft').shield,15000);
+  assert.equal(options.find(option=>option.id===surges).shield,0);
+  const result = await f.battle.attack('vanguard',false,'vanguard',[0],null,{});
+  assert.equal(result.blocked,true);
+  assert.equal(result.checks[0].reading.units.opponent.vanguard,f.battle.power(f.q,'vanguard')+10000);
 });
 
 test("オールデンの登場・入れ替え",async()=>{

@@ -119,6 +119,8 @@ const MissionTextCompiler = (() => {
   function conditionPrefix(source) {
     const patterns = [
       [/^あなたのヴァンガードが「([^」]+)」を含む(?:グレード(\d+)以上)?なら、/u,m=>({kind:'ownVanguard',name:m[1],min:Number(m[2]||0)})],
+      [/^あなたの、「([^」]+)」か「([^」]+)」を含むヴァンガードがいるなら、/u,m=>({kind:'any',conditions:m.slice(1).map(name=>({kind:'ownVanguard',name,min:0}))})],
+      [/^このユニットが【(オーバードレス|クロスオーバードレス)】状態なら、/u,m=>({kind:'dress',type:m[1]==='オーバードレス'?'overDress':'crossOverDress'})],
       [/^このターンに相手のリアガードが退却しているなら、/u,()=>({kind:'enemyRearRetired'})],
       [/^このバトルフェイズにあなたのリアガードが【スタンド】していないなら、/u,()=>({kind:'noRearStand'})],
       [/^あなたのヴァンガードが「([^」]+)」なら、/u,m=>({kind:'ownExact',name:m[1]})],
@@ -398,6 +400,25 @@ const MissionTextCompiler = (() => {
         condition: continuousCondition,
         steps: [{ op: 'continuousStats', turn: period?.[1] || 'both', stat: stat[1], amount: +stat[2], shield: stat[3] === undefined ? null : +stat[3] }]
       };
+      if (zones.some(zone=>zone.circle==='G')) {
+        const turn = period?.[1] || 'both';
+        const keywordStats = /^このユニットは『(インターセプト)』を得て、(?:(パワー)([+-]\d+)\/)?シールド([+-]\d+)。(?:\(相手ターンも有効\))?$/u.exec(statsBody);
+        const statsKeyword = /^このユニットのシールド([+-]\d+)し、『(インターセプト)』を得る。$/u.exec(statsBody);
+        if (keywordStats || statsKeyword) {
+          const keyword = keywordStats?.[1] ?? statsKeyword[2];
+          const power = Number(keywordStats?.[3] ?? 0);
+          const shield = Number(keywordStats?.[4] ?? statsKeyword[1]);
+          return {ok:true,text,event,zones,condition:continuousCondition,steps:[
+            {op:'grantKeyword',keyword,turn}, {op:'continuousStats',turn,stat:'パワー',amount:power,shield}
+          ]};
+        }
+        const additional = /^このユニットのシールド([+-]\d+)。さらに(.*?なら、)このユニットのパワー([+-]\d+)\/シールド([+-]\d+)。(?:\(相手ターンも有効\))?$/u.exec(statsBody);
+        const extra = additional && conditionPrefix(additional[2]);
+        if (extra && extra.length === additional[2].length) return {ok:true,text,event,zones,condition:continuousCondition,steps:[
+          {op:'continuousStats',turn,stat:'シールド',amount:+additional[1]},
+          {op:'continuousStats',turn,stat:'パワー',amount:+additional[3],shield:+additional[4],condition:extra.condition}
+        ]};
+      }
       const granted=/^このユニットは『(ブースト|インターセプト)』を得(?:る|て、後列からでもインターセプトできる)。$/u.exec(statsBody);
       if(granted)return {ok:true,text,event,zones,condition:continuousCondition,steps:[{op:'grantKeyword',keyword:granted[1],rearIntercept:statsBody.includes('後列からでも'),turn:period?.[1]||'both'}]};
       const upgrade=/^このユニットの(パワー|シールド)([+-]\d+)。(.*?なら、)([+-]\d+)ではなく([+-]\d+)。$/u.exec(statsBody);

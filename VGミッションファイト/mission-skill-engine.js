@@ -1120,7 +1120,6 @@ const MissionSkillEngine = (() => {
       cannotIntercept:(who,slot)=>modifiers(who,slot).some(m=>m.cannotIntercept),
       powerBase,rearPersona,rideOrigin,takeRideOrigin,putRideOrigin,transferRideOrigin,endStride,hasBoost,
       isUnison,battleBoosters:(who,slot)=>modifiers(who,slot).findLast(m=>m.battleBoosters)?.battleBoosters,damageLimit,checkDamageLimit,allowsNormalCall,reforgedBind,
-      dressShield:(who,slot)=>enabled()&&isCrossDressed(who,slot)&&hasOp(who.field[slot],'crossDressProtection')?10000:0,
       pruneArms,
       cannotAttack: (who, slot) => modifiers(who, slot).some(m => m.cannotAttack), blocksSentinels: (who, slot) => modifiers(who, slot).some(m => m.blockSentinels),guardDistinctGrades:(who,slot)=>Math.max(0,...modifiers(who,slot).map(m=>m.guardDistinctGrades||0)),handGuardMinimum:(who,slot)=>Math.max(who.guardHandMinimumTurn===state.turnNumber||(who.prison?.length||0)>=2&&rear.includes(slot)&&hasOp(who.field[slot],'aquasGuard')?2:0,...modifiers(who,slot).map(m=>m.handGuardMinimum||0)),multiAttack:(who,slot)=>modifiers(who,slot).findLast(m=>m.multiAttack)?.multiAttack
     };

@@ -125,7 +125,10 @@ const MissionTextRuntime = (() => {
       case 'noRideThisTurn':return own.lastRideTurn!==state.turnNumber;
       case 'orderSubtypeCount':return own.order.filter(order=>!order.faceDown&&metadata.normalizeOrderSubtype(cards.get(order.cardId)).orderSubtype?.split('/').includes(condition.name)).length>=condition.min;
       case 'boostedToken':return /^トークン(?:ユニット)?$/u.test(cards.get(rule.attackerId)?.cardType||'');
-      case 'dress':return own.dressUnits?.[rule.slot]?.type===condition.type&&!!own.dressUnits[rule.slot].cards.length;
+      case 'dress':{
+        const dress = rule.dress ?? own.dressUnits?.[rule.slot];
+        return dress?.type === condition.type && !!dress.cards.length;
+      }
       case 'fromOtherThanDeck':return rule.enterFrom!=='deck';
       case 'sameColumnRace':{
         const mate=columnMate[rule.slot]||(rule.slot==='backCenter'?'vanguard':null);
@@ -350,6 +353,10 @@ const MissionTextRuntime = (() => {
       const [entry]=takeFrom(zone,chosen.index);
       if(!entry)return null;
       return finishMove(zone,{...chosen,id:zone==='order'?entry.cardId:entry},to,originated,reveal,faceDown);
+    }
+    async function chooseSelfModGauge() {
+      const chosen = await pick('自己改修ゲージとして置くカード', zoneOptions('drop'), true, '置かない');
+      if (chosen) moveCard('drop', chosen, 'gauge');
     }
     function returnToBottom(zone,selected){
       const entries=selected.map(choice=>({...choice,originated:ctx.rideOrigin(own,zone,choice.index)}));
@@ -1981,19 +1988,20 @@ const MissionTextRuntime = (() => {
         }
         case 'elmacPower':add(rule.slot,{power:own.abilityCalled?.[rule.slot]?.turn===state.turnNumber?15000:5000,duration:'turn'});return true;
         case 'inbaldioMain':{
-          const choice=await pick('自己改修ゲージとして置くカード',zoneOptions('drop'));if(choice)moveCard('drop',choice,'gauge');
+          await chooseSelfModGauge();
           if(!await selectCards({sources:['deck'],look:5,filter:{type:'unit',maxGrade:3},count:1,optional:true,to:'call',shuffle:true}))return false;
           add('vanguard',{gaugeFrontAura:true,duration:'turn'});return true;
         }
         case 'evoliaGauge':{
-          if(!draw(1,'gauge'))return false;const chosen=await pick('自己改修ゲージから手札に加えるカード',zoneOptions('gauge'),true);if(chosen)moveCard('gauge',chosen,'hand');return true;
+          if(own.deck.length && await pick('山札の上から自己改修ゲージを置きますか？', [{label:'置く'}], true, '置かない'))draw(1,'gauge');
+          const chosen=await pick('自己改修ゲージから手札に加えるカード',zoneOptions('gauge'),true);if(chosen)moveCard('gauge',chosen,'hand');return true;
         }
         case 'systemCode':{
           const chosen=await pick('ライドデッキのインバルディオを公開する',zoneOptions('rideDeck',id=>name(id).includes('インバルディオ')&&Number(card(id).grade)===3));if(!chosen)return false;
           motions.push({side,id:chosen.id,from:'rideDeck',to:'rideDeck',reveal:true});return steps([{op:'placeOrderToken',name:'SYSTEM CODEX-ceed'}]);
         }
         case 'systemDamage':{
-          const chosen=await pick('自己改修ゲージとして置くカード',zoneOptions('drop'));if(chosen)moveCard('drop',chosen,'gauge');
+          await chooseSelfModGauge();
           if(own.gauge.length>=4||rule.damageId&&card(rule.damageId).cardType!=='トリガーユニット')add('vanguard',{power:5000,duration:'turn'});return true;
         }
         case 'vinstarDrive':add(rule.slot,{rearDrive:true,drive:-1,duration:'battle'});battleEndSteps.push({op:'vinstarBind'});return true;
@@ -2546,9 +2554,12 @@ const MissionTextRuntime = (() => {
         if(s.op==='bindCost'){
           const pool=s.sources.flatMap(zone=>zoneOptions(zone,id=>(!s.subtype||metadata.normalizeOrderSubtype(card(id)).orderSubtype?.split('/').includes(s.subtype))&&(!s.filter||matchesFilter(id,s.filter))&&ctx.canBind(id,!!rule.program.phantom)));
           if(pool.length<s.min)return false;
+          const groupByZone = !!rule.program.phantom && s.subtype === '赫月' && s.sources.length > 1;
           const selected=[];
           for(let i=0;i<Math.min(s.max,pool.length);i++){
-            const choice=await pick((s.subtype?'赫月カード':'カード')+'を'+(s.faceDown?'裏で':'')+'バインド '+(i+1)+'/'+s.max,pool.filter(o=>!selected.includes(o)),i>=s.min);
+            const canFinish = i >= s.min;
+            const choice=await pick((s.subtype?'赫月カード':'カード')+'を'+(s.faceDown?'裏で':'')+'バインド '+(i+1)+'/'+s.max,
+              pool.filter(o=>!selected.includes(o)),canFinish,groupByZone && canFinish ? 'ここまでで確定' : undefined,{groupByZone});
             if(!choice){if(i<s.min)return false;break;}selected.push(choice);
           }
           for(const choice of [...selected].sort((a,b)=>b.index-a.index))takeFrom(choice.zone,choice.index);

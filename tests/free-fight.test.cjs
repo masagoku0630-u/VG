@@ -152,6 +152,30 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
     return {initial, request, choose:index => request({type:'choose', values:[index]})};
   }
 
+  const lagras = 'DZ-SS22/296', rianorn = 'DZ-SS22/273';
+  for (const reveal of [true, false]) {
+    const search = await fixture({field:{vanguard:rianorn}, hand:entries(lagras), remainingMain:entries(starter,rianorn,fusionUnit)});
+    let result = await search.request({type:'call', index:0, zone:'hand', slot:'frontLeft'});
+    for (let step = 0; step < 2 && /コスト|カウンターブラスト/.test(result.prompt?.title); step++) {
+      result = await search.choose(0);
+    }
+    const candidate = result.prompt.options.findIndex(option => option.id === rianorn);
+    assert.ok(candidate >= 0);
+    const waiting = await search.request(null, 1);
+    assert.equal(waiting.prompt, null);
+    assert.ok(!waiting.presentation.some(cue => cue.motions?.some(motion => motion.id === rianorn && motion.to === 'hand')));
+    result = await search.request({type:'choose', values:reveal ? [candidate] : []});
+    const publicView = await search.request(null, 1);
+    const handMove = view => view.presentation.findLast(cue => cue.type === 'skill' && cue.id === lagras).motions.find(motion => motion.to === 'hand');
+    assert.equal(handMove(result).id, result.players[0].piles.hand[0].id);
+    const move = handMove(publicView);
+    assert.equal(move.id, reveal ? rianorn : undefined);
+    assert.equal(Boolean(move.reveal), reveal);
+    assert.equal(move.faceDown, !reveal);
+    assert.equal(move.index, undefined);
+    assert.equal(publicView.players[0].piles.hand, 1);
+  }
+
   const yuika='D-LBT03/014',gradeThree='DZ-BT01/010',gradeTwo='DZ-BT14/014',magnolia='DZ-SS22/272',komadret='DZ-SS22/289';
   const column=await fixture({field:{vanguard:gradeThree,backLeft:yuika},hand:entries(starter)},{field:{vanguard:gradeThree}});
   const initialPower=column.initial.players[0].piles.backLeft[0].attackPower;
@@ -205,6 +229,42 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
     [[criticalTrigger, cards.get(criticalTrigger).name, true]]);
   assert.equal((await publicCards.choose(0)).players[0].piles.order[0].down, false);
 
+  {
+    const hekko = 'DZ-BT14/046', gabelius = 'DZ-BT14/005';
+    const zones = ['hand','drop','soul'];
+    const resources = Object.fromEntries(zones.map(zone => [zone, entries(hekko,starter)]));
+    for (const zone of zones) {
+      const fight = await fixture({field:{vanguard:gabelius}, ...resources});
+      const skill = fight.initial.menu.skills.find(rule => rule.id === gabelius && rule.label.includes('ファントム'));
+      assert.ok(skill);
+      const pending = await fight.request({type:'ability', index:skill.index});
+      assert.equal(pending.prompt.groupByZone, true);
+      assert.deepEqual(pending.prompt.options.map(({id,zone}) => [id,zone]),
+        [[hekko,'hand'],[hekko,'soul'],[hekko,'drop']]);
+      assert.equal((await fight.request(null, 1)).prompt, null);
+      const finished = await fight.choose(pending.prompt.options.findIndex(option => option.zone === zone));
+      assert.equal(finished.players[0].piles.bind[0].id, hekko);
+      for (const source of zones) {
+        assert.deepEqual(finished.players[0].piles[source].map(card => card.id), source === zone ? [starter] : [hekko,starter]);
+      }
+    }
+
+    const bragdmire = 'DZ-BT13/011';
+    const fight = await fixture({field:{vanguard:bragdmire}, ...resources, drop:entries(hekko), energy:3});
+    const skill = fight.initial.menu.skills.find(rule => rule.id === bragdmire && rule.label.includes('ファントム'));
+    assert.ok(skill);
+    let result = await fight.request({type:'ability', index:skill.index});
+    for (const zone of ['drop','soul']) {
+      assert.equal(result.prompt.groupByZone, true);
+      assert.equal(result.prompt.optional, false);
+      result = await fight.choose(result.prompt.options.findIndex(option => option.zone === zone));
+    }
+    assert.equal(result.prompt.skipLabel, 'ここまでで確定');
+    result = await fight.request({type:'choose', values:[]});
+    assert.deepEqual(result.players[0].piles.bind.map(card => card.id), [hekko,hekko]);
+    assert.deepEqual(result.players[0].piles.hand.map(card => card.id), [hekko,starter]);
+  }
+
   const damageFight = await fixture({damage:entries(starter, light, starter), remainingMain:entries(criticalTrigger, criticalTrigger)});
   const damageSkill = damageFight.initial.menu.skills.find(rule => rule.id === light && rule.slot === 'damage:1');
   assert.ok(damageSkill);
@@ -239,7 +299,9 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
   const hidden = await fixture({field:{vanguard:nexus}, soul:entries('DZ-BT02/004'),
     bind:[{cardId:fusionUnit, count:1, faceDown:true}]});
   assert.equal(hidden.initial.players[0].piles.bind[0].id, fusionUnit);
-  assert.equal((await hidden.request(null, 1)).players[0].piles.bind[0].id, undefined);
+  const opponentBind = (await hidden.request(null, 1)).players[0].piles.bind[0];
+  assert.equal(opponentBind.id, fusionUnit);
+  assert.equal(opponentBind.down, true);
   const skill = hidden.initial.menu.skills.find(rule => rule.id === nexus);
   const reveal = await hidden.request({type:'ability', index:skill.index});
   assert.match(reveal.prompt.title, /裏向きのバインド/);
@@ -309,6 +371,27 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
   assert.equal(divineChoice.players[0].piles.frontRight[0].id, secondPhantom);
 
   const inbaldio = 'DZ-BT04/008';
+  const nebula = 'DZ-BT04/029', sentinel = 'D-BT06/050';
+  const guardBatch = await fixture({}, {field:{vanguard:inbaldio}, gauge:entries(starter,starter,starter,starter),
+    hand:entries(nebula,sentinel,starter,starter,light,fusionUnit)});
+  await guardBatch.request({type:'advance'});
+  await guardBatch.request({type:'attack', from:'vanguard', to:'vanguard'});
+  const guardSelection = await guardBatch.request(null, 1);
+  assert.equal(guardSelection.prompt.multiple, true);
+  assert.equal(guardSelection.prompt.options.find(option=>option.id===nebula).shield, 20000);
+  assert.equal(guardSelection.players[1].piles.guardian.length, 0);
+  let guardsPlaced = await guardBatch.request({type:'choose',values:[0,1,2,3]},1);
+  assert.deepEqual(guardsPlaced.players[1].piles.guardian.map(card=>card.id), [nebula,sentinel,starter,starter]);
+  assert.ok(guardsPlaced.prompt);
+  assert.ok(!guardsPlaced.presentation.some(cue=>cue.type==='check'));
+  while (guardsPlaced.prompt) guardsPlaced = await guardBatch.request({type:'choose',values:[0]},1);
+  const placedCue = guardsPlaced.presentation.find(cue=>cue.type==='guardiansPlaced');
+  const sentinelCue = guardsPlaced.presentation.find(cue=>cue.type==='skill'&&cue.id===sentinel);
+  const guardCue = guardsPlaced.presentation.find(cue=>cue.type==='guard');
+  assert.ok(placedCue.seq < sentinelCue.seq && sentinelCue.seq < guardCue.seq);
+  assert.equal(guardCue.guarded.hitPrevented, true);
+  assert.ok(guardsPlaced.presentation.find(cue=>cue.type==='guardResult').blocked);
+
   const gauge = await fixture({field:{vanguard:inbaldio}, order:entries('DZ-BT14/T02'), drop:entries(light, starter),
     gauge:[...entries(starter), {cardId:fusionUnit, count:1, faceDown:true}]});
   assert.deepEqual(gauge.initial.players[0].piles.gauge.map(({id, down}) => [id, down]),
@@ -320,6 +403,7 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
   assert.ok(gaugeSkill);
   const chooseGauge = await gauge.request({type:'ability', index:gaugeSkill.index});
   assert.match(chooseGauge.prompt.title, /自己改修ゲージ/);
+  assert.equal(chooseGauge.prompt.skipLabel, '置かない');
   assert.equal(chooseGauge.prompt.options[0].id, light);
   const chooseCall = await gauge.choose(0);
   if (chooseCall.prompt) await gauge.request({type:'choose', values:[]});
@@ -330,6 +414,33 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
     assert.equal(motion?.id, light);
     assert.ok(!motion.faceDown);
   }
+
+  const skipGauge = await fixture({field:{vanguard:inbaldio}, drop:entries(light), gauge:entries(starter, starter)});
+  const skipGaugeSkill = skipGauge.initial.menu.skills.find(rule => rule.id === inbaldio);
+  const oneGaugeOption = await skipGauge.request({type:'ability', index:skipGaugeSkill.index});
+  assert.equal(oneGaugeOption.prompt.optional, true);
+  assert.equal(oneGaugeOption.prompt.skipLabel, '置かない');
+  assert.deepEqual(oneGaugeOption.prompt.options.map(option => option.id), [light]);
+  const callAfterSkip = await skipGauge.request({type:'choose', values:[]});
+  const pickCallCircle = await skipGauge.choose(0);
+  assert.match(callAfterSkip.prompt.title, /カードを選ぶ/);
+  const finishedWithoutGauge = await skipGauge.choose(0);
+  assert.equal(finishedWithoutGauge.players[0].piles[pickCallCircle.prompt.options[0].slot][0].id, starter);
+  assert.equal(finishedWithoutGauge.players[0].piles.gauge.length, 2);
+  assert.equal(finishedWithoutGauge.players[0].piles.drop.at(-1).id, light);
+
+  const damageGauge = await fixture({field:{vanguard:inbaldio}, remainingMain:entries(starter, starter, starter, starter)},
+    {order:entries('DZ-BT14/T02'), drop:entries(light)});
+  await damageGauge.request({type:'advance'});
+  const attackWaiting = await damageGauge.request({type:'attack', from:'vanguard', to:'vanguard'});
+  assert.equal(attackWaiting.prompt, null);
+  const damageGaugePrompt = await damageGauge.request(null, 1);
+  assert.equal(damageGaugePrompt.prompt?.skipLabel, '置かない', JSON.stringify({stage:attackWaiting.stage, note:attackWaiting.note, cues:attackWaiting.presentation.map(cue => cue.type)}));
+  assert.deepEqual(damageGaugePrompt.prompt.options.map(option => option.id), [light]);
+  const damageGaugeSkipped = await damageGauge.request({type:'choose', values:[]}, 1);
+  assert.equal(damageGaugeSkipped.players[1].piles.damage.length, 2);
+  assert.equal(damageGaugeSkipped.players[1].piles.gauge.length, 0);
+  assert.equal(damageGaugeSkipped.players[1].piles.drop[0].id, light);
 
   const trickstar = 'D-SD01/009', erger = 'D-BT02/002', expecta = 'D-BT03/001';
   const dressFight = await fixture({field:{vanguard:inbaldio,frontLeft:trickstar}, hand:entries(erger,expecta),

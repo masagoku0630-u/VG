@@ -108,7 +108,7 @@ function view(room, seatIndex) {
         piles:Object.fromEntries(Object.entries(current.piles).map(([zone, pile]) => {
           if (zone === 'deck' || (zone === 'hand' && index !== seatIndex)) return [zone, Array.isArray(pile) ? pile.length : pile];
           // 先攻決定・引き直し中はファーストヴァンガードを公開しない。
-          const publicFace = zone === 'damage' || zone === 'order' || (room.turnNumber > 0 && circles.includes(zone));
+          const publicFace = ['damage', 'order', 'bind'].includes(zone) || (room.turnNumber > 0 && circles.includes(zone));
           return [zone, pile.map(card => (index !== seatIndex && card.down && !publicFace)
             ? {key:card.key, down:true, rest:card.rest} : card)];
         }))
