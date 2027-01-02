@@ -100,7 +100,7 @@ function view(room, seatIndex) {
     players:room.seats.map(({name, piles, ready, energy}, index) => {
       const current = board?.players[index] || {piles, energy};
       return {
-        name, ready, energy:current.energy,
+        name, ready, energy:current.energy, generator:current.generator,
         starterId:room.turnNumber > 0 ? piles?.vanguard?.[0]?.id : undefined,
         markers:current.markers, infiniteMarkers:current.infiniteMarkers, gifts:current.gifts,
         ryujuMarkers:current.ryujuMarkers, ryujuMarkerArt:current.ryujuMarkerArt,

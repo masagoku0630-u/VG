@@ -401,8 +401,12 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
     [[starter, false], [undefined, true]]);
   const gaugeSkill = gauge.initial.menu.skills.find(rule => rule.id === inbaldio);
   assert.ok(gaugeSkill);
+  assert.equal(gaugeSkill.event,'main');
   const chooseGauge = await gauge.request({type:'ability', index:gaugeSkill.index});
   assert.match(chooseGauge.prompt.title, /自己改修ゲージ/);
+  assert.equal(chooseGauge.prompt.source.id, inbaldio);
+  assert.match(chooseGauge.prompt.source.text, /ゲージ/);
+  assert.equal((await gauge.request(null, 1)).prompt, null);
   assert.equal(chooseGauge.prompt.skipLabel, '置かない');
   assert.equal(chooseGauge.prompt.options[0].id, light);
   const chooseCall = await gauge.choose(0);
@@ -424,10 +428,22 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
   const callAfterSkip = await skipGauge.request({type:'choose', values:[]});
   const pickCallCircle = await skipGauge.choose(0);
   assert.match(callAfterSkip.prompt.title, /カードを選ぶ/);
+  assert.equal(callAfterSkip.prompt.source.id, inbaldio);
+  assert.equal(pickCallCircle.prompt.source.id, inbaldio);
   const finishedWithoutGauge = await skipGauge.choose(0);
   assert.equal(finishedWithoutGauge.players[0].piles[pickCallCircle.prompt.options[0].slot][0].id, starter);
+  assert.ok(!finishedWithoutGauge.menu.skills.some(rule=>rule.id===inbaldio && rule.event==='main'));
   assert.equal(finishedWithoutGauge.players[0].piles.gauge.length, 2);
   assert.equal(finishedWithoutGauge.players[0].piles.drop.at(-1).id, light);
+
+  const causalityOrder = 'DZ-BT05/051';
+  const causality = await fixture({field:{vanguard:'DZ-BT05/005'}, hand:entries(causalityOrder)});
+  const optionalCharge = await causality.request({type:'order', zone:'hand', index:0});
+  assert.equal(optionalCharge.prompt.title, '追加処理：ソウルチャージ（1）');
+  assert.equal(optionalCharge.prompt.source.id, causalityOrder);
+  assert.match(optionalCharge.prompt.source.text, /時刻印ゲージ/);
+  const settledOrder = await causality.choose(0);
+  assert.ok(settledOrder.presentation.some(cue => cue.type === 'skill' && cue.id === causalityOrder));
 
   const damageGauge = await fixture({field:{vanguard:inbaldio}, remainingMain:entries(starter, starter, starter, starter)},
     {order:entries('DZ-BT14/T02'), drop:entries(light)});
@@ -514,9 +530,10 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
   assert.ok(beforeStride.players[0].piles.g.every(card=>card.down&&!card.id));
   const strideCost=await stride.choose(1);
   assert.match(strideCost.prompt.title,/超越のコスト/);
-  const additionalCost=await stride.choose(strideCost.prompt.options.findIndex(option=>option.id===padmini));
-  assert.equal(additionalCost.prompt.optional,true);
-  await stride.request({type:'choose',values:[]});
+  assert.deepEqual(strideCost.prompt.strideCost,{minimum:3,maxCards:2});
+  const strideGradeIndex = strideCost.prompt.options.findIndex(option=>option.id===padmini);
+  assert.equal(strideCost.prompt.options[strideGradeIndex].strideGrade,3);
+  await stride.choose(strideGradeIndex);
   const duringStride=(await stride.request(null,1)).players[0];
   assert.deepEqual(duringStride.heart,{id:ahsha});
   assert.equal(duringStride.piles.vanguard[0].id,arborea);
@@ -529,6 +546,18 @@ test('オンラインの能力、コール先とゲージを同期し、裏向�
   assert.equal(returned.heart,null);
   assert.equal(returned.piles.vanguard[0].id,ahsha);
   assert.deepEqual(returned.piles.g.map(card=>[card.down,card.id]),[[true,undefined],[true,undefined],[false,arborea]]);
+
+  const grade1='DZ-SS21/003',grade2='DZ-SS21/002';
+  const multipleStride=await fixture({field:{vanguard:ahsha},hand:entries(grade1,grade2,grade1),
+    gDeck:entries(arborea),ahshaCrest:crest,generator:entries('DZ-SD01/005')},{field:{vanguard:inbaldio}});
+  const cost=await multipleStride.choose(0);
+  const options=cost.prompt.options;
+  assert.deepEqual(options.map(option=>option.strideGrade),[1,2,1]);
+  await assert.rejects(multipleStride.choose(0),/グレードや枚数/);
+  const paid=await multipleStride.request({type:'choose',values:[0,1,2]});
+  assert.equal(paid.players[0].piles.vanguard[0].id,arborea);
+  assert.equal(paid.players[0].generator,'DZ-SD01/005');
+  assert.equal(paid.players[0].piles.drop.filter(card=>card.id===grade1 || card.id===grade2).length,3);
 
   for (const [vanguard, resources, target] of [
     ['DZ-BT13/008', {hand:entries(light), drop:entries(fusionUnit)}, fusionUnit],

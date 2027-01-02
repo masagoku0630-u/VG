@@ -29,7 +29,8 @@ const FreeFightArena = (() => {
     const down = zone => new Set((piles[zone] || []).flatMap((card, index) => card.down ? [index] : []));
     return {
       ...zones, field, power, critical, rested, locked, friends, energy,prison:player.prison||[],arms:player.arms||{},scout:player.scout||[],
-      generator:piles.crest?.[0]?.id, rideDeck:cardIds(piles.ride), gDeck:cardIds(piles.g), damageDown:down('damage'), bindDown:down('bind'),
+      generator:player.generator || piles.crest?.[0]?.id, crest:piles.crest?.[0]?.id,
+      rideDeck:cardIds(piles.ride), gDeck:cardIds(piles.g), damageDown:down('damage'), bindDown:down('bind'),
       gFaceUp:new Set((piles.g||[]).flatMap((card,index)=>card.down?[]:[index])),heart:player.heart,ahshaCrest:player.ahshaCrest,
       rideDeckFaceUp:new Set((piles.ride||[]).flatMap((card,index)=>card.down?[]:[index])),
       gaugeDown:down('gauge'),
@@ -105,7 +106,7 @@ const FreeFightArena = (() => {
       get canAct() { return !failed && current?.stage === 'playing' && !!current.menu; },
       rides:() => (current?.menu?.cards || []).filter(item => item.type === 'ride'),
       abilities:slot => (current?.menu?.skills || []).filter(rule => slot === undefined || rule.slot === slot)
-        .map(rule => ({...rule, title:rule.label, onlineIndex:rule.index, event:'main'})),
+        .map(rule => ({...rule, title:rule.label, onlineIndex:rule.index, event:rule.event || 'main'})),
       async load() {
         const initial = await request(code, {auth:token, signal:AbortSignal.timeout(8000)});
         if (!initial.abilities) throw Error('このルームは現在の盤面に対応していません。ルームを作り直してください。');

@@ -36,6 +36,17 @@ dialog.skill-activation[open]{display:grid;grid-template-columns:clamp(84px,25vw
 .skill-activation h2{margin:0;padding:0;font-size:clamp(16px,2vw,24px);line-height:1.3}
 .skill-activation .skill-timing{font-size:clamp(11px,1.2vw,14px);color:#e0e9f3}
 .skill-activation .skill-effect{flex:1;min-height:0;margin:4px 0 0;padding:10px 12px;overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;border:1px solid #ffffff40;border-radius:5px;background:#08131aa8;font-size:clamp(12px,1.55vw,17px);line-height:1.65;color:#fff}
+.ability-source{display:flex;align-items:flex-start;gap:9px;padding:8px 10px;border:1px solid #7395b1;border-radius:7px;background:#132536;color:#fff;text-align:left;overflow-wrap:anywhere}
+.ability-source img{flex:none;width:auto;height:clamp(40px,10dvh,76px);margin:0;object-fit:contain}
+.ability-source small,.ability-source strong,.ability-source-step{display:block}
+.ability-source small{color:#b3d7f5;font-size:.8em}
+.ability-source strong{color:#fff}
+.ability-source-step{margin-top:3px;color:#ffe69c;font-weight:700}
+.ability-source p{margin:.25em 0 0;max-height:5.4em;overflow:auto;color:#e3ecf6;font-size:.87em;line-height:1.35;white-space:pre-line}
+#detail .ability-source{max-width:520px;margin:0 auto 12px;font-size:clamp(12px,2.6vmin,16px)}
+#detail.card-dialog:has(#detail-text:not([hidden])) #detail-image{height:min(60dvh,440px)}
+.ability-resolution{position:fixed;z-index:20;bottom:24dvh;left:10px;width:clamp(155px,21vw,310px);box-sizing:border-box;box-shadow:0 3px 12px #0008;pointer-events:none;font-size:clamp(11px,2vmin,15px)}
+.ability-resolution p{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
 .skill-source-active{outline:3px solid #ffe99a;outline-offset:2px;filter:brightness(1.28) drop-shadow(0 0 8px #ffdc72)!important}
 .skill-source-active.phantom-source-active{outline-color:#ff5268;filter:brightness(1.28) drop-shadow(0 0 10px #ff354f)!important}
 .phase{top:8px;left:16px;transform:none;filter:none;border:0}.phase h1{font-size:24px;display:inline-block;margin-right:12px}.phase small{display:block;font-size:9px}.phase span{font-size:10px}
@@ -187,10 +198,29 @@ body:has(.arena[data-blangdmire-source]) .energy-spark {display:none}
 #detail .card-options .card-option:only-child{width:min(70vw,310px)}
 #detail .card-options .card-option:only-child img{height:min(62dvh,450px)}
 #detail .card-option-context{justify-self:center;padding:2px 6px;border-radius:3px;color:#fff;background:#141517de}
+#detail .card-option[aria-pressed="true"]{outline:3px solid #ffe177;outline-offset:2px}
+.stride-cost-meter{margin:0 auto 12px;font-size:clamp(14px,3vmin,20px);line-height:1.4}
+.stride-cost-meter p{margin:.25em 0 0;color:#ffbc79;font-size:.85em}
+#detail button:disabled{opacity:.55;cursor:default}
 #detail .card-options .rested-card-option img{rotate:90deg;scale:.8}
 #detail:is(.card-dialog,.card-gallery-dialog) button:not(#detail-card-action,.card-option,#close){background:#151719d6;border:1px solid #ffffff69;border-radius:5px;color:white}
 #detail.card-dialog #detail-text:not([hidden]){max-width:480px;margin:8px auto;background:#151719e8;border-radius:6px;padding:12px;text-align:left}
 #detail.card-dialog #detail-card-action:focus-visible,#detail .card-option:focus-visible{outline:3px solid white;outline-offset:4px}
+.ability-board-toggle{padding:.45rem .75rem;border:1px solid #80c7e4;border-radius:5px;background:#132536;color:#e8f9ff;font-size:clamp(11px,2vmin,15px)}
+#detail .ability-board-toggle{margin-bottom:8px}
+dialog.skill-activation .ability-board-toggle{position:absolute;top:5px;right:50px}
+#detail.can-preview-board::backdrop,.skill-activation.can-preview-board::backdrop{background:#0009}
+#detail.viewing-board,dialog.skill-activation[open].viewing-board{position:fixed;inset:auto 10px 10px auto;margin:0;width:max-content;padding:5px;display:block;overflow:visible;border:0;background:transparent;box-shadow:none;animation:none}
+#detail.viewing-board::backdrop,.skill-activation.viewing-board::backdrop{background:transparent}
+.viewing-board > :not(.ability-board-toggle){display:none!important}
+#detail.viewing-board .ability-board-toggle{margin:0}
+.skill-activation.viewing-board .ability-board-toggle{position:static}
+.main-ability-ready > img,button.main-ability-ready:not(:has(> img)){outline:2px solid #99ffe2;outline-offset:1px;box-shadow:0 0 8px 2px #30e3c2b3,0 0 16px 4px #26b69b75}
+@media(prefers-reduced-motion:no-preference){
+  body:not(:has(.arena[data-blangdmire-source])) :is(.main-ability-ready > img,button.main-ability-ready:not(:has(> img))){animation:main-ability-aura 1.8s ease-in-out infinite alternate}
+}
+@keyframes main-ability-aura{to{box-shadow:0 0 11px 3px #55ffdfd9,0 0 22px 6px #2ad9b37d}}
+body:has(.arena[data-blangdmire-source]) :is(.main-ability-ready > img,button.main-ability-ready:not(:has(> img))){outline-color:#147c6b;box-shadow:none}
 #field .unit.rested :is(.unit-face,.unit-under){transform:rotate(90deg)}
 .board-pile{position:absolute;transform:translate(-50%,-50%) rotate(var(--facing));background:none;border:0;padding:0;cursor:pointer;color:white}
 .board-pile.damage{--damage-pile-width:calc(11.3 * var(--mat-width-scale));width:calc(var(--damage-pile-width) * 1%);height:25%}
@@ -226,27 +256,22 @@ button.board-pile.hidden-pile{cursor:pointer}
 @keyframes guard-break{to{translate:var(--break) 20%;opacity:0}}
 @media(prefers-reduced-motion:reduce){.guardian-play *{animation-duration:.01ms!important}}
 
-/* ジェネレーターの中心位置。画面左上が0%。xを増やすと右、yを増やすと下へ。 */
 .arena {
   --battle-field-width:min(98vw,calc((100dvh - 150px) * 1360 / 962));
-  --player-generator-x: 10%;
-  --player-generator-y: 59%;
-  --opponent-generator-x: 90%;
-  --opponent-generator-y: 41%;
 }
-.energy-generator {
-  position:absolute; width:calc(var(--battle-field-width) * 962 / 1360 * 0.1585); height:calc(var(--battle-field-width) * 0.0768);
-  padding:0; border:0; background:transparent; cursor:pointer;
-  transform:translate(-50%,-50%);
+.crest-lane {
+  --crest-width:calc(var(--battle-field-width) * .0768);
+  --crest-height:calc(var(--battle-field-width) * 962 / 1360 * .1585);
+  position:absolute;right:clamp(6px,1.35vw,24px);top:60%;transform:translateY(-50%);
+  z-index:3;display:grid;grid-template-columns:var(--crest-width) var(--crest-height);
+  align-items:center;gap:clamp(4px,.65vw,11px);min-height:var(--crest-height);pointer-events:none;
 }
-.generator-player {left:var(--player-generator-x);top:var(--player-generator-y)}
-.generator-opponent {left:var(--opponent-generator-x);top:var(--opponent-generator-y)}
-.energy-generator img {display:block;width:100%;height:100%;object-fit:contain}
-.generator-opponent img {transform:rotate(180deg)}
-@media (orientation:portrait) {
-  .generator-player {top:calc(50% + min(49vw * 962 / 1360, (100dvh - 150px) / 2) + 5vw + var(--player-generator-y) - 59%)}
-  .generator-opponent {top:calc(50% - min(49vw * 962 / 1360, (100dvh - 150px) / 2) - 5vw + var(--opponent-generator-y) - 41%)}
-}
+.crest-lane[data-side="opponent"]{top:40%}
+.crest-lane :is(.energy-generator,.fighter-crest){position:relative;grid-row:1;padding:0;border:0;background:transparent;pointer-events:auto}
+.fighter-crest{grid-column:1;width:var(--crest-width);height:var(--crest-height)}
+.energy-generator{grid-column:2;width:var(--crest-height);height:var(--crest-width)}
+.crest-lane img{display:block;width:100%;height:100%;object-fit:contain}
+.crest-lane[data-side="opponent"] img{transform:rotate(180deg)}
 
 @media(max-height:500px) and (orientation:landscape){.arena{--battle-field-width:min(70vw,calc((100dvh - 50px) * 1360 / 962))}}
 
@@ -274,11 +299,12 @@ button.board-pile.hidden-pile{cursor:pointer}
 .order-card.rested{transform:translate(-50%,-50%) rotate(90deg)}
 .order-pile .order-card img{display:block;position:static;width:100%;height:100%;object-fit:contain;transform:none}
 .board-pile.moon-order-stack{width:calc(6.6% * var(--mat-width-scale));height:13.8%}
-.board-pile.g-zone{width:var(--field-card-width);height:15%}
+.board-pile.g-zone{width:var(--field-card-width);height:var(--field-card-height)}
 .board-pile.g-zone img{top:50%;width:100%;height:100%}
+.board-pile.g-zone span{white-space:nowrap}
 .board-pile:is(.magic-order-pile,.gauge-order-card,.resting-order-card,.g-zone-orders,.gauge){width:var(--field-card-width);height:var(--field-card-height)}
 .board-pile:is(.magic-order-pile,.gauge-order-card,.resting-order-card,.moon-order-stack,.g-zone-orders) .order-card,.board-pile.gauge > img{width:100%;height:100%}
-.magic-order-pile, .generator-by-magic {
+.magic-order-pile {
   /* 盤面の横に収まる間隔とし、横向きのカードにも余白を残す。 */
   --magic-order-gap: min(calc(12% * var(--mat-width-scale,1)), calc((50vw - 41.35% - .5rem) / (var(--magic-order-lanes) - 1)));
   --magic-order-offset: calc(var(--magic-order-gap) * var(--magic-order-lane));
@@ -287,17 +313,6 @@ button.board-pile.hidden-pile{cursor:pointer}
 .magic-order-pile[data-side="opponent"] {left:calc(var(--mat-order-right,85.85%) + var(--magic-order-offset));top:41.2%;}
 .magic-barrier-pile[data-side="player"] {top:75.3%;}
 .magic-barrier-pile[data-side="opponent"] {top:24.7%;}
-
-#field .generator-by-magic {
-  --magic-order-lane:1;
-  --magic-order-lanes:3;
-  width:min(11.2%, calc(var(--magic-order-gap) * .9));
-  height:auto;
-  aspect-ratio:1.46;
-  z-index:1;
-}
-#field .generator-by-magic.generator-player {left:calc(var(--mat-order-left,14.15%) - var(--magic-order-offset));top:75.3%;}
-#field .generator-by-magic.generator-opponent {left:calc(var(--mat-order-right,85.85%) + var(--magic-order-offset));top:24.7%;}
 
 #phase-banner{position:absolute;z-index:12;inset:39% 0 auto;text-align:center;pointer-events:none;padding:1em;background:linear-gradient(90deg,transparent,#fff2ddec 30% 70%,transparent);border-block:3px solid #fd5185;color:#161420;animation:phase-in .3s ease-out}
 #phase-banner small,#phase-banner strong{display:block;font-weight:900;font-style:italic}#phase-banner small{color:#ab174c}#phase-banner strong{font-size:clamp(24px,5vw,72px)}
@@ -477,9 +492,13 @@ dialog.ability-target-picker::backdrop {background:rgba(0,0,0,.24);}
 dialog.card-target-picker::backdrop {background:transparent;}
 .ability-target-picker > div {position:absolute;z-index:1;bottom:1%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:.5em;background:#142119;padding:.5em;border-radius:.4em;}
 .ability-target-picker > .call-preview{gap:.7rem;max-width:94vw;padding:.55rem .7rem;border:1px solid #86be9d;box-shadow:0 4px 16px #0009}
-.call-preview img{flex:none;height:clamp(65px,16dvh,112px);width:auto;margin:0;object-fit:contain;pointer-events:none}
-.call-preview section{font-size:clamp(.75rem,2vmin,1rem)}
-.call-preview strong{display:block;margin-bottom:.25em;color:#ffecad;font-size:1.12em}
+.ability-target-picker > .ability-guide{width:max-content;max-width:94vw;box-sizing:border-box;font-size:clamp(11px,2.25vmin,15px)}
+.ability-guide > button{flex:none}
+.ability-guide .ability-source{max-width:min(460px,60vw)}
+.ability-guide .ability-source p{max-height:2.7em}
+.call-card-preview{display:flex;align-items:center;gap:.55rem;font-size:clamp(.75rem,2vmin,1rem)}
+.call-card-preview img{flex:none;height:clamp(45px,12dvh,88px);width:auto;margin:0;object-fit:contain;pointer-events:none}
+.call-card-preview strong{display:block;color:#ffecad}
 .ability-target-picker .ability-target-hit {position:fixed;margin:0;padding:0;background:transparent;border:3px solid #ffe366;border-radius:.35em;box-shadow:0 0 12px #ffc545;cursor:pointer;}
 .ability-target-picker .ability-target-hit:focus-visible,.ability-target-picker .ability-target-hit:hover {outline:3px solid white;}
 .card-target-picker > div {background:#171717;}
@@ -748,10 +767,11 @@ dialog.card-target-picker::backdrop {background:transparent;}
 @media (orientation:portrait){
   .arena{display:grid;grid-template-columns:minmax(0,1fr) minmax(92px,30%);grid-template-rows:auto auto auto auto auto auto auto;align-content:start;gap:5px;padding:5px;min-height:100dvh;height:auto;overflow:visible;--battle-field-width:calc(100vw - 10px)}
   .arena[hidden]{display:none}
-  .arena > :is(.fight-status,.opponent.hud,.player.hud,#enemy-hand,#field,#hand,.fight-sidebar,.notice,.hand-decision,.energy-generator){position:relative;inset:auto;transform:none;margin:0;align-self:center;min-width:0}
+  .arena > :is(.fight-status,.opponent.hud,.player.hud,#enemy-hand,#field,#hand,.fight-sidebar,.notice,.hand-decision,.crest-lane){position:relative;inset:auto;transform:none;margin:0;align-self:center;min-width:0}
   .arena .fight-status{grid-area:1/1;width:100%}.arena .opponent.hud{grid-area:1/2;max-width:100%;overflow-wrap:anywhere}
   .arena #enemy-hand{grid-area:2/1/3/3;justify-self:center}.arena #field{grid-area:3/1/4/3;width:100%}
-  .arena .generator-opponent{grid-area:2/1;justify-self:start}.arena .generator-player{grid-area:4/1;justify-self:start}
+  .arena .crest-lane[data-side="opponent"]{grid-area:2/1;inset:auto;justify-self:start}
+  .arena .crest-lane[data-side="player"]{grid-area:4/1;justify-self:start}
   .arena .player.hud{grid-area:4/1;justify-self:end;max-width:72%}
   .arena #hand{grid-area:5/1;width:100%;height:70px;justify-self:center}
   .arena .fight-sidebar{grid-area:4/2/8/3;width:100%;max-height:none}
@@ -799,13 +819,6 @@ dialog.card-target-picker::backdrop {background:transparent;}
 .energy-orbs{inset:auto 8% calc(100% + 38px);gap:5px}
 .energy-orb{background:radial-gradient(circle at 35% 30%,#fff 0 12%,var(--energy-light) 25%,var(--energy-main) 55%,var(--energy-dark) 85%);box-shadow:0 0 5px #fff,0 0 10px var(--energy-glow);border-color:var(--energy-light)}
 .energy-count{bottom:calc(100% + 2px);font-size:clamp(10px,.85vw,15px);border-color:var(--energy-main);color:var(--energy-light)}
-/* 結界の端より外側にエネルギー表示を出し、狭い画面でもカードに重ねない。 */
-#field .generator-by-magic .energy-orbs {grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;}
-#field .generator-by-magic .energy-orb {width:min(100%,clamp(5px,1vw,18px));}
-#field .generator-by-magic.generator-player .energy-count {top:calc(123% + 2px);bottom:auto;left:auto;right:0;transform:none;}
-#field .generator-by-magic.generator-player .energy-orbs {top:calc(123% + 25px);bottom:auto;}
-#field .generator-by-magic.generator-opponent .energy-count {bottom:calc(123% + 2px);left:0;transform:none;}
-#field .generator-by-magic.generator-opponent .energy-orbs {bottom:calc(123% + 25px);}
 .energy-spark{position:fixed;z-index:10000;width:6px;height:6px;border-radius:50%;background:#bfffff;box-shadow:0 0 8px #20dfff;pointer-events:none}
 .energy-spark.opponent{background:#ffd1d6;box-shadow:0 0 8px #ff2845}
 
@@ -890,8 +903,8 @@ dialog.card-target-picker::backdrop {background:transparent;}
   .hand-decision { inset: auto 0 5px; width: max-content; max-width: min(54vw, 100%); padding: 4px 6px; gap: 4px; font-size: 11px; }
   .hand-decision button { min-height: 30px; }
 
-  .generator-player { left: calc(50% - var(--battle-field-width) / 2 - 18px); top: 36%; }
-  .generator-opponent { left: calc(50% + var(--battle-field-width) / 2 + 18px); top: 35%; }
+  .crest-lane { top: 51%; }
+  .crest-lane[data-side="opponent"] { top: 30%; }
   .energy-orbs { inset: auto 0 calc(100% + 17px); gap: 2px; }
   .energy-orb { width: 5px; }
   .energy-count { padding: 1px 3px; font-size: 9px; }

@@ -108,14 +108,14 @@ const AbilityBlocks = (() => {
     return entries;
   }
 
-  async function loadPublished() {
-    const response = await fetch(filename, { cache: 'no-cache' });
+  async function loadPublished(url) {
+    const response = await fetch(url, { cache: 'no-cache' });
     if (!response.ok) throw Error('公開済みの能力ブロックを読み込めません。');
     published = validate(await response.json());
   }
 
-  async function load() {
-    const results = await Promise.allSettled([loadPublished(), refreshLocal()]);
+  async function load(url = filename) {
+    const results = await Promise.allSettled([loadPublished(url), refreshLocal()]);
     const failure = results.find(result => result.status === 'rejected');
     if (failure) throw failure.reason;
   }
@@ -167,6 +167,32 @@ const AbilityBlocks = (() => {
     return changed;
   }
 
+  async function approveAIExecution(text, execution, expected) {
+    let saved = false;
+    await writeLocal(async () => {
+      await migrateLocal();
+      await draftStorage(store => {
+        const request = store.get(text);
+        request.onsuccess = () => {
+          const draft = request.result;
+          if (draft?.deleted) return;
+          const current = draft || published.find(row => row.text === text);
+          if (current?.ai && current.execution === execution) {
+            saved = true;
+            return;
+          }
+          if (JSON.stringify(current) !== JSON.stringify(expected)) return;
+          const [next] = validate([{...current, text, notes:current?.notes || execution, execution, ai:true}]);
+          store.put(next);
+          saved = true;
+        };
+        return request;
+      }, true);
+      drafts = validate(await draftStorage(store => store.getAll()), true);
+    });
+    return saved;
+  }
+
   async function publish() {
     await refreshLocal();
     const changes = drafts;
@@ -205,7 +231,7 @@ const AbilityBlocks = (() => {
     }).sort((a, b) => b.score - a.score).slice(0, 3).map(({ row }) => row);
   }
 
-  return { split, load, refreshLocal, snapshot, update, updateIfCurrent, validate, publish, similar };
+  return { split, load, refreshLocal, snapshot, update, updateIfCurrent, approveAIExecution, validate, publish, similar };
 })();
 
 if (typeof module !== 'undefined') module.exports = AbilityBlocks;

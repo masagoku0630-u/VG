@@ -2538,7 +2538,14 @@ const MissionTextRuntime = (() => {
         if (s.op === 'ifMoved') { if (moved && !await steps(s.steps)) return false; continue; }
         if(s.op==='optionalSteps'){
           if(!canPay(s.steps))continue;
-          const yes=await pick('追加の処理を行う',[{label:'行う',action:true},{label:'行わない',action:false}],true);
+          const step = s.steps.length === 1 ? s.steps[0] : null;
+          const description = step && ({
+            draw:step.count+'枚引く', mill:'山札を上から'+step.count+'枚捨てる',
+            sc:'ソウルチャージ（'+step.count+'）', cc:'カウンターチャージ（'+step.count+'）',
+            ec:'エネルギーチャージ（'+step.count+'）'
+          })[step.op];
+          const yes=await pick(description ? '追加処理：'+description : '追加の処理を行う',
+            [{label:'行う',action:true},{label:'行わない',action:false}],true);
           if(yes?.action&&!await steps(s.steps))return false;continue;
         }
         if(s.op==='revealRideGate'){
@@ -2656,18 +2663,23 @@ const MissionTextRuntime = (() => {
         }
         if(s.op==='imprison'){if(!await capture(s))return false;continue;}
         if(s.op==='stride'){
-          const pool=zoneOptions('hand',id=>!s.named||name(id).includes(normalizedName(s.named))&&Number(card(id).grade)===3);
-          const selected=[];
-          let total=0;
-          for(let i=0;i<pool.length;i++){
-            const chosen=await pick(s.named?'超越のコストで捨てるアーシャ':'超越のコストで捨てる手札（グレード合計 '+total+'）',
-              pool.filter(o=>!selected.includes(o)),!s.named&&total>=3);
-            if(!chosen)break;
-            selected.push(chosen);
-            total+=hasAbility(chosen.id,'strideGrade3')?3:Number(card(chosen.id).grade)||0;
-            if(s.named)break;
+          const pool=zoneOptions('hand',id=>!s.named||name(id).includes(normalizedName(s.named))&&Number(card(id).grade)===3)
+            .map(option=>({...option,strideGrade:hasAbility(option.id,'strideGrade3') ? 3 : Number(card(option.id).grade)||0}));
+          const strideCost={minimum:3,maxCards:s.named ? 1 : pool.length};
+          const title=s.named ? '超越のコストで捨てるアーシャ' : '超越のコストで捨てる手札';
+          const choice=await pick(title,pool,false,'超越しない',{strideCost});
+          if(!choice)return false;
+          const selected=Array.isArray(choice) ? choice : [choice];
+          const total=()=>selected.reduce((sum,item)=>sum+item.strideGrade,0);
+          // 1枚ずつ選ぶNPCでも、必要なグレードに達するまで続けて支払う。
+          if(!Array.isArray(choice)){
+            while(total()<strideCost.minimum && selected.length<strideCost.maxCards){
+              const next=await pick(title,pool.filter(item=>!selected.includes(item)));
+              if(!next)break;
+              selected.push(next);
+            }
           }
-          if(total<3)return false;
+          if(total()<strideCost.minimum || selected.length>strideCost.maxCards)return false;
           for(const choice of selected.sort((a,b)=>b.index-a.index)){
             moveCard('hand',choice,'drop');motions.at(-1).strideDiscard=true;
           }

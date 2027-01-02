@@ -120,7 +120,8 @@ export function createOnlineAbilities(engine, catalog) {
       });
       for (const slot of rearCircles) if (battle.rearMoveTarget(slot)) menu.cards.push({zone:slot, index:0, type:'swap'});
       menu.skills = mainOptions(battle).map(({rule, registered, slot}, index) => ({
-        index, id:rule?.id ?? registered.cardId, label:rule?.title ?? Registered.labels[registered.kind], slot:rule?.slot ?? slot
+        index, id:rule?.id ?? registered.cardId, label:rule?.title ?? Registered.labels[registered.kind],
+        slot:rule?.slot ?? slot, event:rule?.event ?? 'main'
       }));
     } else if (state.phase === 'battle') {
       const enemy = state[opposing(state.turn)];
@@ -156,7 +157,7 @@ export function createOnlineAbilities(engine, catalog) {
           friend:!who.locked.has(slot) && skills.isFriend(who, slot)
         })) : [];
       }
-      return {energy:who.energy, piles, markers:who.markers, infiniteMarkers:who.infiniteMarkers, gifts:who.gifts,prison:(who.prison||[]).map(({id})=>({id})),scout:who.scout,
+      return {energy:who.energy, generator:who.generatorActive ? who.generator : undefined, piles, markers:who.markers, infiniteMarkers:who.infiniteMarkers, gifts:who.gifts,prison:(who.prison||[]).map(({id})=>({id})),scout:who.scout,
         arms:Object.fromEntries(Object.entries(who.arms||{}).map(([side,{id}])=>[side,{id}])),heart:who.heart?{id:who.heart.id}:null,ahshaCrest:who.ahshaCrest,
         ryujuMarkers:[...(who.ryujuMarkers || [])], ryujuMarkerArt:who.ryujuMarkerArt,
         fusedUnits:who.fusedUnits, dressUnits:Object.fromEntries(Object.entries(who.dressUnits||{}).map(([slot,{type,cards}])=>[slot,{type,cards}]))};
@@ -225,14 +226,20 @@ export function createOnlineAbilities(engine, catalog) {
     }
     const choiceLabel = option => option.label && option.label !== option.slot ? option.label :
       circleNames[option.slot] || cardName(option.id);
+    const abilitySource = rule => {
+      const isOrder = rule.event === 'normalOrder' || rule.event === 'blitz';
+      const text = rule.effectText || rule.text || rule.program?.text || (isOrder && cards.get(rule.id)?.effect) || rule.title;
+      return {id:rule.id, text};
+    };
 
     async function choose(side, title, options, settings = {}) {
       const available = options.filter(option => !option.disabled);
-      const {multiple = false, optional = false, skipLabel, validate, guard, callId, groupByZone} = settings;
+      const {multiple = false, optional = false, skipLabel, validate, guard, callId, groupByZone, source, strideCost} = settings;
       if (!available.length) return multiple ? [] : null;
       const circles = !guard && available.every(option => !option.id && circleNames[option.slot] && option.zone !== 'field');
       if (available.length === 1 && !optional && !multiple && !(circles && strictChoices)) return available[0];
-      const prompt = {index:battleSides.indexOf(side), title, multiple, optional, skipLabel, guard, circles,
+      const prompt = {index:battleSides.indexOf(side), title, multiple, optional, skipLabel, guard, circles, source,
+        ...(strideCost && {strideCost}),
         ...(groupByZone && {groupByZone:true}),
         callId:circles ? callId : undefined,
         options:available.map(option => {
@@ -245,6 +252,7 @@ export function createOnlineAbilities(engine, catalog) {
             ...(publicFaceDown && {faceDown:true}),
             context:option.context,
             shield:option.shield,
+            ...(strideCost && {strideGrade:option.strideGrade}),
             zone:circles ? 'circle' : option.zone,
             ...(option.slot || option.zone === 'damage' ? {
               slot:option.slot, side:option.side || side, index:option.index
@@ -264,6 +272,10 @@ export function createOnlineAbilities(engine, catalog) {
         values.every(value => Number.isInteger(value) && value >= 0 && value < available.length),
       '選択肢を確認してください。');
       const selected = values.map(value => available[value]);
+      if (strideCost && selected.length) {
+        requireValid(selected.length <= strideCost.maxCards &&
+          selected.reduce((sum,option)=>sum+option.strideGrade,0) >= strideCost.minimum,'超越コストのグレードや枚数を確認してください。');
+      }
       requireValid(!validate || validate(selected), 'ガードの条件を満たすカードを選んでください。');
       return multiple ? selected : selected[0] ?? null;
     }
@@ -272,15 +284,21 @@ export function createOnlineAbilities(engine, catalog) {
       if (rule.event === 'normalOrder') observe(rule.side, 'order', rule.id);
       const resolved = await skills.run(rule, async (title, options, optional, finishLabel, context) => {
         const side = context?.chooserSide || rule.side;
+        const strideCost = context?.strideCost;
         const selected = await choose(side, title, options, {
-          optional:(!strictChoices || optional) && !options.every(option => option.required),
+          optional:!!strideCost || (!strictChoices || optional) && !options.every(option => option.required),
+          multiple:!!strideCost,
+          strideCost,
           skipLabel:finishLabel ?? (optional ? '選ばずに進む' : 'キャンセル'),
           groupByZone:context?.groupByZone,
+          source:side === rule.side ? abilitySource(context?.rule || rule) : undefined,
           callId:context?.callSource && context.callSource !== 'hand' ? context.callId : undefined
         });
         if (options.some(option => !option.disabled)) {
-          const visible = selected?.faceDown && selected.side !== side ? {...selected, inspectFaceDown:false} : selected;
-          observe(side, 'abilityCost', Learning.skillChoiceKey(context?.rule || rule, title, visible));
+          for (const choice of Array.isArray(selected) && selected.length ? selected : [strideCost ? null : selected]) {
+            const visible = choice?.faceDown && choice.side !== side ? {...choice, inspectFaceDown:false} : choice;
+            observe(side, 'abilityCost', Learning.skillChoiceKey(context?.rule || rule, title, visible));
+          }
         }
         return selected;
       });
@@ -289,7 +307,7 @@ export function createOnlineAbilities(engine, catalog) {
       state.skillMotions = [];
       if (resolved) {
         cue('skill', {side:rule.side, id:rule.id, slot:rule.slot, event:rule.event, title:rule.title,
-          text:rule.text || rule.program?.text, sourceZone:rule.sourceZone, sourceIndex:rule.sourceIndex, normalIndex:rule.normalIndex,
+          text:abilitySource(rule).text, sourceZone:rule.sourceZone, sourceIndex:rule.sourceIndex, normalIndex:rule.normalIndex,
           motions,
           divine:rule.divine || rule.program?.divine, phantom:rule.program?.phantom || rule.text?.startsWith('【ファントムスキル】')});
         syncBlangdmireField();
@@ -314,7 +332,7 @@ export function createOnlineAbilities(engine, catalog) {
       }, async rule => {
         if (rule.optional && event !== 'strideStep') {
           const used = await choose(rule.side, cardName(rule.id) + 'の能力を使いますか？',
-            [{id:rule.id, label:rule.title || '能力を使う'}], {optional:true, skipLabel:'使わない'});
+            [{id:rule.id, label:rule.title || '能力を使う'}], {optional:true, skipLabel:'使わない', source:abilitySource(rule)});
           observe(rule.side, 'ability', Learning.abilityKey(rule, !!used));
           if (!used) return false;
         }
@@ -331,6 +349,7 @@ export function createOnlineAbilities(engine, catalog) {
 
     async function registeredAbility(rule, entered, sourceSlot, used = []) {
       const side = state.turn, who = state[side];
+      const source = {id:rule.cardId, text:Registered.labels[rule.kind]};
       const available = Registered.options(state, cards, rule, entered, skills)
         .filter(option => !sourceSlot || option.source === sourceSlot);
       const movement = Registered.movement(rule.kind);
@@ -341,7 +360,7 @@ export function createOnlineAbilities(engine, catalog) {
         }),
         label:option.skip ? '0枚を選ぶ' : cardName(option.id) +
           (option.slot ? ' → ' + circleNames[option.slot] : '')
-      })), {optional:true, skipLabel:'使わない'});
+      })), {optional:true, skipLabel:'使わない', source});
       if (!choice) {
         if (available.length) observe(side, 'ability', rule.id + '|decline');
         return;
@@ -351,7 +370,7 @@ export function createOnlineAbilities(engine, catalog) {
         return;
       }
       const cost = rule.cb ? await choose(side, '裏向きにするダメージを選択', who.damage.flatMap((id, index) =>
-        who.damageDown.has(index) ? [] : [{id, index}])) : undefined;
+        who.damageDown.has(index) ? [] : [{id, index}]), {source}) : undefined;
       const rideFrom = who.field.vanguard;
       const replaced = who.field[choice.slot];
       const dropIndex = who.drop.length;
@@ -390,7 +409,8 @@ export function createOnlineAbilities(engine, catalog) {
     }
 
     const trigger = async (card, purpose, slots, side) =>
-      (await choose(side, card.name + ' ・ ' + purpose, slots.map(slot => ({slot, side, zone:'field', id:state[side].field[slot]}))))?.slot;
+      (await choose(side, purpose + 'を適用するユニットを選択',
+        slots.map(slot => ({slot, side, zone:'field', id:state[side].field[slot]})), {source:{id:card.cardId}}))?.slot;
     const callbacks = {
       twoPlayers:true,
       async skill(event, ctx) {
@@ -445,9 +465,11 @@ export function createOnlineAbilities(engine, catalog) {
           {value:'power', label:'パワー＋10000'}, {value:'critical', label:'クリティカル＋1'}
         ]))?.value;
       },
-      async chooseHeal(who) {
+      async chooseHeal(who, trigger) {
         const side = who === state.player ? 'player' : 'opponent';
-        return (await choose(side, '回復するダメージを選択', who.damage.map((id, index) => ({id, index, side, zone:'damage'}))))?.index;
+        const title = (trigger?.additional ? '追加効果：' : '') + '回復するダメージを選択';
+        return (await choose(side, title, who.damage.map((id, index) => ({id, index, side, zone:'damage'})),
+          {source:trigger && {id:trigger.id}}))?.index;
       },
       async reveal(data, apply) {
         checks[data.side].push(data.id);

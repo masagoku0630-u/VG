@@ -7,7 +7,7 @@ import {extname, relative, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createOnlineAbilities} from './free-fight-abilities.mjs';
 import {battleSource, compactBattleCards} from './free-fight-host/battle-source.mjs';
-import {serveDevelopmentTools} from './free-fight-development/learning-page.mjs';
+import {serveDevelopmentTools, startBugRepairSync} from './free-fight-development/learning-page.mjs';
 
 const root = await realpath(fileURLToPath(new URL('.', import.meta.url)));
 const [source, cardJson] = await Promise.all([
@@ -135,4 +135,9 @@ const server = createServer((req, res) => {
   });
 });
 const port = Number(process.env.PORT || 8080), host = process.env.HOST || '127.0.0.1';
-server.listen(port, host, () => console.log('VG: http://' + host + ':' + server.address().port + '/VG-rule.html#free-fight-title'));
+server.listen(port, host, () => {
+  console.log('VG: http://' + host + ':' + server.address().port + '/VG-rule.html#free-fight-title');
+  if (process.env.VG_BUG_REPAIR_SYNC === '1' && ['127.0.0.1', 'localhost', '::1'].includes(host)) {
+    server.once('close', startBugRepairSync());
+  }
+});

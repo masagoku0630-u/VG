@@ -9,7 +9,7 @@
       "args": ["free-fight-server.mjs"],
       "options": {
         "cwd": "${workspaceFolder}",
-        "env": { "HOST": "127.0.0.1", "PORT": "8080", "ELECTRON_RUN_AS_NODE": "1" }
+        "env": { "HOST": "127.0.0.1", "PORT": "8080", "ELECTRON_RUN_AS_NODE": "1", "VG_BUG_REPAIR_SYNC": "1" }
       },
       "isBackground": true,
       "runOptions": { "runOn": "folderOpen" },

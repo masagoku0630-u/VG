@@ -1,0 +1,15 @@
+.ability-audit { max-width: 1120px; }
+.ability-controls, #ability-card-results > li { background: #fff; border: 1px solid #d4dfeb; border-radius: .65rem; padding: .8rem 1rem; }
+.ability-controls summary, #ability-card-results summary { cursor: pointer; font-weight: 600; }
+#bug-edge-settings, .ability-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem 1.2rem; margin: 1rem 0; }
+#bug-edge-settings input { width: 4.5rem; }
+.ability-filters label { display: grid; gap: .25rem; }
+.ability-audit :is(button, select, input) { padding: .4rem .65rem; border: 1px solid #899eb8; border-radius: .35rem; font: inherit; }
+.ability-audit button { cursor: pointer; color: #182b46; background: #f4f8ff; }
+.ability-audit button:disabled { opacity: .6; cursor: default; }
+#ability-card-results { display: grid; gap: .65rem; list-style: none; padding: 0; }
+.ability-badge { display: inline-block; padding: .15rem .45rem; margin-inline: .45rem; font-size: .85rem; border-radius: .35rem; background: #edf2f8; }
+.ability-badge[data-status=pending] { background: #fff0cc; color: #6b4900; }
+.ability-badge[data-status=verified] { background: #e0f1e8; color: #1a5034; }
+.ability-block { border-top: 1px solid #d4dfeb; margin-top: .65rem; padding-top: .65rem; }
+.ability-block pre, #bug-edge-load, #ability-benchmark-result { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }

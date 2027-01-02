@@ -525,9 +525,10 @@ const MissionBattle = (() => {
           async function applyEffect() {
             if (type && !losingDamage) {
               const slots = Object.keys(who.field).filter(key => who.field[key] && !who.locked.has(key));
-              const pick = async purpose => {
+              const pick = async (purpose, additional = false) => {
                 if ((who === state.player || view.twoPlayers) && chooseTrigger) {
-                  const target = await chooseTrigger(revealed, purpose, slots, who === state.player ? 'player' : 'opponent');
+                  const target = await chooseTrigger(revealed, additional ? '追加効果：' + purpose : purpose, slots,
+                    who === state.player ? 'player' : 'opponent');
                   if (slots.includes(target)) observeHuman('trigger', purpose + '|' + target, who === state.player ? 'player' : 'opponent');
                   return target;
                 }
@@ -583,7 +584,7 @@ const MissionBattle = (() => {
                   if(ops.includes('overRearAura')){who.overRearAura=(who.overRearAura||0)+1;if(who===player){if(slot!=='vanguard')strength+=10000;strength+=10000*supporters.filter(activeSupport).length;}}
                   if(ops.includes('overAllTriggers')){
                     if(who.deck.length)who.hand.push(who.deck.shift());
-                    const criticalTarget=await pick('クリティカル＋1');who.critical[criticalTarget]=(who.critical[criticalTarget]||0)+1;
+                    const criticalTarget=await pick('クリティカル＋1',true);who.critical[criticalTarget]=(who.critical[criticalTarget]||0)+1;
                     for(const target of slots.filter(key=>front.includes(key))){who.turnPower[target]=(who.turnPower[target]||0)+10000;if(who===player&&(target===slot||boosting(target)))strength+=10000;}
                     extraHeal=true;
                   }
@@ -596,7 +597,7 @@ const MissionBattle = (() => {
               }
               if ((type === 'ヒール'||extraHeal) && canHeal) {
                 const index = (who === state.player || view.twoPlayers) && who.damage.length > 1 && view.chooseHeal
-                  ? await view.chooseHeal(who) : who === state.opponent && !view.twoPlayers && typeof MissionLearning !== 'undefined'
+                  ? await view.chooseHeal(who,{id,additional:extraHeal}) : who === state.opponent && !view.twoPlayers && typeof MissionLearning !== 'undefined'
                     ? MissionLearning.action(state, cards, 'heal', who.damage.map((cardId, i) => ({
                       key: (who.damageDown.has(i) ? 'down|' : 'up|') + cardId, value: i, prior: who.damageDown.has(i) ? 0.8 : 0.1
                     }))) : ([...who.damageDown][0] ?? who.damage.length - 1);

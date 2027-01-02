@@ -33,7 +33,10 @@
   font-weight: 650;
 }
 .bug-handling-status[data-status="resolved"] { background: #daf1e4; color: #194b32; }
+.bug-handling-status[data-status="pending"] { background: #e0ebfb; color: #214779; }
 .bug-response-form { padding: .9rem 1rem 1rem; border-top: 1px solid #d4dfeb; }
+.bug-response-form h2 { margin: 0; font-size: 1rem; }
+.bug-approval-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .bug-response-form label { display: grid; gap: .35rem; margin: .55rem 0; font-weight: 650; }
 .bug-response-form :is(select, textarea) {
   box-sizing: border-box;
@@ -48,3 +51,16 @@
 }
 .bug-response-note { color: #465a74; font-size: .95rem; }
 .bug-response-form [role="status"]:empty { display: none; }
+.bug-repair { margin: 0; padding: .9rem 1rem; border-top: 1px solid #d4dfeb; }
+.bug-repair h2 { margin: 0; font-size: 1rem; }
+.bug-repair p { margin: .35rem 0; }
+#bug-list .bug-repair dl { padding: 0; border: 0; }
+.bug-repair a { display: inline-block; margin-top: .6rem; }
+.bug-repair-status { display: inline-block; margin: .3rem 0 0 1ch; color: #355471; font-size: .9rem; font-weight: 600; }
+.bug-edge-check { display: grid; gap: .65rem; margin: 1rem 0; padding: 1rem; background: #fff; border: 1px solid #d4dfeb; border-radius: .65rem; }
+.bug-edge-check p { margin: 0; color: #465a74; font-size: .95rem; white-space: pre-line; }
+#bug-edge-settings { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; }
+#bug-edge-settings input { width: 4.5rem; }
+#bug-edge-run { justify-self: start; }
+#bug-edge-ability-results { display: grid; gap: .75rem; padding-inline-start: 1.6rem; }
+#bug-edge-ability-results pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
